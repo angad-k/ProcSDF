@@ -4,27 +4,11 @@ R""(
 uniform vec3 u_camera_origin;
 uniform mat3 u_camera_rotation;
 uniform vec2 u_viewport_size;
-uniform float u_focal_length;
-
-uniform vec3 u_r_horizon_bottom_color;
-uniform vec3 u_r_horizon_top_color;
 
 // How many samples this pixel already has. Every frame adds one, and the average is what you see.
 uniform int u_sample;
 
-uniform int u_r_Max_Depth;
-uniform int u_r_Number_of_steps;
-uniform int u_r_Maximum_Trace_Distance;
-
 out vec4 FragColor;
-
-uniform bool DEBUG;
-uniform bool DEBUG_DEPTH;
-uniform bool DEBUG_MAX_TRACE;
-uniform bool DEBUG_STEPS_END;
-uniform vec3 DEBUG_DEPTH_COL;
-uniform vec3 DEBUG_MAX_TRACE_COL;
-uniform vec3 DEBUG_STEPS_END_COL;
 
 vec2 random_val = vec2(0.0);
 // END OF PREAMBLE
@@ -120,44 +104,9 @@ float reflectance(float cosine, float ref_idx)
     return r0 + (1.0-r0)*pow((1.0 - cosine),5.0);
 }
 
-// Rotations around an axis, by an angle that is given as its cosine and sine.
-vec3 rotate_x(in vec3 p, in vec2 r) { return vec3(p.x, r.x*p.y + r.y*p.z, r.x*p.z - r.y*p.y); }
-vec3 rotate_y(in vec3 p, in vec2 r) { return vec3(r.x*p.x - r.y*p.z, p.y, r.y*p.x + r.x*p.z); }
-vec3 rotate_z(in vec3 p, in vec2 r) { return vec3(r.x*p.x + r.y*p.y, r.x*p.y - r.y*p.x, p.z); }
-
 vec3 get_color(int object_index);
 
 // END OF UTILS
-
-// OPERATIONS
-
-float Intersection(float dist1, float dist2) 
-{
-    return max(dist1, dist2);
-}
-
-float Union(float dist1, float dist2)
-{
-    return min(dist1, dist2);
-}
-
-
-float Round( in float primitive, in float radius )
-{
-    return primitive - radius;
-}
-
-float Onion( in float primitive, in float thickness )
-{
-    return abs(primitive) - thickness;
-}
-
-float Subtraction( in float dist1, in float dist2 )
-{
-    return max(dist1, -dist2);
-}
-
-// END OF OPERATIONS
 
 // STRUCTS
 

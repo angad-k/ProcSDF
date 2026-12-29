@@ -2,17 +2,15 @@
 // The browser half of OS, and the functions that the page calls. The other side of all this is web/app.js.
 #include <emscripten/emscripten.h>
 #include <json/json.h>
-#include "Common/constant.h"
-#include "Common/custom.h"
 #include "Common/Examples.h"
 #include "Common/os.h"
 #include "Common/ProjectSaver.h"
 #include "Common/ShareLink.h"
 #include "GUI/GUI.h"
 #include "GUI/Inspector.h"
-#include "GUI/NodeGraph.h"
 #include "Rendering/Renderer.h"
 #include "Rendering/ShaderGenerator.h"
+#include "Scene/Scene.h"
 
 EM_JS(void, askForFile, (const char* p_extension), {
 	Module['askForFile'](UTF8ToString(p_extension));
@@ -76,22 +74,13 @@ EMSCRIPTEN_KEEPALIVE void procsdf_file_dropped(const char* p_name, const char* p
 {
 	GUI::getSingleton()->keepAwake();
 	const std::string l_name = p_name;
-	const custom::Header l_header = custom::parseHeader(p_content);
-	if (OS::withExtension(l_name, file_extension::GLSL) != l_name)
+	if (OS::withExtension(l_name, file_extension::GLSL) == l_name)
 	{
-		ProjectSaver::load(p_content);
-	}
-	else if (l_header.isValidNode())
-	{
-		Inspector::addCustomNode(l_name, p_content);
-	}
-	else if (l_header.isValidMaterial())
-	{
-		Inspector::addCustomMaterial(l_name, p_content);
+		Inspector::openCode(l_name, p_content);
 	}
 	else
 	{
-		GUI::getSingleton()->notify(l_name + " needs a line like // name Octahedron, and nodes also one like // type primitive", true);
+		ProjectSaver::load(p_content);
 	}
 }
 
@@ -153,9 +142,9 @@ EMSCRIPTEN_KEEPALIVE void procsdf_set_scene_only(int p_isSceneOnly)
 
 EMSCRIPTEN_KEEPALIVE void procsdf_move_camera(float p_orbitX, float p_orbitY, float p_panX, float p_panY, float p_zoom)
 {
-	Camera& l_camera = Renderer::getSingleton()->m_settings.m_camera;
+	Camera& l_camera = Scene::getSingleton()->m_camera;
 	l_camera.orbit(p_orbitX, p_orbitY);
-	l_camera.pan(p_panX, p_panY);
+	l_camera.pan(p_panX, p_panY, Scene::getSingleton()->getSettingNumber("camera", "focal"));
 	l_camera.zoom(p_zoom);
 	GUI::getSingleton()->keepAwake();
 }
@@ -175,7 +164,7 @@ EMSCRIPTEN_KEEPALIVE const char* procsdf_status()
 	l_status["isCompiling"] = l_renderer->isCompiling();
 	l_status["progress"] = l_renderer->getProgress();
 	l_status["samples"] = l_renderer->getSampleCount();
-	l_status["error"] = l_generator->getError().empty() ? l_renderer->getShaderError() : l_generator->getError();
+	l_status["error"] = l_renderer->getShaderError();
 	l_status["warning"] = l_generator->getWarning();
 	l_status["notification"] = l_gui->getNotification();
 	l_status["isNotificationError"] = l_gui->isNotificationError();

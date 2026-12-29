@@ -26,9 +26,9 @@ void look_at_hit(in vec3 position, in vec3 ray_origin, in int object_index, out 
 vec3 ray_march(in vec3 ray_origin, in vec3 ray_direction, in int depth)
 {
     float total_distance_traveled = 0.0;
-    int NUMBER_OF_STEPS = u_r_Number_of_steps;
+    int NUMBER_OF_STEPS = int(u_quality_steps);
     const float MINIMUM_HIT_DISTANCE = 0.001;
-    float MAXIMUM_TRACE_DISTANCE = float(u_r_Maximum_Trace_Distance);
+    float MAXIMUM_TRACE_DISTANCE = u_quality_distance;
     vec3 output_color = vec3(1.0);
     
    while(depth >= 0)
@@ -37,9 +37,9 @@ vec3 ray_march(in vec3 ray_origin, in vec3 ray_direction, in int depth)
         if(depth == 0)
         {
             //output_color *= 0.0;
-            if(DEBUG && DEBUG_DEPTH)
+            if(u_debug_bounces > 0.5)
             {
-                return DEBUG_DEPTH_COL;
+                return vec3(1.0, 0.0, 0.0);
             }
             break;
         }
@@ -91,10 +91,10 @@ vec3 ray_march(in vec3 ray_origin, in vec3 ray_direction, in int depth)
             {
                 vec3 unit_direction = normalize(ray_direction);
                 float t = 0.5*(unit_direction.y + 1.0);
-                output_color *= t*u_r_horizon_top_color + (1.0-t)*u_r_horizon_bottom_color;
-                if(DEBUG && DEBUG_MAX_TRACE)
+                output_color *= t*u_sky_top + (1.0-t)*u_sky_bottom;
+                if(u_debug_distance > 0.5)
                 {
-                    return DEBUG_MAX_TRACE_COL;
+                    return vec3(0.0, 1.0, 0.0);
                 }
                 break_loop = true;
                 break;
@@ -102,9 +102,9 @@ vec3 ray_march(in vec3 ray_origin, in vec3 ray_direction, in int depth)
             total_distance_traveled += closest.closest_distance;
         }
 
-        if(i == NUMBER_OF_STEPS && DEBUG && DEBUG_STEPS_END)
+        if(i == NUMBER_OF_STEPS && u_debug_steps > 0.5)
         {
-            return DEBUG_STEPS_END_COL;
+            return vec3(0.0, 0.0, 1.0);
         }
 
         if(break_loop)
@@ -127,8 +127,8 @@ void main()
     vec2 uv = (floor(gl_FragCoord.xy) + random_val)/u_viewport_size;
     random_val = random2(random_val);
 
-    vec3 ray_direction = u_camera_rotation*vec3((uv - 0.5)*v_size, -u_focal_length);
-    vec3 output_color = ray_march(u_camera_origin, ray_direction, u_r_Max_Depth);
+    vec3 ray_direction = u_camera_rotation*vec3((uv - 0.5)*v_size, -u_camera_focal);
+    vec3 output_color = ray_march(u_camera_origin, ray_direction, int(u_quality_bounces));
 
     // One sample that isn't a number would spoil the average for good.
     if(any(isnan(output_color)) || any(isinf(output_color)))

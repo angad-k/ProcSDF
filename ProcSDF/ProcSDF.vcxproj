@@ -97,6 +97,7 @@
       <PreprocessorDefinitions>WIN32;_DEBUG;_CONSOLE;%(PreprocessorDefinitions)</PreprocessorDefinitions>
       <ConformanceMode>true</ConformanceMode>
       <LanguageStandard>stdcpp20</LanguageStandard>
+      <LanguageStandard>stdcpp20</LanguageStandard>
     </ClCompile>
     <Link>
       <SubSystem>Console</SubSystem>
@@ -112,6 +113,7 @@
       <SDLCheck>true</SDLCheck>
       <PreprocessorDefinitions>WIN32;NDEBUG;_CONSOLE;%(PreprocessorDefinitions)</PreprocessorDefinitions>
       <ConformanceMode>true</ConformanceMode>
+      <LanguageStandard>stdcpp20</LanguageStandard>
       <LanguageStandard>stdcpp20</LanguageStandard>
     </ClCompile>
     <Link>
@@ -129,6 +131,7 @@
       <PreprocessorDefinitions>_DEBUG;_CONSOLE;%(PreprocessorDefinitions)</PreprocessorDefinitions>
       <ConformanceMode>true</ConformanceMode>
       <LanguageStandard>stdcpp20</LanguageStandard>
+      <LanguageStandard>stdcpp20</LanguageStandard>
     </ClCompile>
     <Link>
       <SubSystem>Console</SubSystem>
@@ -145,6 +148,7 @@
       <PreprocessorDefinitions>NDEBUG;_CONSOLE;%(PreprocessorDefinitions)</PreprocessorDefinitions>
       <ConformanceMode>true</ConformanceMode>
       <LanguageStandard>stdcpp20</LanguageStandard>
+      <LanguageStandard>stdcpp20</LanguageStandard>
     </ClCompile>
     <Link>
       <SubSystem>Console</SubSystem>
@@ -156,9 +160,12 @@
   </ItemDefinitionGroup>
   <ItemGroup>
     <ClCompile Include="Common\Examples.cpp" />
+    <ClCompile Include="Common\OldProjects.cpp" />
     <ClCompile Include="Common\os.cpp" />
+    <ClCompile Include="Common\parameter.cpp" />
     <ClCompile Include="Common\ProjectSaver.cpp" />
     <ClCompile Include="Common\ShareLink.cpp" />
+    <ClCompile Include="Common\Timeline.cpp" />
     <ClCompile Include="Common\WebInterface.cpp" />
     <ClCompile Include="Common\WindowsInterface.cpp" />
     <ClCompile Include="glad.c" />
@@ -166,16 +173,16 @@
     <ClCompile Include="GUI\GUI.cpp" />
     <ClCompile Include="GUI\Inspector.cpp" />
     <ClCompile Include="GUI\NodeEditor.cpp" />
-    <ClCompile Include="GUI\NodeGraph.cpp" />
-    <ClCompile Include="GUI\Nodes\CustomNode.cpp" />
-    <ClCompile Include="GUI\Nodes\Node.cpp" />
-    <ClCompile Include="GUI\Nodes\NodeTypes.cpp" />
+    <ClCompile Include="GUI\ParameterEditor.cpp" />
     <ClCompile Include="Main.cpp" />
     <ClCompile Include="Rendering\Camera.cpp" />
-    <ClCompile Include="Rendering\Materials\CustomMaterial.cpp" />
-    <ClCompile Include="Rendering\Materials\Material.cpp" />
     <ClCompile Include="Rendering\Renderer.cpp" />
     <ClCompile Include="Rendering\ShaderGenerator.cpp" />
+    <ClCompile Include="Scene\Material.cpp" />
+    <ClCompile Include="Scene\Node.cpp" />
+    <ClCompile Include="Scene\NodeType.cpp" />
+    <ClCompile Include="Scene\Scene.cpp" />
+    <ClCompile Include="Scene\Settings.cpp" />
     <ClCompile Include="Vendor\dist\jsoncpp.cpp" />
     <ClCompile Include="Vendor\Include\ImGUI\imgui.cpp" />
     <ClCompile Include="Vendor\Include\ImGUI\imgui_draw.cpp" />
@@ -187,39 +194,30 @@
     <ClCompile Include="Vendor\Include\LodePNG\lodepng.cpp" />
   </ItemGroup>
   <ItemGroup>
-    <ClInclude Include="Common\constant.h" />
     <ClInclude Include="Common\custom.h" />
     <ClInclude Include="Common\Examples.h" />
     <ClInclude Include="Common\gl.h" />
     <ClInclude Include="Common\logger.h" />
+    <ClInclude Include="Common\OldProjects.h" />
     <ClInclude Include="Common\os.h" />
     <ClInclude Include="Common\parameter.h" />
     <ClInclude Include="Common\ProjectSaver.h" />
     <ClInclude Include="Common\ShareLink.h" />
+    <ClInclude Include="Common\Timeline.h" />
     <ClInclude Include="Common\WindowsInterface.h" />
     <ClInclude Include="GUI\Fonts.h" />
     <ClInclude Include="GUI\GUI.h" />
-    <ClInclude Include="GUI\GuiUtilities.h" />
     <ClInclude Include="GUI\Inspector.h" />
     <ClInclude Include="GUI\NodeEditor.h" />
-    <ClInclude Include="GUI\NodeGraph.h" />
-    <ClInclude Include="GUI\Nodes\CustomNode.h" />
-    <ClInclude Include="GUI\Nodes\FinalNode.h" />
-    <ClInclude Include="GUI\Nodes\Node.h" />
-    <ClInclude Include="GUI\Nodes\NodeTypes.h" />
-    <ClInclude Include="GUI\Nodes\ObjectNode.h" />
-    <ClInclude Include="GUI\Nodes\OperationNodes.h" />
-    <ClInclude Include="GUI\Nodes\PrimitiveNodes.h" />
-    <ClInclude Include="GUI\Nodes\TransformNodes.h" />
+    <ClInclude Include="GUI\ParameterEditor.h" />
     <ClInclude Include="Rendering\Camera.h" />
-    <ClInclude Include="Rendering\Materials\CustomMaterial.h" />
-    <ClInclude Include="Rendering\Materials\Dielectric.h" />
-    <ClInclude Include="Rendering\Materials\Diffuse.h" />
-    <ClInclude Include="Rendering\Materials\Light.h" />
-    <ClInclude Include="Rendering\Materials\Material.h" />
-    <ClInclude Include="Rendering\Materials\Metal.h" />
     <ClInclude Include="Rendering\Renderer.h" />
     <ClInclude Include="Rendering\ShaderGenerator.h" />
+    <ClInclude Include="Scene\Material.h" />
+    <ClInclude Include="Scene\Node.h" />
+    <ClInclude Include="Scene\NodeType.h" />
+    <ClInclude Include="Scene\Scene.h" />
+    <ClInclude Include="Scene\Settings.h" />
   </ItemGroup>
   <Import Project="$(VCTargetsPath)\Microsoft.Cpp.targets" />
   <ImportGroup Label="ExtensionTargets">

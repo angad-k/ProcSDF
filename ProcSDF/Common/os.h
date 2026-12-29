@@ -3,6 +3,12 @@
 #include <string>
 #include <vector>
 
+namespace file_extension {
+	const std::string PNG = ".png";
+	const std::string PROCSDF = ".procsdf";
+	const std::string GLSL = ".glsl";
+}
+
 // Everything the Windows app and the browser do differently goes through here.
 // Windows is implemented in os.cpp, the browser in WebInterface.cpp.
 class OS {

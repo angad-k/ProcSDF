@@ -3,27 +3,6 @@
 #include <unordered_map>
 #include <vector>
 #include "Common/gl.h"
-#include "Rendering/Camera.h"
-
-// What a project remembers about how its scene is drawn.
-struct RenderSettings
-{
-	Camera m_camera;
-	float m_horizonTopColor[3] = { 1.0f, 1.0f, 1.0f };
-	float m_horizonBottomColor[3] = { 0.5f, 0.7f, 1.0f };
-
-	// In the order of VALUE_LABELS.
-	enum { MAX_DEPTH, SAMPLES, STEPS, MAX_TRACE_DISTANCE, VALUE_COUNT };
-	int m_values[VALUE_COUNT] = { 16, 200, 16, 1000 };
-	static const char* const VALUE_LABELS[VALUE_COUNT];
-	static const int VALUE_LIMITS[VALUE_COUNT];
-
-	// In the order of DEBUG_LABELS. The first one switches the others on and doesn't have a color.
-	enum { DEBUG_COUNT = 4 };
-	bool m_debugValues[DEBUG_COUNT] = { false, false, false, false };
-	float m_debugColors[DEBUG_COUNT - 1][3] = { { 1.0f, 0.0f, 0.0f }, { 0.0f, 1.0f, 0.0f }, { 0.0f, 0.0f, 1.0f } };
-	static const char* const DEBUG_LABELS[DEBUG_COUNT];
-};
 
 // Draws the scene one sample per pixel at a time and averages them, so that the picture appears at once and
 // then gets smoother until it has all its samples.
@@ -49,6 +28,9 @@ private:
 	GLuint m_displayProgram = 0;
 	std::unordered_map<std::string, KnownUniform> m_uniforms;
 
+	// The one that was asked for last, whether it compiled or not.
+	std::string m_shader;
+
 	// The shader that the driver is still working on.
 	GLuint m_nextProgram = 0;
 	int m_framesCompiling = 0;
@@ -56,7 +38,7 @@ private:
 	std::vector<GLuint> m_abandonedPrograms;
 	bool m_canPollCompilation = false;
 	std::string m_shaderError;
-	// Set while the picture belongs to a project that is no longer open.
+	// Set while the picture belongs to a scene that is no longer open.
 	bool m_isOutdated = true;
 	bool m_isReady = false;
 
@@ -98,7 +80,6 @@ private:
 	void finishCompiling();
 	void uploadUniforms();
 	void setUniform(const std::string& p_name, const float* p_values, int p_size);
-	void setUniformInt(const std::string& p_name, int p_value);
 	void resize(int p_width, int p_height);
 	void drawSamples(int p_target);
 	void updateDisplay();
@@ -109,7 +90,6 @@ private:
 
 	Renderer();
 public:
-	RenderSettings m_settings;
 	bool m_renderContinuously = true;
 
 	static Renderer* getSingleton() {
@@ -120,6 +100,8 @@ public:
 		return s_renderer;
 	}
 
+	// Compiles a fragment shader and then draws with it. Does nothing when it is the same one as before.
+	void setShader(const std::string& p_shader);
 	// Draws as much of the picture as fits in one frame.
 	void draw(int p_width, int p_height);
 	GLuint getRenderTexture() const
@@ -127,8 +109,8 @@ public:
 		return m_display.m_texture;
 	}
 
-	// Stops showing the current picture, because it belongs to another project than the settings.
-	void startNewScene(const RenderSettings& p_settings);
+	// Stops showing the current picture, because it belongs to a scene that is no longer open.
+	void startNewScene();
 
 	bool isCompiling() const
 	{

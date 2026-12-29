@@ -4,43 +4,37 @@
 #include <string>
 #include <vector>
 #include "Common/parameter.h"
-class Node;
-class ObjectNode;
+struct Node;
 
-// Turns the node graph into the fragment shader that draws it.
+// Turns the scene into the fragment shader that draws it.
 class ShaderGenerator
 {
 private:
 	static ShaderGenerator* s_shaderGenerator;
 
 	std::string m_shader;
-	bool m_shaderModified = false;
-	std::string m_error;
 	std::string m_warning;
 
-	enum class NodeState { BUSY, DRAWABLE, EMPTY };
-	std::map<const Node*, NodeState> m_nodeStates;
+	// Whether something comes out of a node.
+	std::map<const Node*, bool> m_isDrawable;
 	std::set<const Node*> m_usedNodes;
+	std::set<int> m_incompleteNodes;
 	std::string m_nodeFunctions;
 	// The objects that have something to draw. The shader counts them from 1, in this order.
-	std::vector<ObjectNode*> m_objects;
+	std::vector<const Node*> m_objects;
 	// The custom nodes and materials whose code is in the shader. The shader compiler knows them by number, from 1.
 	std::vector<std::string> m_customNames;
 
-	bool generateNodeFunction(Node* p_node, const std::string& p_functionName);
-	Node* followWire(int p_inputID, std::vector<Node*>& p_transforms);
-	std::string generateInput(size_t p_input, const Node* p_source, const std::vector<Node*>& p_transforms);
-	std::string generateTransform(size_t p_input, const Node* p_transform);
+	bool generateNodeFunction(const Node* p_node, const std::string& p_functionName);
+	std::string generateInput(size_t p_input, const Node* p_source, const std::vector<const Node*>& p_transforms);
 	std::string generateCall(const Node* p_node, std::string p_arguments);
 
 	std::string generateUniformDeclarations();
 	std::string generateCustomCode();
-	std::string generateScatterCall(const ObjectNode* p_object);
-	std::string generateLookup(const std::string& p_functionTemplate, const std::string& p_caseTemplate, const std::vector<std::string>& p_answers);
+	std::string generateScatterCall(const Node* p_object);
+	std::string generateLookup(const std::string& p_signature, const std::string& p_result, const std::vector<std::string>& p_answers);
 	std::string generateObjectLookups();
 public:
-	bool m_print_shader = false;
-
 	static ShaderGenerator* getSingleton() {
 		if (!s_shaderGenerator)
 		{
@@ -52,30 +46,25 @@ public:
 	// Makes any text usable as a name in a shader.
 	static std::string toIdentifier(const std::string& p_text);
 
+	// Makes the shader for the current scene. It only depends on what is connected to what, not on the values of
+	// parameters, so it often comes out the same as before.
+	void generate();
 	const std::string& getShader() const
 	{
 		return m_shader;
 	}
-	bool isShaderModified() const
-	{
-		return m_shaderModified;
-	}
-	void setShaderModificationHandled()
-	{
-		m_shaderModified = false;
-	}
 
-	// What is wrong with the graph. After an error there is no new shader, after a warning there is.
-	const std::string& getError() const
-	{
-		return m_error;
-	}
+	// What is missing in the scene, or empty.
 	const std::string& getWarning() const
 	{
 		return m_warning;
 	}
+	// Whether a node can't do its work because nothing is wired into one of its inputs.
+	bool isIncomplete(int p_nodeID) const
+	{
+		return m_incompleteNodes.count(p_nodeID) > 0;
+	}
 
-	void generateAndSetShader();
 	// Makes something readable out of what the shader compiler says.
 	std::string explainShaderLog(const std::string& p_log) const;
 };

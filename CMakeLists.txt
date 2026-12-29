@@ -14,24 +14,27 @@ set(CMAKE_CXX_EXTENSIONS OFF)
 add_executable(ProcSDF
 	ProcSDF/Main.cpp
 	ProcSDF/Common/Examples.cpp
+	ProcSDF/Common/OldProjects.cpp
 	ProcSDF/Common/os.cpp
+	ProcSDF/Common/parameter.cpp
 	ProcSDF/Common/ProjectSaver.cpp
 	ProcSDF/Common/ShareLink.cpp
+	ProcSDF/Common/Timeline.cpp
 	ProcSDF/Common/WebInterface.cpp
 	ProcSDF/Common/WindowsInterface.cpp
 	ProcSDF/GUI/Fonts.cpp
 	ProcSDF/GUI/GUI.cpp
 	ProcSDF/GUI/Inspector.cpp
 	ProcSDF/GUI/NodeEditor.cpp
-	ProcSDF/GUI/NodeGraph.cpp
-	ProcSDF/GUI/Nodes/CustomNode.cpp
-	ProcSDF/GUI/Nodes/Node.cpp
-	ProcSDF/GUI/Nodes/NodeTypes.cpp
+	ProcSDF/GUI/ParameterEditor.cpp
 	ProcSDF/Rendering/Camera.cpp
-	ProcSDF/Rendering/Materials/CustomMaterial.cpp
-	ProcSDF/Rendering/Materials/Material.cpp
 	ProcSDF/Rendering/Renderer.cpp
 	ProcSDF/Rendering/ShaderGenerator.cpp
+	ProcSDF/Scene/Material.cpp
+	ProcSDF/Scene/Node.cpp
+	ProcSDF/Scene/NodeType.cpp
+	ProcSDF/Scene/Scene.cpp
+	ProcSDF/Scene/Settings.cpp
 	ProcSDF/Vendor/dist/jsoncpp.cpp
 	ProcSDF/Vendor/Include/ImGUI/imgui.cpp
 	ProcSDF/Vendor/Include/ImGUI/imgui_draw.cpp

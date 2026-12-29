@@ -3,29 +3,25 @@
 #include <cmath>
 #include <GLFW/glfw3.h>
 #include <LodePNG/lodepng.h>
-#include "Common/constant.h"
 #include "Common/logger.h"
 #include "Common/os.h"
 #include "GUI/GUI.h"
-#include "GUI/NodeGraph.h"
-#include "Rendering/Materials/Material.h"
 #include "Rendering/ShaderGenerator.h"
+#include "Scene/Scene.h"
 
 #ifndef GL_COMPLETION_STATUS_KHR
 #define GL_COMPLETION_STATUS_KHR 0x91B1
 #endif
 
-const char* const RenderSettings::VALUE_LABELS[VALUE_COUNT] = { "Max Depth", "Samples", "Number of steps", "Maximum Trace Distance" };
-const int RenderSettings::VALUE_LIMITS[VALUE_COUNT] = { 100, 10000, 1000, 100000 };
-const char* const RenderSettings::DEBUG_LABELS[DEBUG_COUNT] = { "DEBUG", "DEBUG_DEPTH", "DEBUG_MAX_TRACE", "DEBUG_STEPS_END" };
-
-static const std::string VERTEX_SHADER = std::string(shader_generation::VERSION) +
+static const std::string VERTEX_SHADER = GLSL_VERSION +
 #include "Rendering/Shaders/vertex.vs"
 "";
 
-static const std::string DISPLAY_SHADER = std::string(shader_generation::VERSION) +
+static const std::string DISPLAY_SHADER = GLSL_VERSION +
 #include "Rendering/Shaders/display.fs"
 "";
+
+Renderer* Renderer::s_renderer = nullptr;
 
 // How long nothing has to change before the picture gets its full resolution.
 static const double SETTLE_TIME = 0.15;
@@ -169,13 +165,22 @@ bool Renderer::isCompiled(GLuint p_program) const
 	return l_isDone == GL_TRUE;
 }
 
+void Renderer::setShader(const std::string& p_shader)
+{
+	if (p_shader != m_shader)
+	{
+		m_shader = p_shader;
+		startCompiling();
+	}
+}
+
 void Renderer::startCompiling()
 {
 	if (m_nextProgram != 0)
 	{
 		m_abandonedPrograms.push_back(m_nextProgram);
 	}
-	m_nextProgram = createProgram(VERTEX_SHADER, ShaderGenerator::getSingleton()->getShader());
+	m_nextProgram = createProgram(VERTEX_SHADER, m_shader);
 	m_framesCompiling = 0;
 }
 
@@ -228,9 +233,8 @@ void Renderer::finishCompiling()
 	m_mustRestart = true;
 }
 
-void Renderer::startNewScene(const RenderSettings& p_settings)
+void Renderer::startNewScene()
 {
-	m_settings = p_settings;
 	m_isOutdated = true;
 	m_isExporting = false;
 }
@@ -273,7 +277,7 @@ void Renderer::updateBudget(double p_now)
 
 int Renderer::getTargetSamples() const
 {
-	return std::min(std::max(m_settings.m_values[RenderSettings::SAMPLES], 1), m_averageLimit);
+	return std::min(std::max((int)Scene::getSingleton()->getSettingNumber("quality", "samples"), 1), m_averageLimit);
 }
 
 float Renderer::getProgress() const
@@ -284,10 +288,10 @@ float Renderer::getProgress() const
 
 bool Renderer::isBusy() const
 {
-	if (isCompiling() || m_isOutdated || m_isExporting || ShaderGenerator::getSingleton()->isShaderModified())
+	if (isCompiling() || m_isOutdated || m_isExporting)
 	{
 		// There is nothing to wait for when the new scene can't be drawn.
-		return isCompiling() || m_isExporting || ShaderGenerator::getSingleton()->isShaderModified();
+		return isCompiling() || m_isExporting;
 	}
 	return m_program != 0 && m_renderContinuously && m_sample < getTargetSamples();
 }
@@ -297,17 +301,12 @@ void Renderer::draw(int p_width, int p_height)
 	const double l_now = glfwGetTime();
 	updateBudget(l_now);
 
-	if (ShaderGenerator::getSingleton()->isShaderModified())
-	{
-		startCompiling();
-		ShaderGenerator::getSingleton()->setShaderModificationHandled();
-	}
 	finishCompiling();
 
 	if (m_isOutdated && m_nextProgram == 0)
 	{
 		// No new shader is coming. That is fine if the new scene needs the same one as the last scene.
-		if (m_program != 0 && m_shaderError.empty() && ShaderGenerator::getSingleton()->getError().empty())
+		if (m_program != 0 && m_shaderError.empty())
 		{
 			m_isOutdated = false;
 			m_mustRestart = true;
@@ -494,42 +493,32 @@ void Renderer::resize(int p_width, int p_height)
 
 void Renderer::uploadUniforms()
 {
-	const NodeGraph* l_nodeGraph = NodeGraph::getSingleton();
-	for (const Node* l_node : l_nodeGraph->m_nodes)
-	{
-		for (const Uniform& l_uniform : l_node->getUniforms())
+	const Scene* l_scene = Scene::getSingleton();
+	const auto l_upload = [&](const std::vector<Uniform>& p_uniforms) {
+		for (const Uniform& l_uniform : p_uniforms)
 		{
 			setUniform(l_uniform.m_name, l_uniform.m_values, l_uniform.m_size);
 		}
+	};
+	for (const Node* l_node : l_scene->m_nodes)
+	{
+		l_upload(l_node->getUniforms());
 	}
-	for (const Material* l_material : l_nodeGraph->getMaterials())
+	for (const Material* l_material : l_scene->m_materials)
 	{
-		for (const Uniform& l_uniform : l_material->getUniforms())
-		{
-			setUniform(l_uniform.m_name, l_uniform.m_values, l_uniform.m_size);
-		}
+		l_upload(l_material->getUniforms());
+	}
+	for (const SettingGroup& l_group : l_scene->m_settings)
+	{
+		l_upload(l_group.getUniforms());
 	}
 
+	Camera l_camera = l_scene->m_camera;
+	l_camera.orbit(-l_scene->getSettingNumber("camera", "turn") / 180.0f, 0.0f);
 	float l_rotation[9];
-	m_settings.m_camera.getRotation(l_rotation);
+	l_camera.getRotation(l_rotation);
 	setUniform("u_camera_rotation", l_rotation, 9);
-	setUniform("u_camera_origin", m_settings.m_camera.m_origin, 3);
-	setUniform("u_focal_length", &m_settings.m_camera.m_focalLength, 1);
-	setUniform("u_r_horizon_top_color", m_settings.m_horizonTopColor, 3);
-	setUniform("u_r_horizon_bottom_color", m_settings.m_horizonBottomColor, 3);
-
-	for (int i = 0; i < RenderSettings::VALUE_COUNT; i++)
-	{
-		setUniformInt(ShaderGenerator::toIdentifier(std::string("u_r_") + RenderSettings::VALUE_LABELS[i]), m_settings.m_values[i]);
-	}
-	for (int i = 0; i < RenderSettings::DEBUG_COUNT; i++)
-	{
-		setUniformInt(RenderSettings::DEBUG_LABELS[i], m_settings.m_debugValues[i]);
-		if (i > 0)
-		{
-			setUniform(std::string(RenderSettings::DEBUG_LABELS[i]) + "_COL", m_settings.m_debugColors[i - 1], 3);
-		}
-	}
+	setUniform("u_camera_origin", l_camera.m_origin, 3);
 }
 
 // Only passes on values that changed, because the average has to start again for those.
@@ -559,26 +548,6 @@ void Renderer::setUniform(const std::string& p_name, const float* p_values, int 
 	case 2: glUniform2fv(l_known.m_location, 1, p_values); break;
 	case 3: glUniform3fv(l_known.m_location, 1, p_values); break;
 	case 9: glUniformMatrix3fv(l_known.m_location, 1, GL_FALSE, p_values); break;
-	}
-}
-
-void Renderer::setUniformInt(const std::string& p_name, int p_value)
-{
-	const auto l_entry = m_uniforms.emplace(p_name, KnownUniform());
-	KnownUniform& l_known = l_entry.first->second;
-	if (l_entry.second)
-	{
-		l_known.m_location = glGetUniformLocation(m_program, p_name.c_str());
-	}
-	else if (l_known.m_values[0] == (float)p_value)
-	{
-		return;
-	}
-	l_known.m_values[0] = (float)p_value;
-	if (l_known.m_location >= 0)
-	{
-		m_mustRestart = true;
-		glUniform1i(l_known.m_location, p_value);
 	}
 }
 

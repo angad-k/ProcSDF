@@ -1,12 +1,12 @@
 #include "Common/gl.h"
+#include <algorithm>
 #include <GLFW/glfw3.h>
 #include "Common/ProjectSaver.h"
+#include "Common/Timeline.h"
 #include "GUI/GUI.h"
-#include "GUI/Inspector.h"
-#include "GUI/NodeEditor.h"
-#include "GUI/NodeGraph.h"
 #include "Rendering/Renderer.h"
 #include "Rendering/ShaderGenerator.h"
+#include "Scene/Scene.h"
 #ifdef __EMSCRIPTEN__
 #include <emscripten/emscripten.h>
 #endif
@@ -19,17 +19,24 @@ extern "C" {
 }
 #endif
 
-Renderer* Renderer::s_renderer = 0;
-GUI* GUI::s_gui = 0;
-Inspector* Inspector::s_inspector = 0;
-NodeEditor* NodeEditor::s_nodeEditor = 0;
-ShaderGenerator* ShaderGenerator::s_shaderGenerator = 0;
-NodeGraph* NodeGraph::s_nodeGraph = 0;
-
 static void drawFrame()
 {
+	static double s_lastFrame = glfwGetTime();
+	const double l_now = glfwGetTime();
+	if (Scene::getSingleton()->hasMotion())
+	{
+		// After a pause it carries on where it was, instead of jumping ahead.
+		Timeline::advance(std::min(l_now - s_lastFrame, 0.1));
+	}
+	s_lastFrame = l_now;
+
 	GUI* l_gui = GUI::getSingleton();
 	l_gui->setupFrame();
+	if (Scene::getSingleton()->takeChange())
+	{
+		ShaderGenerator::getSingleton()->generate();
+		Renderer::getSingleton()->setShader(ShaderGenerator::getSingleton()->getShader());
+	}
 	Renderer::getSingleton()->draw(l_gui->getRenderWidth(), l_gui->getRenderHeight());
 	l_gui->renderFrame();
 }

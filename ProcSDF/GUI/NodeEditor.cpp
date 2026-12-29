@@ -1,100 +1,116 @@
 #include "GUI/NodeEditor.h"
 #include <algorithm>
 #include <cmath>
-#include <cstdio>
 #include "ImGUI/imnodes.h"
-#include "Common/constant.h"
 #include "Common/Examples.h"
 #include "Common/os.h"
 #include "Common/ProjectSaver.h"
 #include "Common/ShareLink.h"
 #include "GUI/GUI.h"
-#include "GUI/NodeGraph.h"
 #include "Rendering/Renderer.h"
 #include "Rendering/ShaderGenerator.h"
-#ifndef __EMSCRIPTEN__
-#include <GLFW/glfw3.h>
-#endif
+#include "Scene/Scene.h"
+
+NodeEditor* NodeEditor::s_nodeEditor = nullptr;
+
+// Every node has this many IDs: one for itself, one for its output and the rest for its inputs.
+static const int IDS_PER_NODE = 16;
+
+static ImU32 getColor(const Node& p_node)
+{
+	switch (p_node.m_type->m_kind)
+	{
+	case NodeKind::SHAPE: return IM_COL32(255, 50, 50, 255);
+	case NodeKind::OPERATION: return IM_COL32(50, 50, 255, 255);
+	case NodeKind::TRANSFORM: return IM_COL32(255, 115, 29, 255);
+	default: return IM_COL32(160, 32, 240, 255);
+	}
+}
+
+static void drawNode(const Node& p_node)
+{
+	const int l_ID = p_node.m_ID * IDS_PER_NODE;
+	ImNodes::PushColorStyle(ImNodesCol_TitleBar, getColor(p_node));
+	ImNodes::BeginNode(l_ID);
+	ImNodes::BeginNodeTitleBar();
+	ImGui::TextUnformatted(p_node.m_type->m_label.c_str());
+	ImNodes::EndNodeTitleBar();
+	for (size_t i = 0; i < p_node.m_inputs.size(); i++)
+	{
+		ImNodes::BeginInputAttribute(l_ID + 2 + (int)i);
+		ImGui::TextUnformatted(p_node.m_type->m_inputs[i].c_str());
+		ImNodes::EndInputAttribute();
+	}
+	if (!p_node.is(NodeKind::OBJECT))
+	{
+		ImNodes::BeginOutputAttribute(l_ID + 1);
+		ImGui::TextUnformatted("Output");
+		ImNodes::EndOutputAttribute();
+	}
+	ImNodes::EndNode();
+	ImNodes::PopColorStyle();
+}
 
 void NodeEditor::draw()
 {
-	ImGui::BeginChild("Nodes workspace");
-
-	ImGui::Dummy(ImVec2(0, 0));
-	ImGui::Dummy(ImVec2(0, 0));
-	ImGui::SameLine();
 	drawToolbar();
+	drawStatus();
 
-	ImNodes::GetStyle().Colors[ImNodesCol_GridBackground] = IM_COL32(13, 18, 31, 255);
-	ImNodes::GetIO().LinkDetachWithModifierClick.Modifier = &ImGui::GetIO().KeyCtrl;
-
-	NodeGraph* l_nodeGraph = NodeGraph::getSingleton();
-	for (Node* l_node : l_nodeGraph->m_nodes)
+	Scene* l_scene = Scene::getSingleton();
+	if (m_mustPlaceNodes)
 	{
-		if (l_node->m_needsPlacing)
+		m_mustPlaceNodes = false;
+		for (const Node* l_node : l_scene->m_nodes)
 		{
-			ImNodes::SetNodeGridSpacePos(l_node->m_ID, l_node->m_position);
-			l_node->m_needsPlacing = false;
+			ImNodes::SetNodeGridSpacePos(l_node->m_ID * IDS_PER_NODE, l_node->m_position);
 		}
 	}
 
-	// ImNodes workspace starts from here.
 	m_canvasSize = ImGui::GetContentRegionAvail();
-	GUI::getSingleton()->pushMediumFont();
+	ImNodes::GetIO().LinkDetachWithModifierClick.Modifier = &ImGui::GetIO().KeyCtrl;
 	ImNodes::BeginNodeEditor();
-	for (Node* l_node : l_nodeGraph->m_nodes)
+	for (const Node* l_node : l_scene->m_nodes)
 	{
-		l_node->draw();
+		drawNode(*l_node);
 	}
-	for (size_t i = 0; i < l_nodeGraph->m_links.size(); ++i)
+	for (const Node* l_node : l_scene->m_nodes)
 	{
-		ImNodes::Link((int)i, l_nodeGraph->m_links[i].first, l_nodeGraph->m_links[i].second);
+		for (size_t i = 0; i < l_node->m_inputs.size(); i++)
+		{
+			if (l_node->m_inputs[i])
+			{
+				const int l_target = l_node->m_ID * IDS_PER_NODE + 2 + (int)i;
+				ImNodes::Link(l_target, l_node->m_inputs[i]->m_ID * IDS_PER_NODE + 1, l_target);
+			}
+		}
 	}
-	ImNodes::MiniMap(0.2f, ImNodesMiniMapLocation_TopRight);
 	ImNodes::EndNodeEditor();
-	ImGui::PopFont();
-
-	for (Node* l_node : l_nodeGraph->m_nodes)
+	for (Node* l_node : l_scene->m_nodes)
 	{
-		l_node->m_position = ImNodes::GetNodeGridSpacePos(l_node->m_ID);
+		l_node->m_position = ImNodes::GetNodeGridSpacePos(l_node->m_ID * IDS_PER_NODE);
 	}
 
-	m_selectedNodes.resize(ImNodes::NumSelectedNodes());
-	if (!m_selectedNodes.empty())
+	int l_start, l_end;
+	if (ImNodes::IsLinkCreated(&l_start, &l_end) && !l_scene->connect(
+		l_scene->getNode(l_start / IDS_PER_NODE), l_scene->getNode(l_end / IDS_PER_NODE), l_end % IDS_PER_NODE - 2))
 	{
-		ImNodes::GetSelectedNodes(m_selectedNodes.data());
+		GUI::getSingleton()->notify("Those can't be connected.", true);
 	}
-	m_selectedLinks.resize(ImNodes::NumSelectedLinks());
-	if (!m_selectedLinks.empty())
+	int l_link;
+	if (ImNodes::IsLinkDestroyed(&l_link))
 	{
-		ImNodes::GetSelectedLinks(m_selectedLinks.data());
+		l_scene->disconnect(l_scene->getNode(l_link / IDS_PER_NODE), l_link % IDS_PER_NODE - 2);
 	}
-
-	int l_startAttr;
-	int l_endAttr;
-	if (ImNodes::IsLinkCreated(&l_startAttr, &l_endAttr) && !l_nodeGraph->addLink(l_startAttr, l_endAttr))
-	{
-		GUI::getSingleton()->notify("Those can't be connected. Shapes go into an Object node, and objects into the Final node.", true);
-	}
-
-	// since we create links with identifier being its index, we can directly use it here.
-	int l_linkID;
-	if (ImNodes::IsLinkDestroyed(&l_linkID))
-	{
-		l_nodeGraph->deleteLink(l_linkID);
-	}
-
-	ImGui::EndChild();
 }
 
 void NodeEditor::drawToolbar()
 {
-	if (ImGui::Button("Load Project"))
+	if (ImGui::Button("Open"))
 	{
 		ProjectSaver::openProject();
 	}
 	ImGui::SameLine();
-	if (ImGui::Button("Save Project"))
+	if (ImGui::Button("Save"))
 	{
 		ProjectSaver::saveProject();
 	}
@@ -103,7 +119,6 @@ void NodeEditor::drawToolbar()
 	{
 		ImGui::OpenPopup("Examples");
 	}
-	ImGui::SetNextWindowPos(ImVec2(ImGui::GetItemRectMin().x, ImGui::GetItemRectMax().y));
 	if (ImGui::BeginPopup("Examples"))
 	{
 		for (const Example& l_example : getExamples())
@@ -121,159 +136,74 @@ void NodeEditor::drawToolbar()
 		OS::shareScene(ShareLink::pack(ProjectSaver::save(true)));
 	}
 	ImGui::SameLine();
-
-	// Recompiling clears the dirty flag, so remember whether the colour was pushed.
-	const bool l_highlightRecompile = NodeGraph::getSingleton()->isDirty();
-	if (l_highlightRecompile)
+	if (ImGui::Button("Add"))
 	{
-		ImGui::PushStyleColor(ImGuiCol_Button, imgui_colors::HIGHLIGHT);
+		ImGui::OpenPopup("Add");
 	}
-	if (ImGui::Button("Recompile"))
+	if (ImGui::BeginPopup("Add"))
 	{
-		// Whatever it said, there might be an error to show now.
-		GUI::getSingleton()->clearNotification();
-		NodeGraph::getSingleton()->recompileNodeGraph();
-	}
-	if (l_highlightRecompile)
-	{
-		ImGui::PopStyleColor();
+		for (const NodeTypePointer& l_type : getNodeTypes())
+		{
+			if (ImGui::Selectable(l_type->m_label.c_str()))
+			{
+				addNode(l_type);
+			}
+		}
+		ImGui::EndPopup();
 	}
 	ImGui::SameLine();
-
-	ImGui::BeginDisabled(m_selectedNodes.empty() && m_selectedLinks.empty());
-	ImGui::PushStyleColor(ImGuiCol_Button, imgui_colors::RED);
-	if (ImGui::Button("Delete selected nodes"))
+	if (ImGui::Button("Delete"))
 	{
 		deleteSelection();
 	}
-	ImGui::PopStyleColor();
-	ImGui::EndDisabled();
-	ImGui::SameLine();
-
-	drawStatus();
-	drawQuitButton();
 }
 
-// The most important thing there is to say about the scene, in whatever space the buttons leave.
 void NodeEditor::drawStatus()
 {
 	const GUI* l_gui = GUI::getSingleton();
 	const Renderer* l_renderer = Renderer::getSingleton();
-	const ShaderGenerator* l_generator = ShaderGenerator::getSingleton();
-
-	std::string l_status;
-	int l_color = imgui_colors::ORANGE;
-	if (!l_gui->getNotification().empty())
-	{
-		l_status = l_gui->getNotification();
-		l_color = l_gui->isNotificationError() ? imgui_colors::RED : imgui_colors::GREEN;
-	}
-	else if (l_renderer->isExporting())
-	{
-		char l_text[64];
-		snprintf(l_text, sizeof(l_text), "Exporting the picture, %d%%", (int)(l_renderer->getProgress() * 100.0f));
-		l_status = l_text;
-	}
-	else if (l_renderer->isCompiling())
-	{
-		l_status = "Compiling...";
-	}
-	else if (NodeGraph::getSingleton()->isDirty())
-	{
-		l_status = "Node Graph modified, recompile for changes to take effect.";
-	}
-	else if (!l_generator->getError().empty())
-	{
-		l_status = l_generator->getError();
-		l_color = imgui_colors::RED;
-	}
-	else if (!l_renderer->getShaderError().empty())
-	{
-		l_status = l_renderer->getShaderError();
-		l_color = imgui_colors::RED;
-	}
-	else
-	{
-		l_status = l_generator->getWarning();
-	}
-
-	// The whole text is in the tooltip when it doesn't fit.
-	ImGui::PushStyleColor(ImGuiCol_Text, l_color);
+	const std::string l_status = !l_gui->getNotification().empty() ? l_gui->getNotification()
+		: l_renderer->isCompiling() ? "Compiling..."
+		: !l_renderer->getShaderError().empty() ? l_renderer->getShaderError()
+		: ShaderGenerator::getSingleton()->getWarning();
 	ImGui::TextUnformatted(l_status.c_str());
-	ImGui::PopStyleColor();
-	if (ImGui::IsItemHovered() && !l_status.empty())
-	{
-		ImGui::PushTextWrapPos(500.0f);
-		ImGui::SetTooltip("%s", l_status.c_str());
-		ImGui::PopTextWrapPos();
-	}
 }
 
-// Closing a browser tab doesn't need a button.
-void NodeEditor::drawQuitButton()
+void NodeEditor::addNode(const NodeTypePointer& p_type)
 {
-#ifndef __EMSCRIPTEN__
-	const ImGuiStyle& l_style = ImGui::GetStyle();
-	const float l_widthNeeded = ImGui::CalcTextSize("Quit").x + l_style.FramePadding.x * 2.f;
-	ImGui::SameLine();
-	ImGui::SetCursorPosX(ImGui::GetWindowContentRegionMax().x - l_widthNeeded);
-	ImGui::PushStyleColor(ImGuiCol_Button, imgui_colors::RED);
-	if (ImGui::Button("Quit"))
+	Node* l_node = Scene::getSingleton()->addNode(p_type);
+	l_node->m_position = findFreeSpot();
+	ImNodes::SetNodeGridSpacePos(l_node->m_ID * IDS_PER_NODE, l_node->m_position);
+}
+
+std::vector<int> NodeEditor::getSelection() const
+{
+	std::vector<int> l_selection(ImNodes::NumSelectedNodes());
+	if (!l_selection.empty())
 	{
-		ImGui::OpenPopup("Confirmation");
+		ImNodes::GetSelectedNodes(l_selection.data());
 	}
-	ImGui::PopStyleColor();
-	if (ImGui::BeginPopupModal("Confirmation", nullptr, ImGuiWindowFlags_AlwaysAutoResize)) {
-
-		const char* l_question = "Are you sure you want to quit? Unsaved changes would be lost.";
-		ImGui::TextUnformatted(l_question);
-
-		ImGui::Dummy(ImVec2(0.0f, 5.0f));
-
-		const float l_buttonsWidth = ImGui::CalcTextSize("Yes").x + l_style.FramePadding.x * 2.f + ImGui::CalcTextSize("No").x + 5.0f;
-		ImGui::SetCursorPosX(ImGui::GetCursorPosX() + ImGui::CalcTextSize(l_question).x - l_buttonsWidth);
-
-		if (ImGui::Button("Yes"))
-		{
-			glfwSetWindowShouldClose(GUI::getSingleton()->getWindow(), GLFW_TRUE);
-		}
-		ImGui::SameLine();
-		ImGui::Dummy(ImVec2(5.0f, 5.0f));
-		ImGui::SameLine();
-		if (ImGui::Button("No"))
-		{
-			ImGui::CloseCurrentPopup();
-		}
-
-		ImGui::EndPopup();
+	for (int& l_ID : l_selection)
+	{
+		l_ID /= IDS_PER_NODE;
 	}
-#endif
+	return l_selection;
 }
 
 void NodeEditor::deleteSelection()
 {
-	NodeGraph* l_nodeGraph = NodeGraph::getSingleton();
-	// From the back, because the ones after a deleted link move up.
-	std::sort(m_selectedLinks.rbegin(), m_selectedLinks.rend());
-	for (int l_link : m_selectedLinks)
+	for (int l_ID : getSelection())
 	{
-		l_nodeGraph->deleteLink(l_link);
+		Scene::getSingleton()->deleteNode(l_ID);
 	}
-	for (int l_nodeID : m_selectedNodes)
-	{
-		l_nodeGraph->deleteNode(l_nodeID);
-	}
-	ImNodes::ClearLinkSelection();
 	ImNodes::ClearNodeSelection();
-	m_selectedLinks.clear();
-	m_selectedNodes.clear();
 }
 
 ImVec2 NodeEditor::findFreeSpot() const
 {
 	const ImVec2 l_panning = ImNodes::EditorContextGetPanning();
 	ImVec2 l_spot(m_canvasSize.x * 0.4f - l_panning.x, m_canvasSize.y * 0.3f - l_panning.y);
-	const std::vector<Node*>& l_nodes = NodeGraph::getSingleton()->m_nodes;
+	const std::vector<Node*>& l_nodes = Scene::getSingleton()->m_nodes;
 	while (std::any_of(l_nodes.begin(), l_nodes.end(), [&](const Node* p_node) {
 		return std::fabs(p_node->m_position.x - l_spot.x) < 20.0f && std::fabs(p_node->m_position.y - l_spot.y) < 20.0f;
 	}))
@@ -288,7 +218,6 @@ void NodeEditor::reset()
 {
 	ImNodes::ClearLinkSelection();
 	ImNodes::ClearNodeSelection();
-	ImNodes::EditorContextResetPanning(ImVec2(0.0f, 0.0f));
-	m_selectedLinks.clear();
-	m_selectedNodes.clear();
+	ImNodes::EditorContextResetPanning(ImVec2(20.0f, 20.0f));
+	m_mustPlaceNodes = true;
 }

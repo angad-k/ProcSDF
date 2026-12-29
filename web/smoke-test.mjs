@@ -138,7 +138,8 @@ const tests = {
     await openFile('all_nodes.procsdf', allNodes);
     await waitForPicture();
     const saved = await save();
-    assert.equal(JSON.parse(saved).nodeGraphSettings.nodeID.length, JSON.parse(allNodes).nodeGraphSettings.nodeID.length);
+    // This file is from version 2, which had a final node.
+    assert.equal(JSON.parse(saved).nodes.length, JSON.parse(allNodes).nodeGraphSettings.nodeID.length - 1);
     await openFile('again.procsdf', saved);
     assert.equal(await save(), saved);
   },
@@ -165,36 +166,44 @@ const tests = {
 
   // Anyone can make a link, so whatever is in it, the worst that may happen is a message.
   async 'damaged projects do no harm'() {
-    const count = await run(text => {
-      const spots = [];
-      const collect = value => {
-        for (const key of Object.keys(value)) {
-          spots.push([value, key]);
-          if (value[key] && typeof value[key] === 'object') {
-            collect(value[key]);
-          }
-        }
-      };
-      const project = JSON.parse(text);
-      collect(project);
-      const wrong = [null, -1, 1e300, 'x', [], {}];
-      spots.forEach(([owner, key], i) => {
-        const right = owner[key];
-        owner[key] = wrong[i % wrong.length];
-        const texts = ['damaged.procsdf', JSON.stringify(project)].map(text => procsdf.stringToNewUTF8(text));
-        procsdf._procsdf_file_dropped(...texts);
-        texts.forEach(text => procsdf._free(text));
-        owner[key] = right;
-      });
-      return spots.length;
-    }, allNodes);
-    assert(count > 1000);
+    await openFile('all_nodes.procsdf', allNodes);
+    for (const text of [allNodes, await save()]) {
+      await openDamaged(text);
+    }
     // It says what is wrong with each of them.
     problems = problems.filter(problem => !problem.includes("Couldn't open the project"));
     await openFile('all_nodes.procsdf', allNodes);
     await waitForPicture();
   },
 };
+
+// Opens a project over and over, each time with something else in it being wrong.
+async function openDamaged(text) {
+  const count = await run(text => {
+    const spots = [];
+    const collect = value => {
+      for (const key of Object.keys(value)) {
+        spots.push([value, key]);
+        if (value[key] && typeof value[key] === 'object') {
+          collect(value[key]);
+        }
+      }
+    };
+    const project = JSON.parse(text);
+    collect(project);
+    const wrong = [null, -1, 1e300, 'x', [], {}];
+    spots.forEach(([owner, key], i) => {
+      const right = owner[key];
+      owner[key] = wrong[i % wrong.length];
+      const texts = ['damaged.procsdf', JSON.stringify(project)].map(text => procsdf.stringToNewUTF8(text));
+      procsdf._procsdf_file_dropped(...texts);
+      texts.forEach(text => procsdf._free(text));
+      owner[key] = right;
+    });
+    return spots.length;
+  }, text);
+  assert(count > 500);
+}
 
 // In case the browser stops answering.
 setTimeout(() => {

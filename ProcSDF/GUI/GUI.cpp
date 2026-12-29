@@ -17,7 +17,9 @@
 #include "GUI/Fonts.h"
 #include "GUI/Inspector.h"
 #include "GUI/NodeEditor.h"
+#include "Common/Timeline.h"
 #include "Rendering/Renderer.h"
+#include "Scene/Scene.h"
 
 #define HI(v)   ImVec4(0.502f, 0.075f, 0.256f, v)
 #define MED(v)  ImVec4(0.455f, 0.198f, 0.301f, v)
@@ -27,6 +29,8 @@
 
 // More pixels than this take longer than they are worth. Phones have the sharpest screens and the slowest GPUs.
 static const float MAXIMUM_PIXELS = 3.0e6f;
+
+GUI* GUI::s_gui = nullptr;
 
 static void glfwErrorCallback(int p_error, const char* p_description)
 {
@@ -162,7 +166,8 @@ bool GUI::needsFrame()
 	int l_width, l_height;
 	glfwGetFramebufferSize(m_window, &l_width, &l_height);
 	if (l_width != m_windowWidth || l_height != m_windowHeight || !ImGui::GetCurrentContext()->InputEventsQueue.empty()
-		|| ImGui::IsAnyItemActive() || !m_notification.empty() || Renderer::getSingleton()->isBusy())
+		|| ImGui::IsAnyItemActive() || !m_notification.empty() || Renderer::getSingleton()->isBusy()
+		|| (Timeline::isPlaying() && Scene::getSingleton()->hasMotion()))
 	{
 		m_windowWidth = l_width;
 		m_windowHeight = l_height;
@@ -279,7 +284,7 @@ void GUI::drawScene(const ImVec2& p_size)
 		l_start, ImVec2(l_start.x + l_size.x, l_start.y + l_size.y), ImVec2(0, 1), ImVec2(1, 0));
 
 	const ImGuiIO& l_io = ImGui::GetIO();
-	Camera& l_camera = l_renderer->m_settings.m_camera;
+	Camera& l_camera = Scene::getSingleton()->m_camera;
 	if (ImGui::IsItemActive())
 	{
 		const float l_side = std::min(p_size.x, p_size.y);
@@ -290,7 +295,7 @@ void GUI::drawScene(const ImVec2& p_size)
 		}
 		else
 		{
-			l_camera.pan(l_x, l_y);
+			l_camera.pan(l_x, l_y, Scene::getSingleton()->getSettingNumber("camera", "focal"));
 		}
 	}
 	if (ImGui::IsItemHovered() && l_io.MouseWheel != 0.0f)
