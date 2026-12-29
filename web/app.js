@@ -1,0 +1,253 @@
+// Everything around the app that a browser does better than ImGui: loading, links, files, touch and messages.
+// The functions with procsdf in their names are in ProcSDF/Common/WebInterface.cpp.
+import createProcSDF from './procsdf.js';
+
+// Longer links get cut off by some chat and mail apps.
+const LINK_LIMIT = 2000;
+
+const element = id => document.getElementById(id);
+const canvas = element('canvas');
+const cover = element('cover');
+let app;
+
+function showCover(message, button, onClick) {
+  element('cover-message').textContent = message;
+  element('cover-button').textContent = button ?? '';
+  element('cover-button').hidden = !button;
+  element('cover-button').onclick = onClick;
+  cover.classList.remove('leaving');
+  cover.hidden = false;
+}
+
+function hideCover() {
+  cover.classList.add('leaving');
+  // Long enough for it to fade out. It can be back by then, for instance after a crash.
+  setTimeout(() => {
+    cover.hidden = cover.classList.contains('leaving');
+  }, 400);
+  canvas.focus();
+}
+
+// The app wants text as pointers into its own memory.
+function withTexts(texts, call) {
+  const pointers = texts.map(text => app.stringToNewUTF8(text));
+  try {
+    return call(...pointers);
+  } finally {
+    pointers.forEach(pointer => app._free(pointer));
+  }
+}
+
+function getStatus() {
+  return JSON.parse(app.UTF8ToString(app._procsdf_status()));
+}
+
+// Files
+
+function askForFile(extension) {
+  const input = document.createElement('input');
+  input.type = 'file';
+  // iPhones and iPads don't know what .procsdf is and would grey out every file.
+  if (!/iPhone|iPad/.test(navigator.userAgent)) {
+    input.accept = extension;
+  }
+  input.onchange = async () => {
+    const file = input.files[0];
+    if (file) {
+      const content = await file.text();
+      withTexts([file.name, content], app._procsdf_file_picked);
+    }
+  };
+  input.click();
+}
+
+function downloadFile(name, content) {
+  const link = document.createElement('a');
+  link.href = URL.createObjectURL(new Blob([content]));
+  link.download = name;
+  link.click();
+  setTimeout(() => URL.revokeObjectURL(link.href), 60000);
+}
+
+addEventListener('dragover', event => event.preventDefault());
+addEventListener('drop', async event => {
+  event.preventDefault();
+  const file = event.dataTransfer.files[0];
+  if (file && app) {
+    const content = await file.text();
+    withTexts([file.name, content], app._procsdf_file_dropped);
+  }
+});
+
+// Links
+
+const makeLink = packedScene => `${location.origin}${location.pathname}#s=${packedScene}`;
+
+function showShareDialog(packedScene) {
+  const link = makeLink(packedScene);
+  const isLong = link.length > LINK_LIMIT;
+  element('share-message').textContent = isLong
+    ? `This is a big scene, so its link has ${link.length.toLocaleString()} characters. Some apps cut off links that long. A file always works: people can drag it onto this page to open it.`
+    : 'Anyone who opens this link gets their own copy of the scene.';
+  element('share-link').value = link;
+  element('share-copy').textContent = 'Copy link';
+  element('share-copy').classList.toggle('recommended', !isLong);
+  element('share-download').classList.toggle('recommended', isLong);
+  element('share').showModal();
+  element(isLong ? 'share-download' : 'share-copy').focus();
+}
+
+element('share-copy').onclick = async () => {
+  try {
+    await navigator.clipboard.writeText(element('share-link').value);
+    element('share-copy').textContent = 'Copied';
+  } catch {
+    element('share-link').select();
+    element('share-copy').textContent = 'Press Ctrl+C to copy';
+  }
+};
+element('share-link').onfocus = event => event.target.select();
+element('share-download').onclick = () => downloadFile('scene.procsdf', app.UTF8ToString(app._procsdf_save()));
+element('share-close').onclick = () => element('share').close();
+element('viewer-share').onclick = async () => {
+  const packedScene = app.UTF8ToString(app._procsdf_pack());
+  const url = makeLink(packedScene);
+  if (!navigator.share || url.length > LINK_LIMIT) {
+    showShareDialog(packedScene);
+    return;
+  }
+  try {
+    await navigator.share({ title: 'ProcSDF', url });
+  } catch {
+    // They closed it without sharing.
+  }
+};
+
+function askForConsent() {
+  const dialog = element('consent');
+  dialog.returnValue = '';
+  element('consent-yes').onclick = () => dialog.close('yes');
+  element('consent-no').onclick = () => dialog.close();
+  dialog.showModal();
+  return new Promise(resolve => {
+    dialog.addEventListener('close', () => resolve(dialog.returnValue === 'yes'), { once: true });
+  });
+}
+
+async function openSceneInLink() {
+  const packedScene = location.hash.match(/^#s=(.+)$/)?.[1];
+  if (!packedScene) {
+    return;
+  }
+  const NEEDS_CONSENT = 2;
+  const result = withTexts([packedScene], text => app._procsdf_open_link(text, 0));
+  if (result === NEEDS_CONSENT && await askForConsent()) {
+    withTexts([packedScene], text => app._procsdf_open_link(text, 1));
+  }
+}
+
+// Phones get the picture without the editor, which needs a mouse and a big screen.
+
+const smallScreen = matchMedia('(pointer: coarse), (max-width: 700px)');
+
+function updateViewer() {
+  element('viewer').hidden = !smallScreen.matches;
+  app._procsdf_set_scene_only(smallScreen.matches);
+}
+
+function updateViewerStatus() {
+  if (!smallScreen.matches || document.hidden) {
+    return;
+  }
+  const status = getStatus();
+  element('viewer-status').textContent = status.notification || status.error || (status.isCompiling ? 'Compiling…' : '');
+}
+
+function addViewerScenes() {
+  for (let i = 0; i < app._procsdf_example_count(); i++) {
+    const button = document.createElement('button');
+    button.textContent = app.UTF8ToString(app._procsdf_example_name(i));
+    button.onclick = () => {
+      app._procsdf_open_example(i);
+      element('viewer-scenes').querySelector('[aria-current]')?.removeAttribute('aria-current');
+      button.setAttribute('aria-current', 'true');
+    };
+    element('viewer-scenes').append(button);
+  }
+}
+
+const fingers = new Map();
+
+function moveFinger(event) {
+  const before = fingers.get(event.pointerId);
+  if (!before) {
+    return;
+  }
+  const after = { x: event.clientX, y: event.clientY };
+  const side = Math.min(innerWidth, innerHeight);
+  const x = (after.x - before.x) / side;
+  const y = (after.y - before.y) / side;
+  if (fingers.size === 1) {
+    app._procsdf_move_camera(x, y, 0, 0, 1);
+  } else {
+    // Each of two fingers does half of the movement. The distance between them zooms.
+    const other = [...fingers].find(([id]) => id !== event.pointerId)[1];
+    const getDistance = finger => Math.max(Math.hypot(finger.x - other.x, finger.y - other.y), 10);
+    app._procsdf_move_camera(0, 0, x / 2, y / 2, getDistance(before) / getDistance(after));
+  }
+  fingers.set(event.pointerId, after);
+}
+
+const gestures = element('gestures');
+gestures.onpointerdown = event => {
+  gestures.setPointerCapture(event.pointerId);
+  fingers.set(event.pointerId, { x: event.clientX, y: event.clientY });
+};
+gestures.onpointermove = moveFinger;
+gestures.onpointerup = event => fingers.delete(event.pointerId);
+gestures.onpointercancel = event => fingers.delete(event.pointerId);
+gestures.onwheel = event => app._procsdf_move_camera(0, 0, 0, 0, 1.001 ** event.deltaY);
+
+// Start
+
+async function start() {
+  // The app asks for the context again and gets this one, with settings that it can't choose itself.
+  const context = canvas.getContext('webgl2', {
+    alpha: false,
+    antialias: false,
+    depth: false,
+    stencil: false,
+    powerPreference: 'high-performance',
+  });
+  if (!context) {
+    showCover('ProcSDF draws with WebGL 2, and this browser doesn\'t offer it. An up-to-date browser with hardware acceleration turned on should work.');
+    return;
+  }
+  canvas.oncontextmenu = event => event.preventDefault();
+  canvas.addEventListener('webglcontextlost', () => {
+    showCover('Your graphics card stopped working on this page. The scene may be too much for it.', 'Reload', () => location.reload());
+  });
+
+  app = await createProcSDF({ canvas, askForFile, downloadFile, showShareDialog, hideLoadingScreen: hideCover });
+
+  addViewerScenes();
+  updateViewer();
+  smallScreen.addEventListener('change', updateViewer);
+  setInterval(updateViewerStatus, 250);
+  document.addEventListener('visibilitychange', () => app._procsdf_wake_up());
+  addEventListener('hashchange', openSceneInLink);
+  addEventListener('beforeunload', event => {
+    if (app._procsdf_has_unsaved_changes()) {
+      event.preventDefault();
+    }
+  });
+
+  // For the tests, and for anyone who likes to look around in the console.
+  window.procsdf = app;
+  await openSceneInLink();
+}
+
+start().catch(error => {
+  console.error(error);
+  showCover('ProcSDF couldn\'t start. Reloading the page might help.', 'Reload', () => location.reload());
+});
