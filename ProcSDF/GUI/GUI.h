@@ -1,46 +1,42 @@
 #pragma once
-#include "ImGui/imgui.h"
-#include "ImGui/imgui_impl_glfw.h"
-#include "ImGui/imgui_impl_opengl3.h"
-#include <glad/glad.h>
-#include <stdio.h>
-#include <GLFW/glfw3.h>
-#include <windows.h>
-#include <iostream>
-#include "GUI/Inspector.h"
-#include "GUI/NodeEditor.h"
-#include "Rendering/Renderer.h"
-
-#define HI(v)   ImVec4(0.502f, 0.075f, 0.256f, v)
-#define MED(v)  ImVec4(0.455f, 0.198f, 0.301f, v)
-#define LOW(v)  ImVec4(0.232f, 0.201f, 0.271f, v)
-#define BG(v)   ImVec4(0.05f, 0.07f, 0.120f, v)
-#define TEXT(v) ImVec4(0.860f, 0.930f, 0.890f, v)
+#include <string>
+#include "ImGUI/imgui.h"
+struct GLFWwindow;
 
 class GUI
 {
 private:
 	static GUI* s_gui;
 
-	GLFWwindow* m_window;
-	GLFWwindow* setupImguiGlfw();
+	GLFWwindow* m_window = nullptr;
+	ImFont* m_regularFont = nullptr;
+	ImFont* m_mediumFont = nullptr;
+	// How many pixels the screen has for every one that we lay out.
+	float m_pixelScale = 0.0f;
 
+	float m_sidebarWidth = 550.0f;
+	float m_sceneHeight = 500.0f;
+	int m_renderWidth = 0;
+	int m_renderHeight = 0;
+	bool m_isSceneOnly = false;
+
+	std::string m_notification;
+	bool m_isNotificationError = false;
+	double m_notificationEnd = 0.0;
+
+	double m_awakeUntil = 0.0;
+	int m_windowWidth = 0;
+	int m_windowHeight = 0;
+
+	bool createWindow();
 	void setupStyle();
+	void updateFonts();
+	void drawLayout();
+	void drawScene(const ImVec2& p_size);
 
-	Renderer* m_renderer;
-	Inspector* m_inspector;
-	NodeEditor* m_nodeEditor;
-
-	ImVec2 m_renderSceneSize;
-
-	ImFont* defaultFont;
-	ImFont* robotoMediumFont;
-	ImFont* robotoRegularFont;
-
-public:
 	GUI();
+public:
 	~GUI();
-	void initialize();
 
 	static GUI* getSingleton() {
 		if (!s_gui)
@@ -52,11 +48,7 @@ public:
 
 	void pushMediumFont()
 	{
-		ImGui::PushFont(robotoMediumFont);
-	}
-	void pushDefaultFont()
-	{
-		ImGui::PushFont(defaultFont);
+		ImGui::PushFont(m_mediumFont);
 	}
 
 	GLFWwindow* getWindow()
@@ -64,10 +56,41 @@ public:
 		return m_window;
 	}
 
-	ImVec2 getRenderSize()
+	// The size of the picture in pixels.
+	int getRenderWidth() const
 	{
-		return m_renderSceneSize;
+		return m_renderWidth;
 	}
+	int getRenderHeight() const
+	{
+		return m_renderHeight;
+	}
+
+	// Shows only the picture, for screens that are too small for the editor.
+	void setSceneOnly(bool p_isSceneOnly)
+	{
+		m_isSceneOnly = p_isSceneOnly;
+	}
+
+	// Shows a message for a few seconds.
+	void notify(const std::string& p_message, bool p_isError = false);
+	void clearNotification()
+	{
+		m_notification.clear();
+	}
+	const std::string& getNotification() const
+	{
+		return m_notification;
+	}
+	bool isNotificationError() const
+	{
+		return m_isNotificationError;
+	}
+
+	// Whether something can look different than in the last frame. If not, the last frame can stay on the screen.
+	bool needsFrame();
+	// Needs frames for a while, because something changed that this class doesn't know about.
+	void keepAwake();
 
 	// set up the frame - sets up the GUI. doesn't render it.
 	void setupFrame();

@@ -2,60 +2,53 @@
 #include "GUI/Nodes/Node.h"
 #include "GUI/NodeGraph.h"
 #include "Rendering/Materials/Material.h"
+
 class ObjectNode : public Node {
-	int m_material_id = 0;
+	int m_materialID = 0;
 public:
-	int getMaterialID()
-	{
-		return m_material_id;
-	}
-
-	void setMaterialID(int p_id)
-	{
-		if (m_material_id != p_id)
-		{
-			m_material_id = p_id;
-			NodeGraph::getSingleton()->informModification();
-		}
-	}
-
 	ObjectNode()
 	{
-		m_variableName = "object";
-		m_nodeName = "Object node";
+		m_nodeName = node_name::OBJECT_NODE;
 		m_inputPins = { "Input" };
 		m_outputPins = { "Final Output" };
-		m_titleColor = imgui_colors::PURPLE;
-		init();
+		m_titleColor = imgui_colors::OBJECT;
 	}
-	ObjectNode(int p_ID)
+
+	bool checkIfObject() const override { return true; }
+
+	int getMaterialID() const
 	{
-		m_variableName = "object";
-		m_nodeName = "Object node";
-		m_inputPins = { "Input" };
-		m_outputPins = { "Final Output" };
-		m_titleColor = imgui_colors::PURPLE;
-		init(p_ID);
+		return m_materialID;
 	}
-	void draw()
+
+	void setMaterialID(int p_ID)
+	{
+		m_materialID = p_ID;
+	}
+
+	void draw() override
 	{
 		drawStartNode();
 		drawNodeContents();
-		static ImGuiComboFlags flags = 0;
-		std::vector<Material*> l_materials = NodeGraph::getSingleton()->getMaterials();
-		std::string l_comboPreviewValue = NodeGraph::getSingleton()->getMaterialFromMaterialID(m_material_id)->get_name();
+
+		NodeGraph* l_nodeGraph = NodeGraph::getSingleton();
 		ImGui::PushItemWidth(100);
-		if (ImGui::BeginCombo("Material", l_comboPreviewValue.c_str(), flags))
+		if (ImGui::BeginCombo("Material", l_nodeGraph->getMaterial(m_materialID)->getName().c_str()))
 		{
-			for (int i = 0; i < l_materials.size(); i++)
+			for (Material* l_material : l_nodeGraph->getMaterials())
 			{
-				const bool l_isSelected = (m_material_id == i);
-				ImGui::PushID(i);
-				if (ImGui::Selectable(l_materials[i]->get_name().c_str(), l_isSelected))
-					setMaterialID(l_materials[i]->getID());
-				ImGui::PopID();
+				const bool l_isSelected = m_materialID == l_material->getID();
+				ImGui::PushID(l_material->getID());
+				if (ImGui::Selectable(l_material->getName().c_str(), l_isSelected) && !l_isSelected)
+				{
+					m_materialID = l_material->getID();
+					l_nodeGraph->informModification();
+				}
 				if (l_isSelected)
+				{
 					ImGui::SetItemDefaultFocus();
+				}
+				ImGui::PopID();
 			}
 			ImGui::EndCombo();
 		}

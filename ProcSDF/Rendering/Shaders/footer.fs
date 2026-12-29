@@ -1,10 +1,34 @@
 R""(
+// The normal of an object at a point on its surface, and how far the start of the ray is from that object.
+// This is one loop because compilers copy the whole scene to every place that asks for a distance.
+// It starts at a uniform, which is never below 0, so that they don't unroll it into five copies either.
+void look_at_hit(in vec3 position, in vec3 ray_origin, in int object_index, out vec3 normal, out float origin_distance)
+{
+    normal = vec3(0.0);
+    origin_distance = 0.0;
+    for(int i = min(u_sample, 0); i < 5; i++)
+    {
+        // Four corners of a cube that make a tetrahedron, and then the start of the ray.
+        vec3 corner = vec3(i == 0 || i == 3 ? 1.0 : -1.0, i == 1 || i == 3 ? 1.0 : -1.0, i == 2 || i == 3 ? 1.0 : -1.0);
+        float dist = get_distance_from(i < 4 ? position + 0.0005*corner : ray_origin, object_index);
+        if(i < 4)
+        {
+            normal += corner*dist;
+        }
+        else
+        {
+            origin_distance = dist;
+        }
+    }
+    normal = normalize(normal);
+}
+
 vec3 ray_march(in vec3 ray_origin, in vec3 ray_direction, in int depth)
 {
     float total_distance_traveled = 0.0;
     int NUMBER_OF_STEPS = u_r_Number_of_steps;
     const float MINIMUM_HIT_DISTANCE = 0.001;
-    float MAXIMUM_TRACE_DISTANCE = u_r_Maximum_Trace_Distance;
+    float MAXIMUM_TRACE_DISTANCE = float(u_r_Maximum_Trace_Distance);
     vec3 output_color = vec3(1.0);
     
    while(depth >= 0)
@@ -28,8 +52,6 @@ vec3 ray_march(in vec3 ray_origin, in vec3 ray_direction, in int depth)
 
             if (closest.closest_distance < MINIMUM_HIT_DISTANCE)
             {
-                vec3 normal = calculate_normal(current_position, closest.object_index);
-                float prev_dist = get_distance_from(ray_origin, closest.object_index);
                 bool is_mat_light = is_light(closest.object_index);
                 
                 if(is_mat_light)
@@ -39,6 +61,10 @@ vec3 ray_march(in vec3 ray_origin, in vec3 ray_direction, in int depth)
                     break;
                 }
                 
+                vec3 normal;
+                float prev_dist;
+                look_at_hit(current_position, ray_origin, closest.object_index, normal, prev_dist);
+
                 bool is_front_face = (prev_dist > 0.0);
                 if(abs(prev_dist)<MINIMUM_HIT_DISTANCE)
                 {
@@ -93,27 +119,22 @@ vec3 ray_march(in vec3 ray_origin, in vec3 ray_direction, in int depth)
 
 void main()
 {
-    int MAX_DEPTH = u_r_Max_Depth;
-    int SAMPLES = u_r_Samples;
+    // The shorter side always shows the same, so that nothing gets cut off on a phone.
+    vec2 v_size = 2.0*u_viewport_size/min(u_viewport_size.x, u_viewport_size.y);
 
-    vec2 v_size = vec2(2.0*u_viewport_size.x/u_viewport_size.y, 2.0);
+    // Starting from different random numbers every time is what makes it worth averaging the samples.
+    random_val = random2(gl_FragCoord.xy + float(u_sample)*vec2(0.618034, 0.754878));
+    vec2 uv = (floor(gl_FragCoord.xy) + random_val)/u_viewport_size;
+    random_val = random2(random_val);
 
-    vec3 horizontal = vec3(v_size.x, 0.0, 0.0);
-    vec3 vertical = vec3(0.0, v_size.y, 0.0);
-    vec3 lower_left_corner = u_camera_origin - horizontal/2 - vertical/2 - vec3(0, 0, u_focal_length);
+    vec3 ray_direction = u_camera_rotation*vec3((uv - 0.5)*v_size, -u_focal_length);
+    vec3 output_color = ray_march(u_camera_origin, ray_direction, u_r_Max_Depth);
 
-    vec3 output_color = vec3(0.0);
-
-    random_val = random2(gl_FragCoord.xy);
-
-    for(int i = 0; i < SAMPLES; i++)
+    // One sample that isn't a number would spoil the average for good.
+    if(any(isnan(output_color)) || any(isinf(output_color)))
     {
-        vec2 uv = (gl_FragCoord.xy + random_val)/u_viewport_size;
-        random_val = random2(random_val);
-        vec3 ray_origin = u_camera_origin;
-        vec3 ray_direction = lower_left_corner + uv.x*horizontal + uv.y*vertical - u_camera_origin; 
-        output_color += (ray_march(ray_origin, ray_direction, MAX_DEPTH)/SAMPLES);
+        output_color = vec3(0.0);
     }
-    FragColor = (vec4(output_color, 1.0));
+    FragColor = vec4(output_color, 1.0);
 }
 )""

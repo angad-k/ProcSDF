@@ -1,17 +1,18 @@
 R""(
 // PREAMBLE
 
-#version 330 core
-
 uniform vec3 u_camera_origin;
+uniform mat3 u_camera_rotation;
 uniform vec2 u_viewport_size;
 uniform float u_focal_length;
 
 uniform vec3 u_r_horizon_bottom_color;
 uniform vec3 u_r_horizon_top_color;
 
+// How many samples this pixel already has. Every frame adds one, and the average is what you see.
+uniform int u_sample;
+
 uniform int u_r_Max_Depth;
-uniform int u_r_Samples;
 uniform int u_r_Number_of_steps;
 uniform int u_r_Maximum_Trace_Distance;
 
@@ -71,15 +72,15 @@ vec2 random2(in vec2 uv)
 {
     float x = random(uv);
     float y = random(-normalize(uv)*x);
-    //float y = random(vec2(uv.x + 1, uv.y));
+    //float y = random(vec2(uv.x + 1.0, uv.y));
     return vec2(x, y);
 }
 
 vec3 random3(in vec2 uv)
 {
     float x = random(uv);
-    float y = random(vec2(uv.x + 1, uv.y));
-    float z = random(vec2(uv.x - 1, uv.y));
+    float y = random(vec2(uv.x + 1.0, uv.y));
+    float z = random(vec2(uv.x - 1.0, uv.y));
     return vec3(x, y, z);
 }
 
@@ -98,11 +99,12 @@ vec3 random_in_hemisphere(in vec3 normal, in vec3 intersection) {
         return -in_unit_sphere;
 }
 
-vec3 reflect(in vec3 v, in vec3 normal) {
-    return v - 2*dot(v,normal)*normal;
+// GLSL ES doesn't allow a function to have the name of a built-in one, so these start with sdf_.
+vec3 sdf_reflect(in vec3 v, in vec3 normal) {
+    return v - 2.0*dot(v,normal)*normal;
 }
 
-vec3 refract(in vec3 v, in vec3 n, in float etai_over_etat) {
+vec3 sdf_refract(in vec3 v, in vec3 n, in float etai_over_etat) {
     float cos_theta = min(dot(-v, n), 1.0);
     vec3 r_out_perp =  etai_over_etat * (v + cos_theta*n);
     float r_out_perp_length = length(r_out_perp);
@@ -113,15 +115,17 @@ vec3 refract(in vec3 v, in vec3 n, in float etai_over_etat) {
 float reflectance(float cosine, float ref_idx) 
 {
     // Use Schlick's approximation for reflectance.
-    float r0 = (1-ref_idx) / (1+ref_idx);
+    float r0 = (1.0-ref_idx) / (1.0+ref_idx);
     r0 = r0*r0;
-    return r0 + (1-r0)*pow((1 - cosine),5);
+    return r0 + (1.0-r0)*pow((1.0 - cosine),5.0);
 }
 
+// Rotations around an axis, by an angle that is given as its cosine and sine.
+vec3 rotate_x(in vec3 p, in vec2 r) { return vec3(p.x, r.x*p.y + r.y*p.z, r.x*p.z - r.y*p.y); }
+vec3 rotate_y(in vec3 p, in vec2 r) { return vec3(r.x*p.x - r.y*p.z, p.y, r.y*p.x + r.x*p.z); }
+vec3 rotate_z(in vec3 p, in vec2 r) { return vec3(r.x*p.x + r.y*p.y, r.x*p.y - r.y*p.x, p.z); }
+
 vec3 get_color(int object_index);
-//{
-//    return vec3(1.0, 0, 0.0);
-//}
 
 // END OF UTILS
 
@@ -186,8 +190,8 @@ scatter_info metallic_scatter(in vec3 intersection, in vec3 normal, in int objec
     {
         roughness = 1.0;
     }
-    vec3 reflected = reflect(normalize(r_in), normal) + roughness*random_in_unit_sphere(random_val);
-    return scatter_info(reflected, (dot(reflected, normal) > 0), get_color(object_index));
+    vec3 reflected = sdf_reflect(normalize(r_in), normal) + roughness*random_in_unit_sphere(random_val);
+    return scatter_info(reflected, (dot(reflected, normal) > 0.0), get_color(object_index));
 }
 
 scatter_info dielectric_scatter(in vec3 intersection, in vec3 normal, in int object_index, in vec3 r_in, bool is_front_face, float ior, float roughness)
@@ -207,9 +211,9 @@ scatter_info dielectric_scatter(in vec3 intersection, in vec3 normal, in int obj
      vec3 direction;
 
      if (cannot_refract || reflectance(cos_theta, refraction_ratio) > random(random_val))
-        direction = reflect(unit_direction, normal);
+        direction = sdf_reflect(unit_direction, normal);
      else
-        direction = refract(unit_direction, normal, refraction_ratio);
+        direction = sdf_refract(unit_direction, normal, refraction_ratio);
 
      return scatter_info(direction + roughness*random_in_unit_sphere(random_val), true, get_color(object_index));
 }

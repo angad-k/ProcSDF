@@ -1,0 +1,68 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <title>ProcSDF - build 3D scenes out of nodes</title>
+  <meta name="description" content="A node-based 3D editor that runs in your browser. Connect shapes, operations and materials, and watch your scene being ray marched.">
+  <meta name="theme-color" content="#0d121f">
+  <meta property="og:type" content="website">
+  <meta property="og:url" content="{{site}}/">
+  <meta property="og:title" content="ProcSDF - build 3D scenes out of nodes">
+  <meta property="og:description" content="A node-based 3D editor that runs in your browser.">
+  <meta property="og:image" content="{{site}}/preview.jpg">
+  <meta property="og:image:width" content="1200">
+  <meta property="og:image:height" content="630">
+  <meta name="twitter:card" content="summary_large_image">
+  <link rel="icon" href="/icon.png">
+  <link rel="apple-touch-icon" href="/icon.png">
+  <link rel="stylesheet" href="{{assets}}/style.css">
+  <link rel="modulepreload" href="{{assets}}/procsdf.js">
+  <link rel="preload" href="{{assets}}/procsdf.wasm" as="fetch" type="application/wasm" crossorigin>
+  <script type="module" src="{{assets}}/app.js"></script>
+</head>
+<body>
+  <canvas id="canvas" tabindex="-1"></canvas>
+
+  <!-- Phones show this on top of the picture instead of the editor. -->
+  <div id="viewer" hidden>
+    <div id="gestures"></div>
+    <header>
+      <h1>ProcSDF</h1>
+      <button id="viewer-share">Share</button>
+    </header>
+    <footer>
+      <p id="viewer-status" role="status"></p>
+      <nav id="viewer-scenes" aria-label="Example scenes"></nav>
+      <p id="viewer-hint">Drag to turn, pinch to zoom. Open this page on a computer to build your own.</p>
+    </footer>
+  </div>
+
+  <main id="cover">
+    <h1>ProcSDF</h1>
+    <p id="cover-message" role="status">Loading&hellip;</p>
+    <button id="cover-button" hidden></button>
+    <noscript><p>ProcSDF needs JavaScript to run.</p></noscript>
+  </main>
+
+  <dialog id="share" aria-labelledby="share-title">
+    <h2 id="share-title">Share this scene</h2>
+    <p id="share-message"></p>
+    <input id="share-link" readonly aria-label="Link">
+    <div class="buttons">
+      <button id="share-copy">Copy link</button>
+      <button id="share-download">Download file</button>
+      <button id="share-close">Close</button>
+    </div>
+  </dialog>
+
+  <dialog id="consent" aria-labelledby="consent-title">
+    <h2 id="consent-title">This scene brings its own code</h2>
+    <p>Whoever made this link wrote a custom shader for it. It runs on your graphics card and can't read your files, but a bad one can freeze your screen for a while. Only open it if you trust where the link came from.</p>
+    <div class="buttons">
+      <button id="consent-yes">Open it</button>
+      <button id="consent-no" autofocus>Don't open it</button>
+    </div>
+  </dialog>
+</body>
+</html>

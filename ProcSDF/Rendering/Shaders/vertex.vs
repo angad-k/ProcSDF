@@ -1,4 +1,4 @@
-R""(#version 330 core
+R""(
 layout (location = 0) in vec3 aPos;
 void main()
 {

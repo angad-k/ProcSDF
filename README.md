@@ -18,7 +18,23 @@ An **open-source**, **procedural**, **node-based**, **raymarched** 3D creation t
 
 # How to run ProcSDF? ⚡
 
-The [latest release](https://github.com/angad-k/ProcSDF/releases/latest) on GitHub would be the easiest way to run ProcSDF. The zip file has the executable and some other useful files to get you started.
+Open [sdf.angadkambli.com](https://sdf.angadkambli.com) in your browser. There's nothing to install.
+
+There's a Windows version too. The [latest release](https://github.com/angad-k/ProcSDF/releases/latest) on GitHub has a zip file with the executable and some other useful files to get you started.
+
+# How to build ProcSDF? 🔨
+
+- For Windows, open `ProcSDF.sln` in Visual Studio and build it.
+
+- For the browser, get [Emscripten](https://emscripten.org/docs/getting_started/downloads.html), CMake, Ninja and Node.js. Then run this and open http://localhost:8080
+
+    ```
+    emcmake cmake -G Ninja -B build-web -DCMAKE_BUILD_TYPE=Release
+    cmake --build build-web
+    node web/serve.mjs build-web/site
+    ```
+
+- Everything that gets into `main` is [built, tested and deployed](.github/workflows/build.yml) automatically.
 
 # Tell me more about ProcSDF❗
 

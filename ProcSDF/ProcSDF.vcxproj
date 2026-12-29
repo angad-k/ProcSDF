@@ -72,30 +72,31 @@
   <PropertyGroup Label="UserMacros" />
   <PropertyGroup Condition="'$(Configuration)|$(Platform)'=='Debug|Win32'">
     <LinkIncremental>true</LinkIncremental>
-    <IncludePath>$(ProjectDir)Vendor\Include;$(IncludePath)</IncludePath>
+    <IncludePath>$(ProjectDir);$(ProjectDir)Vendor\Include;$(ProjectDir)Vendor\Desktop;$(IncludePath)</IncludePath>
     <LibraryPath>$(ProjectDir)Vendor\Libs;$(LibraryPath)</LibraryPath>
   </PropertyGroup>
   <PropertyGroup Condition="'$(Configuration)|$(Platform)'=='Release|Win32'">
     <LinkIncremental>false</LinkIncremental>
-    <IncludePath>$(ProjectDir)Vendor\Include;$(IncludePath)</IncludePath>
+    <IncludePath>$(ProjectDir);$(ProjectDir)Vendor\Include;$(ProjectDir)Vendor\Desktop;$(IncludePath)</IncludePath>
     <LibraryPath>$(ProjectDir)Vendor\Libs;$(LibraryPath)</LibraryPath>
   </PropertyGroup>
   <PropertyGroup Condition="'$(Configuration)|$(Platform)'=='Debug|x64'">
     <LinkIncremental>true</LinkIncremental>
-    <IncludePath>$(ProjectDir)Utilities;$(ProjectDir)Rendering;$(ProjectDir)Vendor\Include;$(IncludePath)</IncludePath>
+    <IncludePath>$(ProjectDir);$(ProjectDir)Vendor\Include;$(ProjectDir)Vendor\Desktop;$(IncludePath)</IncludePath>
     <LibraryPath>$(ProjectDir)Vendor\Libs;$(LibraryPath)</LibraryPath>
   </PropertyGroup>
   <PropertyGroup Condition="'$(Configuration)|$(Platform)'=='Release|x64'">
     <LinkIncremental>false</LinkIncremental>
-    <IncludePath>$(ProjectDir)Vendor\Include;$(IncludePath)</IncludePath>
+    <IncludePath>$(ProjectDir);$(ProjectDir)Vendor\Include;$(ProjectDir)Vendor\Desktop;$(IncludePath)</IncludePath>
     <LibraryPath>$(ProjectDir)Vendor\Libs;$(LibraryPath)</LibraryPath>
   </PropertyGroup>
   <ItemDefinitionGroup Condition="'$(Configuration)|$(Platform)'=='Debug|Win32'">
     <ClCompile>
       <WarningLevel>Level3</WarningLevel>
       <SDLCheck>true</SDLCheck>
-      <PreprocessorDefinitions>WIN32;%(PreProcessorDefinitions);ROOT_DIR="$(ProjectDir)";_DEBUG;_CONSOLE;%(PreprocessorDefinitions)</PreprocessorDefinitions>
+      <PreprocessorDefinitions>WIN32;_DEBUG;_CONSOLE;%(PreprocessorDefinitions)</PreprocessorDefinitions>
       <ConformanceMode>true</ConformanceMode>
+      <LanguageStandard>stdcpp20</LanguageStandard>
     </ClCompile>
     <Link>
       <SubSystem>Console</SubSystem>
@@ -109,8 +110,9 @@
       <FunctionLevelLinking>true</FunctionLevelLinking>
       <IntrinsicFunctions>true</IntrinsicFunctions>
       <SDLCheck>true</SDLCheck>
-      <PreprocessorDefinitions>WIN32;%(PreProcessorDefinitions);ROOT_DIR="$(ProjectDir)";NDEBUG;_CONSOLE;%(PreprocessorDefinitions)</PreprocessorDefinitions>
+      <PreprocessorDefinitions>WIN32;NDEBUG;_CONSOLE;%(PreprocessorDefinitions)</PreprocessorDefinitions>
       <ConformanceMode>true</ConformanceMode>
+      <LanguageStandard>stdcpp20</LanguageStandard>
     </ClCompile>
     <Link>
       <SubSystem>Console</SubSystem>
@@ -124,9 +126,9 @@
     <ClCompile>
       <WarningLevel>Level3</WarningLevel>
       <SDLCheck>true</SDLCheck>
-      <PreprocessorDefinitions>_DEBUG;_CONSOLE;ROOT_DIR=R"($(ProjectDir))";%(PreprocessorDefinitions)</PreprocessorDefinitions>
+      <PreprocessorDefinitions>_DEBUG;_CONSOLE;%(PreprocessorDefinitions)</PreprocessorDefinitions>
       <ConformanceMode>true</ConformanceMode>
-      <AdditionalIncludeDirectories>$(SolutionDir)ProcSDF;$(SolutionDir)ProcSDF\Vendor\Include;%(AdditionalIncludeDirectories)</AdditionalIncludeDirectories>
+      <LanguageStandard>stdcpp20</LanguageStandard>
     </ClCompile>
     <Link>
       <SubSystem>Console</SubSystem>
@@ -142,6 +144,7 @@
       <SDLCheck>true</SDLCheck>
       <PreprocessorDefinitions>NDEBUG;_CONSOLE;%(PreprocessorDefinitions)</PreprocessorDefinitions>
       <ConformanceMode>true</ConformanceMode>
+      <LanguageStandard>stdcpp20</LanguageStandard>
     </ClCompile>
     <Link>
       <SubSystem>Console</SubSystem>
@@ -152,33 +155,32 @@
     </Link>
   </ItemDefinitionGroup>
   <ItemGroup>
-    <ClCompile Include="Common\custom.cpp" />
+    <ClCompile Include="Common\Examples.cpp" />
     <ClCompile Include="Common\os.cpp" />
     <ClCompile Include="Common\ProjectSaver.cpp" />
+    <ClCompile Include="Common\ShareLink.cpp" />
+    <ClCompile Include="Common\WebInterface.cpp" />
     <ClCompile Include="Common\WindowsInterface.cpp" />
     <ClCompile Include="glad.c" />
+    <ClCompile Include="GUI\Fonts.cpp" />
     <ClCompile Include="GUI\GUI.cpp" />
-    <ClCompile Include="GUI\GuiUtilities.h" />
     <ClCompile Include="GUI\Inspector.cpp" />
     <ClCompile Include="GUI\NodeEditor.cpp" />
     <ClCompile Include="GUI\NodeGraph.cpp" />
     <ClCompile Include="GUI\Nodes\CustomNode.cpp" />
     <ClCompile Include="GUI\Nodes\Node.cpp" />
+    <ClCompile Include="GUI\Nodes\NodeTypes.cpp" />
     <ClCompile Include="Main.cpp" />
+    <ClCompile Include="Rendering\Camera.cpp" />
     <ClCompile Include="Rendering\Materials\CustomMaterial.cpp" />
     <ClCompile Include="Rendering\Materials\Material.cpp" />
     <ClCompile Include="Rendering\Renderer.cpp" />
     <ClCompile Include="Rendering\ShaderGenerator.cpp" />
-    <ClCompile Include="Common\logger.h" />
-    <ClCompile Include="Roboto.cpp" />
-    <ClCompile Include="RobotoRegular.cpp" />
     <ClCompile Include="Vendor\dist\jsoncpp.cpp" />
     <ClCompile Include="Vendor\Include\ImGUI\imgui.cpp" />
-    <ClCompile Include="Vendor\Include\ImGUI\imgui_demo.cpp" />
     <ClCompile Include="Vendor\Include\ImGUI\imgui_draw.cpp" />
     <ClCompile Include="Vendor\Include\ImGUI\imgui_impl_glfw.cpp" />
     <ClCompile Include="Vendor\Include\ImGUI\imgui_impl_opengl3.cpp" />
-    <ClCompile Include="Vendor\Include\ImGUI\imgui_stdlib.cpp" />
     <ClCompile Include="Vendor\Include\ImGUI\imgui_tables.cpp" />
     <ClCompile Include="Vendor\Include\ImGUI\imgui_widgets.cpp" />
     <ClCompile Include="Vendor\Include\ImGUI\imnodes.cpp" />
@@ -187,29 +189,37 @@
   <ItemGroup>
     <ClInclude Include="Common\constant.h" />
     <ClInclude Include="Common\custom.h" />
+    <ClInclude Include="Common\Examples.h" />
+    <ClInclude Include="Common\gl.h" />
+    <ClInclude Include="Common\logger.h" />
     <ClInclude Include="Common\os.h" />
+    <ClInclude Include="Common\parameter.h" />
     <ClInclude Include="Common\ProjectSaver.h" />
+    <ClInclude Include="Common\ShareLink.h" />
     <ClInclude Include="Common\WindowsInterface.h" />
+    <ClInclude Include="GUI\Fonts.h" />
     <ClInclude Include="GUI\GUI.h" />
+    <ClInclude Include="GUI\GuiUtilities.h" />
     <ClInclude Include="GUI\Inspector.h" />
     <ClInclude Include="GUI\NodeEditor.h" />
     <ClInclude Include="GUI\NodeGraph.h" />
     <ClInclude Include="GUI\Nodes\CustomNode.h" />
     <ClInclude Include="GUI\Nodes\FinalNode.h" />
     <ClInclude Include="GUI\Nodes\Node.h" />
+    <ClInclude Include="GUI\Nodes\NodeTypes.h" />
     <ClInclude Include="GUI\Nodes\ObjectNode.h" />
     <ClInclude Include="GUI\Nodes\OperationNodes.h" />
     <ClInclude Include="GUI\Nodes\PrimitiveNodes.h" />
     <ClInclude Include="GUI\Nodes\TransformNodes.h" />
+    <ClInclude Include="Rendering\Camera.h" />
     <ClInclude Include="Rendering\Materials\CustomMaterial.h" />
     <ClInclude Include="Rendering\Materials\Dielectric.h" />
     <ClInclude Include="Rendering\Materials\Diffuse.h" />
     <ClInclude Include="Rendering\Materials\Light.h" />
     <ClInclude Include="Rendering\Materials\Material.h" />
     <ClInclude Include="Rendering\Materials\Metal.h" />
-    <ClInclude Include="Rendering\ShaderGenerator.h" />
-    <ClInclude Include="Utilities\ProcVec.h" />
     <ClInclude Include="Rendering\Renderer.h" />
+    <ClInclude Include="Rendering\ShaderGenerator.h" />
   </ItemGroup>
   <Import Project="$(VCTargetsPath)\Microsoft.Cpp.targets" />
   <ImportGroup Label="ExtensionTargets">

@@ -1,0 +1,83 @@
+# Builds the browser and the Windows version. What gets into main goes to sdf.angadkambli.com.
+# The archive branch has its own address in wrangler.jsonc.
+name: Build and deploy
+
+on:
+  push:
+    branches: [main, archive]
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+jobs:
+  web:
+    name: Browser version
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v7
+      - uses: emscripten-core/setup-emsdk@v16
+        with:
+          version: 7.0.5
+          actions-cache-folder: emsdk-cache
+      - name: Check the examples
+        run: node web/pack-examples.mjs --check
+      - name: Build
+        run: |
+          emcmake cmake -B build-web -DCMAKE_BUILD_TYPE=Release
+          cmake --build build-web --parallel
+      - name: Try it in Chrome
+        run: node web/smoke-test.mjs build-web/site
+      - uses: actions/upload-artifact@v7
+        with:
+          name: site
+          path: build-web/site
+          if-no-files-found: error
+
+  windows:
+    name: Windows version
+    runs-on: windows-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v7
+      - uses: microsoft/setup-msbuild@v3
+      - name: Build with Visual Studio
+        run: msbuild ProcSDF.sln /m /p:Configuration=Release /p:Platform=x64
+      - name: Build with CMake
+        run: |
+          cmake -B build-windows
+          cmake --build build-windows --config Release --parallel
+      - uses: actions/upload-artifact@v7
+        with:
+          name: ProcSDF for Windows
+          path: x64/Release/ProcSDF.exe
+          if-no-files-found: error
+
+  deploy:
+    name: Deploy
+    needs: web
+    if: github.event_name != 'pull_request' && (github.ref == 'refs/heads/main' || github.ref == 'refs/heads/archive')
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/download-artifact@v8
+        with:
+          name: site
+          path: build-web/site
+      - name: Deploy to Cloudflare
+        env:
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+        run: |
+          if [ -z "$CLOUDFLARE_API_TOKEN" ]; then
+            echo "::warning::Not deployed. The repository needs the secrets CLOUDFLARE_API_TOKEN and CLOUDFLARE_ACCOUNT_ID."
+            exit 0
+          fi
+          npx --yes wrangler@4.177.0 deploy

@@ -1,28 +1,23 @@
 #pragma once
 #include "GUI/Nodes/Node.h"
-#include <string>
+
 class OperationNode : public Node {
 public:
 	OperationNode()
 	{
-		m_titleColor = imgui_colors::BLUE;
+		m_titleColor = imgui_colors::OPERATION;
+		m_outputPins = { "Output" };
 	}
+
+	bool checkIfOperation() const override { return true; }
 };
+
 class IntersectionNode : public OperationNode {
 public:
 	IntersectionNode()
 	{
-		m_nodeName = "Intersection";
+		m_nodeName = node_name::INTERSECTION_NODE;
 		m_inputPins = { "Input 1", "Input 2" };
-		m_outputPins = { "Output" };
-		init();
-	}
-	IntersectionNode(int p_ID)
-	{
-		m_nodeName = "Intersection";
-		m_inputPins = { "Input 1", "Input 2" };
-		m_outputPins = { "Output" };
-		init(p_ID);
 	}
 };
 
@@ -30,35 +25,18 @@ class UnionNode : public OperationNode {
 public:
 	UnionNode()
 	{
-		m_nodeName = "Union";
+		m_nodeName = node_name::UNION_NODE;
 		m_inputPins = { "Input 1", "Input 2" };
-		m_outputPins = { "Output" };
-		init();
-	}
-	UnionNode(int p_ID)
-	{
-		m_nodeName = "Union";
-		m_inputPins = { "Input 1", "Input 2" };
-		m_outputPins = { "Output" };
-		init(p_ID);
 	}
 };
 
+// Input 1 with input 2 cut out of it.
 class SubtractionNode : public OperationNode {
 public:
 	SubtractionNode()
 	{
-		m_nodeName = "Subtraction";
-		m_inputPins = { "Input 1", "Input 2"};
-		m_outputPins = { "Output" };
-		init();
-	}
-	SubtractionNode(int p_ID)
-	{
-		m_nodeName = "Subtraction";
+		m_nodeName = node_name::SUBTRACTION_NODE;
 		m_inputPins = { "Input 1", "Input 2" };
-		m_outputPins = { "Output" };
-		init(p_ID);
 	}
 };
 
@@ -66,19 +44,9 @@ class RoundNode : public OperationNode {
 public:
 	RoundNode()
 	{
-		m_nodeName = "Round";
+		m_nodeName = node_name::ROUND_NODE;
 		m_inputPins = { "Input" };
-		m_inputFloatLabels = { "radius" };
-		m_outputPins = { "Output" };
-		init();
-	}
-	RoundNode(int p_ID)
-	{
-		m_nodeName = "Round";
-		m_inputPins = { "Input" };
-		m_inputFloatLabels = { "radius" };
-		m_outputPins = { "Output" };
-		init(p_ID);
+		addFloat("radius", 0.1f);
 	}
 };
 
@@ -86,18 +54,8 @@ class OnionNode : public OperationNode {
 public:
 	OnionNode()
 	{
-		m_nodeName = "Onion";
+		m_nodeName = node_name::ONION_NODE;
 		m_inputPins = { "Input" };
-		m_inputFloatLabels = { "thickness" };
-		m_outputPins = { "Output" };
-		init();
-	}
-	OnionNode(int p_ID)
-	{
-		m_nodeName = "Onion";
-		m_inputPins = { "Input" };
-		m_inputFloatLabels = { "thickness" };
-		m_outputPins = { "Output" };
-		init(p_ID);
+		addFloat("thickness", 0.1f);
 	}
 };

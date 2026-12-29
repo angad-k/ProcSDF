@@ -5,20 +5,10 @@ class FinalNode : public Node {
 public:
 	FinalNode()
 	{
-		m_variableName = "final";
-		m_nodeName = "Final node";
+		m_nodeName = node_name::FINAL_NODE;
 		m_inputPins = { "Final Output" };
-		m_outputPins = {};
-		m_titleColor = imgui_colors::GREEN;
-		init();
+		m_titleColor = imgui_colors::FINAL;
 	}
-	FinalNode(int p_ID)
-	{
-		m_variableName = "final";
-		m_nodeName = "Final node";
-		m_inputPins = { "Final Output" };
-		m_outputPins = {};
-		m_titleColor = imgui_colors::GREEN;
-		init(p_ID);
-	}
+
+	bool checkIfFinal() const override { return true; }
 };

@@ -1,26 +1,28 @@
 #pragma once
+#include <functional>
 #include <string>
-#include <fstream>
-#include <iostream>
-#include "Common/WindowsInterface.h"
-#include "Common/logger.h"
+#include <vector>
+
+// Everything the Windows app and the browser do differently goes through here.
+// Windows is implemented in os.cpp, the browser in WebInterface.cpp.
 class OS {
-private:
-	static std::string fixExtension(std::string p_str, std::string p_suffix)
-	{
-		if (p_str.length() < p_suffix.length())
-		{
-			p_str += p_suffix;
-		}
-		else if (p_str.compare(p_str.length() - p_suffix.length(), p_suffix.length(), p_suffix) != 0)
-			p_str += p_suffix;
-		return p_str;
-	}
 public:
-	static std::string fetchFileContent(std::string p_filePath);
-	static std::pair<bool, std::string> pickFile();
-	static bool saveFileContent(std::string p_filePath, std::string p_fileContent);
-	static std::pair<bool, std::string> pickDestination(const char* p_filter);
-	static std::pair<bool, std::string> pickSaveAsFile();
-	static std::pair<bool, std::string> pickRenderToFile();
+	typedef std::function<void(const std::string& p_fileName, const std::string& p_fileContent)> FileCallback;
+
+	// Asks the user for a file and hands its content to the callback. On Windows that happens
+	// before this returns. In the browser it happens later, or never if they cancel.
+	static void openFile(const std::string& p_extension, FileCallback p_onOpened);
+
+	// Asks where to save on Windows. In the browser the file is downloaded.
+	static bool saveFile(const std::string& p_suggestedName, const std::string& p_extension, const std::vector<unsigned char>& p_content);
+	static bool saveFile(const std::string& p_suggestedName, const std::string& p_extension, const std::string& p_content);
+
+	// Hands a packed scene (see ShareLink) to the user as a link.
+	static void shareScene(const std::string& p_packedScene);
+
+	// Called once, when there is a first picture or an error to show.
+	static void onReady();
+
+	static std::string getFileName(const std::string& p_filePath);
+	static std::string withExtension(const std::string& p_filePath, const std::string& p_extension);
 };

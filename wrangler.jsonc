@@ -1,0 +1,12 @@
+// Deploys build-web/site to Cloudflare: npx wrangler deploy
+{
+  "name": "procsdf",
+  "compatibility_date": "2026-12-01",
+  "assets": {
+    "directory": "./build-web/site",
+    "not_found_handling": "404-page"
+  },
+  "routes": [
+    { "pattern": "sdf.angadkambli.com", "custom_domain": true }
+  ]
+}

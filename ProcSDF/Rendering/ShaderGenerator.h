@@ -1,41 +1,46 @@
 #pragma once
-#include<string>
-#include<vector>
-#include "GUI/NodeGraph.h"
-#include "GUI/Nodes/TransformNodes.h"
+#include <map>
+#include <set>
+#include <string>
+#include <vector>
+#include "Common/parameter.h"
+class Node;
+class ObjectNode;
 
+// Turns the node graph into the fragment shader that draws it.
 class ShaderGenerator
 {
 private:
+	static ShaderGenerator* s_shaderGenerator;
 
 	std::string m_shader;
-	int m_objectCount;
-	static ShaderGenerator* s_shaderGenerator;
-	std::map<int, int> m_nodeIDToObjectIDMap;
-	
-	std::vector<std::string> m_uniformVec3;
-	std::vector<std::string> m_uniformFloats;
-	std::map<int, int> m_objectIDToNodeIDMap;
+	bool m_shaderModified = false;
+	std::string m_error;
+	std::string m_warning;
 
-	std::string generateVec3StringFromFloatArray(float color[]);
-	
-	bool m_shaderModified = true;
+	enum class NodeState { BUSY, DRAWABLE, EMPTY };
+	std::map<const Node*, NodeState> m_nodeStates;
+	std::set<const Node*> m_usedNodes;
+	std::string m_nodeFunctions;
+	// The objects that have something to draw. The shader counts them from 1, in this order.
+	std::vector<ObjectNode*> m_objects;
+	// The custom nodes and materials whose code is in the shader. The shader compiler knows them by number, from 1.
+	std::vector<std::string> m_customNames;
+
+	bool generateNodeFunction(Node* p_node, const std::string& p_functionName);
+	Node* followWire(int p_inputID, std::vector<Node*>& p_transforms);
+	std::string generateInput(size_t p_input, const Node* p_source, const std::vector<Node*>& p_transforms);
+	std::string generateTransform(size_t p_input, const Node* p_transform);
+	std::string generateCall(const Node* p_node, std::string p_arguments);
 
 	std::string generateUniformDeclarations();
-	std::string generateObjectFunctions();
-	std::string generateGetColorFunction();
-	std::string generateClosestObjectInfoFunction();
-	std::string generateCalculateNormalFunction();
-	std::string generateGetTargetRayFunction();
-	std::string generateGetDistanceFromFunction();
-	std::string generateIsLightFunction();
-
-	std::string getTransform(TransformNode* p_node);
-	void computeAndSetObjectCount();
-	void computeUniforms();
-	void appendCustomFunctions(std::string& p_shaderString);
-
+	std::string generateCustomCode();
+	std::string generateScatterCall(const ObjectNode* p_object);
+	std::string generateLookup(const std::string& p_functionTemplate, const std::string& p_caseTemplate, const std::vector<std::string>& p_answers);
+	std::string generateObjectLookups();
 public:
+	bool m_print_shader = false;
+
 	static ShaderGenerator* getSingleton() {
 		if (!s_shaderGenerator)
 		{
@@ -44,34 +49,33 @@ public:
 		return s_shaderGenerator;
 	}
 
-	static std::string getUniformStringFromLabel(std::string p_variable_name, std::string p_label);
-	bool m_print_shader = false;
+	// Makes any text usable as a name in a shader.
+	static std::string toIdentifier(const std::string& p_text);
 
-	std::string getShader() {
+	const std::string& getShader() const
+	{
 		return m_shader;
 	}
-
-	bool isShaderModified()
+	bool isShaderModified() const
 	{
 		return m_shaderModified;
 	}
-
 	void setShaderModificationHandled()
 	{
 		m_shaderModified = false;
 	}
 
-	void setShader(std::string p_shader) {
-		this->m_shader = p_shader;
+	// What is wrong with the graph. After an error there is no new shader, after a warning there is.
+	const std::string& getError() const
+	{
+		return m_error;
 	}
-
-	int getObjectCount() {
-		return m_objectCount;
-	}
-
-	void setObjectCount(int p_count) {
-		m_objectCount = p_count;
+	const std::string& getWarning() const
+	{
+		return m_warning;
 	}
 
 	void generateAndSetShader();
+	// Makes something readable out of what the shader compiler says.
+	std::string explainShaderLog(const std::string& p_log) const;
 };
