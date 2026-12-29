@@ -100,11 +100,11 @@ async function openPage(url) {
   await waitFor('the first picture', () => run(() => Boolean(window.procsdf) && document.getElementById('cover').hidden));
 }
 
-// The picture has to keep getting better. It stops early when the browser can't average, and never starts when a shader is broken.
-async function waitForPicture() {
+// One sample is enough to see that the shaders work.
+async function waitForPicture(samples = 1) {
   const status = await waitFor('the picture', async () => {
     const now = JSON.parse(await run(() => procsdf.UTF8ToString(procsdf._procsdf_status())));
-    return (now.error || (!now.isCompiling && now.samples >= 10)) && now;
+    return (now.error || (!now.isCompiling && now.samples >= samples)) && now;
   });
   assert.equal(status.error || status.warning || status.notification, '');
 }
@@ -121,7 +121,8 @@ const tests = {
 
   async 'colors arrive on the screen'() {
     await openFile('saturn.procsdf', readFileSync(new URL('saturn.procsdf', projects), 'utf8'));
-    await waitForPicture();
+    // The picture has to keep getting better. Without a precise way to average, it stops after 8 samples.
+    await waitForPicture(10);
     const { data } = await send('Page.captureScreenshot', { format: 'png' });
     const [planet, sky] = await run(async data => {
       const image = await createImageBitmap(await (await fetch(`data:image/png;base64,${data}`)).blob());
