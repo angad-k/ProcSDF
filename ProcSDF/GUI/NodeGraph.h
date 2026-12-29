@@ -1,188 +1,36 @@
-#include <stdio.h>
-#include <iostream>
-#include <map>
-#include <map>
-#include <set>
-#include <vector>
-#include <tuple>
 #pragma once
+#include <map>
+#include <string>
+#include <utility>
+#include <vector>
 #include "GUI/Nodes/Node.h"
-#include "GUI/Nodes/FinalNode.h"
 class Material;
+
 class NodeGraph
 {
 private:
 	static NodeGraph* s_nodeGraph;
-	void depthFirstSearchForTopologicalSorting(int p_src, std::vector<int>& p_topologicalSorting,
-		std::vector<TransformNode*>& p_operationOrdering,
-		Node* p_previousNonTransformNode = NULL);
+
+	// Which node a node ID or pin ID belongs to.
 	std::map <int, Node*> m_allocatedIDs;
-	std::map <std::string, std::string> m_customNodeNameToContent;
-	std::map <std::string, std::string> m_customNodeNameToFilePath;
-	std::map <std::string, std::string> m_customMaterialNameToContent;
-	std::map <std::string, std::string> m_customMaterialNameToFilePath;
+	std::vector<Material*> m_materials;
 	bool m_dirty = false;
-	std::vector<Material*>m_materials;
-	std::map <int, Material*> m_allocatedMaterialIDs;
-public:
-	void initialize();
-	
+
 	int allocateID(Node* p_node);
-	int allocateMaterialID(Material* p_material);
-	void deallocateMaterialID(int p_ID);
-	void deleteMaterialAt(int p_pos);
-	void fixMaterials();
-	bool canDeleteMaterial()
-	{
-		return m_materials.size() > 1;
-	}
-	void setID(Node* p_node, int p_ID);
-	void setMaterialID(Material* p_material, int p_ID);
-	void deallocateID(int p_ID);
-	Node* getNode(int p_ID);
-	void deleteNode(int p_ID);
-	void addNode(Node* p_newNode);
-	void setAdjacencyList();
-	std::vector<int> getTopologicalSorting();
-	Node* getSourceNode(int p_destID);
-	int getSourceId(int p_destID);
-	void addLink(int p_src, int p_dest);
-	void removeLinkWithEndpoint(int p_endpoint);
-	void removeLinkWithEndpoints(std::vector<int> p_endpoints);
-	void printNodeGraph();
-	void recompileNodeGraph();
-	bool isIterable(int p_count, int p_inputPinSize);
-	void clear();
-
-	bool m_errorInCompilation;
-	std::string m_compilationError;
-	FinalNode* m_finalNode;
-	// vector of pairs correspond to the node id and output ids
-	std::map<int, std::vector<int>> m_adjacencyList;
+public:
+	Node* m_finalNode = nullptr;
 	std::vector <Node*> m_nodes;
+	// Pairs of the output pin and the input pin that a wire connects.
 	std::vector<std::pair<int, int>> m_links;
-	std::map <int, std::set<int>> m_reachableObjects;
 
-	void setCustomNodeFileContents(std::string p_nodeName, std::string p_fileContents)
-	{
-		m_customNodeNameToContent[p_nodeName] = p_fileContents;
-	}
+	// The code of the custom nodes and materials, by the names that it gives them.
+	std::map <std::string, std::string> m_customNodes;
+	std::map <std::string, std::string> m_customMaterials;
 
-	void setCustomNodeFilePath(std::string p_nodeName, std::string p_filePath)
-	{
-		m_customNodeNameToFilePath[p_nodeName] = p_filePath;
-	}
-
-	std::string getCustomNodeFilePath(std::string p_nodeName)
-	{
-		if (m_customNodeNameToFilePath.find(p_nodeName) == m_customNodeNameToFilePath.end())
-		{
-			return "";
-		}
-
-		return m_customNodeNameToFilePath[p_nodeName];
-	}
-
-	std::string getCustomNodeFileContentsfromNodeName(std::string p_nodeName)
-	{
-		return m_customNodeNameToContent[p_nodeName];
-	}
-
-	std::vector<std::string> getCustomNodeFileContents()
-	{
-		std::vector<std::string> l_customNodeFileContents;
-		for (auto path_content : m_customNodeNameToContent)
-		{
-			l_customNodeFileContents.push_back(path_content.second);
-		}
-		return l_customNodeFileContents;
-	}
-
-	std::vector<std::string> getCustomNodeNames()
-	{
-		std::vector<std::string> l_customNodeNames;
-		for (auto path_content : m_customNodeNameToContent)
-		{
-			l_customNodeNames.push_back(path_content.first);
-		}
-		return l_customNodeNames;
-	}
-
-	void setCustomMaterialFileContents(std::string p_materialName, std::string p_fileContents)
-	{
-		m_customMaterialNameToContent[p_materialName] = p_fileContents;
-	}
-
-	void setCustomMaterialFilePath(std::string p_materialName, std::string p_filePath)
-	{
-		m_customMaterialNameToFilePath[p_materialName] = p_filePath;
-	}
-
-	std::string getCustomMaterialFilePathFromMaterialName(std::string p_materialName)
-	{
-		return m_customMaterialNameToFilePath[p_materialName];
-	}
-	std::string getCustomMaterialFileContentsfromMaterialName(std::string p_materialName)
-	{
-		return m_customMaterialNameToContent[p_materialName];
-	}
-
-	std::vector<std::string> getCustomMaterialFileContents()
-	{
-		std::vector<std::string> l_customMaterialFileContents;
-		for (auto path_content : m_customMaterialNameToContent)
-		{
-			l_customMaterialFileContents.push_back(path_content.second);
-		}
-		return l_customMaterialFileContents;
-	}
-
-	std::vector<std::string> getCustomMaterialNames()
-	{
-		std::vector<std::string> l_customMaterialNames;
-		for (auto path_content : m_customMaterialNameToContent)
-		{
-			l_customMaterialNames.push_back(path_content.first);
-		}
-		return l_customMaterialNames;
-	}
-	
-	std::string getCompilationError()
-	{
-		return m_compilationError;
-	}
-	void setCompilationError(std::string p_compilation_error)
-	{
-		m_compilationError = p_compilation_error;
-		m_errorInCompilation = true;
-	}
-	void clearCompilationError()
-	{
-		m_compilationError.clear();
-		m_errorInCompilation = false;
-	}
-	bool checkCompilationError()
-	{
-		return m_errorInCompilation;
-	}
-	bool isDirty()
-	{
-		return m_dirty;
-	}
-	void informModification()
-	{
-		m_dirty = true;
-	}
-
-	std::vector<Material*> getMaterials();
-
-	void addDiffuse();
-	void addMetal();
-	void addDielectric();
-	void addLight();
-	void addMaterial(Material* p_material);
-
-	Material* getMaterialFromMaterialID(int p_id);
+	NodeGraph() = default;
+	NodeGraph(const NodeGraph&) = delete;
+	NodeGraph& operator=(const NodeGraph&) = delete;
+	~NodeGraph();
 
 	static NodeGraph* getSingleton() {
 		if (!s_nodeGraph)
@@ -191,4 +39,48 @@ public:
 		}
 		return s_nodeGraph;
 	}
+	// Deletes the current graph and carries on with this one.
+	static void replaceSingleton(NodeGraph* p_nodeGraph);
+
+	// Fills an empty graph with a sphere.
+	void initialize();
+
+	// Adds a node with new IDs, or with the ones that a project file has for it.
+	void addNode(Node* p_node);
+	void addNode(Node* p_node, int p_ID, const std::vector<int>& p_inputIDs, const std::vector<int>& p_outputIDs);
+	void deleteNode(int p_ID);
+	// The node that a node ID or pin ID belongs to, or nullptr.
+	Node* getNode(int p_ID) const;
+	// The node on the other end of the wire into an input pin, or nullptr.
+	Node* getSourceNode(int p_inputID) const;
+	// False when these two pins can't be connected.
+	bool addLink(int p_outputID, int p_inputID);
+	void deleteLink(int p_index);
+	// Places the nodes in columns, from the shapes on the left to the final node on the right.
+	void arrangeNodes();
+
+	void addMaterial(Material* p_material);
+	void addMaterial(Material* p_material, int p_ID);
+	void deleteMaterial(int p_ID);
+	const std::vector<Material*>& getMaterials() const
+	{
+		return m_materials;
+	}
+	// Falls back to the first material when there is none with this ID.
+	Material* getMaterial(int p_ID) const;
+
+	// Makes a custom node or material available and returns its name. Empty when the code doesn't start with the
+	// comments that describe it.
+	std::string addCustomNode(const std::string& p_code);
+	std::string addCustomMaterial(const std::string& p_code);
+
+	bool isDirty() const
+	{
+		return m_dirty;
+	}
+	void informModification()
+	{
+		m_dirty = true;
+	}
+	void recompileNodeGraph();
 };

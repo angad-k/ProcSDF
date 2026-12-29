@@ -1,15 +1,13 @@
 #pragma once
-#include "ImGui/imgui.h"
-#include <stdio.h>
-#include <iostream>
-#include "GUI/Nodes/Node.h"
-#include "Rendering/Renderer.h"
+#include <string>
+#include <utility>
+#include <vector>
+class Node;
+
 class Inspector
 {
 private:
 	static Inspector* s_inspector;
-
-	Renderer* m_renderer;
 
 	enum class Tab
 	{
@@ -19,13 +17,19 @@ private:
 		MATERIAL_SETTINGS,
 	};
 
-	Tab m_openedTab;
+	Tab m_openedTab = Tab::WORLD_SETTINGS;
 
 	int m_renderSize[2] = { 600, 400 };
 
-public:
-	void initialize();
+	void addNode(Node* p_node);
+	// Buttons with what is on them, and the name of the node that they add.
+	void drawNodeButtons(const char* p_group, int p_color, const std::vector<std::pair<const char*, std::string>>& p_buttons);
 
+	void drawWorldSettings();
+	void drawRenderingSettings();
+	void drawNodeGraphSettings();
+	void drawMaterialSettings();
+public:
 	static Inspector* getSingleton() {
 		if (!s_inspector)
 		{
@@ -33,10 +37,10 @@ public:
 		}
 		return s_inspector;
 	}
-	template <typename p_nodeType> Node* addNode();
+
 	void draw();
-	void drawWorldSettings();
-	void drawRenderingSettings();
-	void drawNodeGraphSettings();
-	void drawMaterialSettings();
+
+	// Makes the custom node or material in a file available.
+	static void addCustomNode(const std::string& p_fileName, const std::string& p_code);
+	static void addCustomMaterial(const std::string& p_fileName, const std::string& p_code);
 };

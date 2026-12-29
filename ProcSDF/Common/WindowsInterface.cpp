@@ -1,4 +1,6 @@
+#ifdef _WIN32
 #include "WindowsInterface.h"
+#include "Common/logger.h"
 #include <GLFW/glfw3.h>
 #define GLFW_EXPOSE_NATIVE_WIN32
 #include <GLFW/glfw3native.h>
@@ -14,7 +16,7 @@ std::pair<bool, std::string> WindowsInterface::openFile()
     HRESULT f_SysHr = CoInitializeEx(NULL, COINIT_APARTMENTTHREADED | COINIT_DISABLE_OLE1DDE);
     if (FAILED(f_SysHr))
     {
-        ERROR("Encountered an error : " + std::to_string(GetLastError()) + "\n");
+        ERR("Encountered an error : " + std::to_string(f_SysHr));
         return std::make_pair<bool, std::string>(false, "");
     }
 
@@ -23,7 +25,7 @@ std::pair<bool, std::string> WindowsInterface::openFile()
     f_SysHr = CoCreateInstance(CLSID_FileOpenDialog, NULL, CLSCTX_ALL, IID_IFileOpenDialog, reinterpret_cast<void**>(&f_FileSystem));
     if (FAILED(f_SysHr)) {
         CoUninitialize();
-        ERROR("Encountered an error : " + std::to_string(GetLastError()) + "\n");
+        ERR("Encountered an error : " + std::to_string(f_SysHr));
         return std::make_pair<bool, std::string>(false, "");
     }
 
@@ -32,7 +34,11 @@ std::pair<bool, std::string> WindowsInterface::openFile()
     if (FAILED(f_SysHr)) {
         f_FileSystem->Release();
         CoUninitialize();
-        ERROR("Encountered an error : " + std::to_string(GetLastError()) + "\n");
+        // Closing the dialog without picking a file also ends up here.
+        if (f_SysHr != HRESULT_FROM_WIN32(ERROR_CANCELLED))
+        {
+            ERR("Encountered an error : " + std::to_string(f_SysHr));
+        }
         return std::make_pair<bool, std::string>(false, "");
     }
 
@@ -42,7 +48,7 @@ std::pair<bool, std::string> WindowsInterface::openFile()
     if (FAILED(f_SysHr)) {
         f_FileSystem->Release();
         CoUninitialize();
-        ERROR("Encountered an error : " + std::to_string(GetLastError()) + "\n");
+        ERR("Encountered an error : " + std::to_string(f_SysHr));
         return std::make_pair<bool, std::string>(false, "");
     }
 
@@ -53,7 +59,7 @@ std::pair<bool, std::string> WindowsInterface::openFile()
         f_Files->Release();
         f_FileSystem->Release();
         CoUninitialize();
-        ERROR("Encountered an error : " + std::to_string(GetLastError()) + "\n");
+        ERR("Encountered an error : " + std::to_string(f_SysHr));
         return std::make_pair<bool, std::string>(false, "");
     }
 
@@ -74,20 +80,28 @@ std::pair<bool, std::string> WindowsInterface::openFile()
 
 // Credits : The Cherno
 // From : https://youtu.be/zn7N7zHgCcs?t=589
-std::pair<bool, std::string> WindowsInterface::saveFile(const char * p_filter) {
+std::pair<bool, std::string> WindowsInterface::saveFile(const std::string& p_suggestedName, const std::string& p_extension) {
+    // The filter is pairs of zero-terminated strings, so the zeros have to be added one by one.
+    std::string l_filter = "*" + p_extension;
+    l_filter.push_back('\0');
+    l_filter += "*" + p_extension;
+    l_filter.push_back('\0');
+
     OPENFILENAMEA l_fileInfoStruct;
     CHAR l_file[260] = { 0 };
+    p_suggestedName.copy(l_file, sizeof(l_file) - 1);
     ZeroMemory(&l_fileInfoStruct, sizeof(OPENFILENAMEA));
-    l_fileInfoStruct.lStructSize = sizeof(OPENFILENAME);
+    l_fileInfoStruct.lStructSize = sizeof(OPENFILENAMEA);
     l_fileInfoStruct.lpstrFile = l_file;
     l_fileInfoStruct.nMaxFile = sizeof(l_file);
-    l_fileInfoStruct.lpstrFilter = p_filter;
+    l_fileInfoStruct.lpstrFilter = l_filter.c_str();
     l_fileInfoStruct.nFilterIndex = 1;
-    l_fileInfoStruct.Flags = OFN_PATHMUSTEXIST | OFN_FILEMUSTEXIST | OFN_NOCHANGEDIR;
+    l_fileInfoStruct.Flags = OFN_PATHMUSTEXIST | OFN_OVERWRITEPROMPT | OFN_NOCHANGEDIR;
     
     if (GetSaveFileNameA(&l_fileInfoStruct) == TRUE) {
-        return std::make_pair(true, l_fileInfoStruct.lpstrFile);
+        return std::make_pair(true, std::string(l_fileInfoStruct.lpstrFile));
     }
 
     return std::make_pair(false, std::string());
 }
+#endif

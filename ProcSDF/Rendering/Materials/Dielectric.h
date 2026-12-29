@@ -6,13 +6,7 @@ public:
 	Dielectric()
 	{
 		m_materialType = material_type::DIELECTRIC;
-		m_inputFloatLabels = { "IOR", "Roughness" };
-		init();
-	}
-	Dielectric(int p_ID) : Material(p_ID)
-	{
-		m_materialType = material_type::DIELECTRIC;
-		m_inputFloatLabels = { "IOR", "Roughness" };
-		init();
+		addFloat("IOR", 1.5f, 0.1f, 3.0f);
+		addFloat("Roughness", 0.0f, 0.0f, 1.0f);
 	}
 };

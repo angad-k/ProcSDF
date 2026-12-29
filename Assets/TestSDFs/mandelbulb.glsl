@@ -5,7 +5,7 @@ float Mandelbulb(in vec3 pos, in float Iterations, in float Bailout, in float Po
 	vec3 z = pos;
 	float dr = 1.0;
 	float r = 0.0;
-	for (int i = 0; i < Iterations ; i++) {
+	for (int i = 0; i < int(Iterations) ; i++) {
 		r = length(z);
 		if (r>Bailout) break;
 		

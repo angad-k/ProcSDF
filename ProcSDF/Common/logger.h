@@ -2,31 +2,30 @@
 #include<string>
 #include<iostream>
 
+// The console of a browser has its own colors.
+#ifdef __EMSCRIPTEN__
+#define YELLOW_ANSI ""
+#define WHITE_ANSI ""
+#define RED_ANSI ""
+#else
 #define YELLOW_ANSI "\033[93m"
 #define WHITE_ANSI "\033[0m"
 #define RED_ANSI "\033[91m"
+#endif
 
 namespace logger
 {
-	static void log(std::string p_message)
+	inline void log(const std::string& p_message)
 	{
-		std::cout << p_message + "\n";
+		std::cout << p_message << std::endl;
 	}
-	static void logWarning(std::string p_message)
+	inline void logWarning(const std::string& p_message)
 	{
-		std::string l_output = "WARNING: " + p_message + "\n";
-		std::cout.clear();
-		std::cout << YELLOW_ANSI;
-		std::cout << l_output;
-		std::cout << WHITE_ANSI;
+		std::cerr << YELLOW_ANSI << "WARNING: " << p_message << WHITE_ANSI << std::endl;
 	}
-	static void logError(std::string p_message)
+	inline void logError(const std::string& p_message)
 	{
-		std::string l_output = "ERROR: " + p_message + "\n";
-		std::cout.clear();
-		std::cout << RED_ANSI;
-		std::cout << l_output;
-		std::cout << WHITE_ANSI;
+		std::cerr << RED_ANSI << "ERROR: " << p_message << WHITE_ANSI << std::endl;
 	}
 }
 

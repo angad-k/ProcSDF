@@ -1,0 +1,186 @@
+#ifdef __EMSCRIPTEN__
+// The browser half of OS, and the functions that the page calls. The other side of all this is web/app.js.
+#include <emscripten/emscripten.h>
+#include <json/json.h>
+#include "Common/constant.h"
+#include "Common/custom.h"
+#include "Common/Examples.h"
+#include "Common/os.h"
+#include "Common/ProjectSaver.h"
+#include "Common/ShareLink.h"
+#include "GUI/GUI.h"
+#include "GUI/Inspector.h"
+#include "GUI/NodeGraph.h"
+#include "Rendering/Renderer.h"
+#include "Rendering/ShaderGenerator.h"
+
+EM_JS(void, askForFile, (const char* p_extension), {
+	Module['askForFile'](UTF8ToString(p_extension));
+});
+EM_JS(void, downloadFile, (const char* p_name, const unsigned char* p_content, int p_size), {
+	Module['downloadFile'](UTF8ToString(p_name), HEAPU8.slice(p_content, p_content + p_size));
+});
+EM_JS(void, showShareDialog, (const char* p_packedScene), {
+	Module['showShareDialog'](UTF8ToString(p_packedScene));
+});
+EM_JS(void, hideLoadingScreen, (), {
+	Module['hideLoadingScreen']();
+});
+
+static OS::FileCallback s_onOpened;
+
+void OS::openFile(const std::string& p_extension, FileCallback p_onOpened)
+{
+	s_onOpened = p_onOpened;
+	askForFile(p_extension.c_str());
+}
+
+bool OS::saveFile(const std::string& p_suggestedName, const std::string& p_extension, const std::vector<unsigned char>& p_content)
+{
+	downloadFile(withExtension(p_suggestedName, p_extension).c_str(), p_content.data(), (int)p_content.size());
+	return true;
+}
+
+void OS::shareScene(const std::string& p_packedScene)
+{
+	showShareDialog(p_packedScene.c_str());
+}
+
+void OS::onReady()
+{
+	hideLoadingScreen();
+}
+
+static const char* toPage(const std::string& p_text)
+{
+	// The page copies it before it calls anything else.
+	static std::string s_text;
+	s_text = p_text;
+	return s_text.c_str();
+}
+
+extern "C" {
+
+// The file that openFile asked for.
+EMSCRIPTEN_KEEPALIVE void procsdf_file_picked(const char* p_name, const char* p_content)
+{
+	GUI::getSingleton()->keepAwake();
+	if (s_onOpened)
+	{
+		s_onOpened(p_name, p_content);
+	}
+}
+
+// A file that someone dragged onto the page.
+EMSCRIPTEN_KEEPALIVE void procsdf_file_dropped(const char* p_name, const char* p_content)
+{
+	GUI::getSingleton()->keepAwake();
+	const std::string l_name = p_name;
+	const custom::Header l_header = custom::parseHeader(p_content);
+	if (OS::withExtension(l_name, file_extension::GLSL) != l_name)
+	{
+		ProjectSaver::load(p_content);
+	}
+	else if (l_header.isValidNode())
+	{
+		Inspector::addCustomNode(l_name, p_content);
+	}
+	else if (l_header.isValidMaterial())
+	{
+		Inspector::addCustomMaterial(l_name, p_content);
+	}
+	else
+	{
+		GUI::getSingleton()->notify(l_name + " needs a line like // name Octahedron, and nodes also one like // type primitive", true);
+	}
+}
+
+// Opens the scene in a link. Code that someone else wrote only runs when p_allowCode is set.
+// Returns 0 when the link is broken, 1 when the scene is open and 2 when it needs p_allowCode.
+EMSCRIPTEN_KEEPALIVE int procsdf_open_link(const char* p_packedScene, int p_allowCode)
+{
+	GUI::getSingleton()->keepAwake();
+	const std::string l_scene = ShareLink::unpack(p_packedScene);
+	if (l_scene.empty())
+	{
+		GUI::getSingleton()->notify("That link is broken. Maybe the end of it got lost.", true);
+		return 0;
+	}
+	if (!p_allowCode && ProjectSaver::hasCustomCode(l_scene))
+	{
+		return 2;
+	}
+	return ProjectSaver::load(l_scene);
+}
+
+EMSCRIPTEN_KEEPALIVE const char* procsdf_pack()
+{
+	return toPage(ShareLink::pack(ProjectSaver::save(true)));
+}
+
+EMSCRIPTEN_KEEPALIVE const char* procsdf_save()
+{
+	return toPage(ProjectSaver::save());
+}
+
+EMSCRIPTEN_KEEPALIVE int procsdf_has_unsaved_changes()
+{
+	return ProjectSaver::hasUnsavedChanges();
+}
+
+EMSCRIPTEN_KEEPALIVE int procsdf_example_count()
+{
+	return (int)getExamples().size();
+}
+
+EMSCRIPTEN_KEEPALIVE const char* procsdf_example_name(int p_index)
+{
+	return getExamples().at(p_index).m_name;
+}
+
+EMSCRIPTEN_KEEPALIVE int procsdf_open_example(int p_index)
+{
+	GUI::getSingleton()->keepAwake();
+	return ProjectSaver::load(ShareLink::unpack(getExamples().at(p_index).m_packedScene));
+}
+
+// Phones only show the picture and have buttons and gestures of their own.
+EMSCRIPTEN_KEEPALIVE void procsdf_set_scene_only(int p_isSceneOnly)
+{
+	GUI::getSingleton()->setSceneOnly(p_isSceneOnly);
+	GUI::getSingleton()->keepAwake();
+}
+
+EMSCRIPTEN_KEEPALIVE void procsdf_move_camera(float p_orbitX, float p_orbitY, float p_panX, float p_panY, float p_zoom)
+{
+	Camera& l_camera = Renderer::getSingleton()->m_settings.m_camera;
+	l_camera.orbit(p_orbitX, p_orbitY);
+	l_camera.pan(p_panX, p_panY);
+	l_camera.zoom(p_zoom);
+	GUI::getSingleton()->keepAwake();
+}
+
+EMSCRIPTEN_KEEPALIVE void procsdf_wake_up()
+{
+	GUI::getSingleton()->keepAwake();
+}
+
+EMSCRIPTEN_KEEPALIVE const char* procsdf_status()
+{
+	const Renderer* l_renderer = Renderer::getSingleton();
+	const ShaderGenerator* l_generator = ShaderGenerator::getSingleton();
+	const GUI* l_gui = GUI::getSingleton();
+	Json::Value l_status;
+	l_status["isBusy"] = l_renderer->isBusy();
+	l_status["isCompiling"] = l_renderer->isCompiling();
+	l_status["progress"] = l_renderer->getProgress();
+	l_status["samples"] = l_renderer->getSampleCount();
+	l_status["error"] = l_generator->getError().empty() ? l_renderer->getShaderError() : l_generator->getError();
+	l_status["warning"] = l_generator->getWarning();
+	l_status["notification"] = l_gui->getNotification();
+	l_status["isNotificationError"] = l_gui->isNotificationError();
+	return toPage(Json::writeString(Json::StreamWriterBuilder(), l_status));
+}
+
+}
+#endif

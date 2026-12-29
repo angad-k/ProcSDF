@@ -1,6 +1,6 @@
 #pragma once
+#include <cmath>
 #include "GUI/Nodes/Node.h"
-#include "GUI/NodeGraph.h"
 
 enum class TransformationType
 {
@@ -14,101 +14,67 @@ enum class TransformationType
 class TransformNode : public Node {
 public:
 	TransformationType m_TransformationType;
-	TransformNode()
+
+	TransformNode(TransformationType p_type, const std::string& p_nodeName) : m_TransformationType(p_type)
 	{
+		m_nodeName = p_nodeName;
 		m_inputPins = { "Input" };
 		m_outputPins = { "Output" };
-		m_titleColor = imgui_colors::ORANGE;
+		m_titleColor = imgui_colors::TRANFSFORM;
 	}
+
+	bool checkIfTransform() const override { return true; }
 };
 
 class TranslationNode : public TransformNode {
 public:
-	TranslationNode()
+	TranslationNode() : TransformNode(TransformationType::TRANSLATION, node_name::TRANSLATION_NODE)
 	{
-		m_TransformationType = TransformationType::TRANSLATION;
-		m_nodeName = "Translation";
-		m_inputFloat3Labels = { "Translation" };
-		init();
-	}
-	TranslationNode(int p_ID)
-	{
-		m_TransformationType = TransformationType::TRANSLATION;
-		m_nodeName = "Translation";
-		m_inputFloat3Labels = { "Translation" };
-		init(p_ID);
+		addFloat3("Translation", 0.0f, 0.0f, 0.0f);
 	}
 };
 
-class RotationNodeX : public TransformNode {
+class RotationNode : public TransformNode {
 public:
-	RotationNodeX()
+	RotationNode(TransformationType p_type, const std::string& p_nodeName) : TransformNode(p_type, p_nodeName)
 	{
-		m_TransformationType = TransformationType::ROTATION_X;
-		m_nodeName = "Rotation_X";
-		m_inputFloatLabels = { "Theta" };
-		init();
+		addFloat("Theta", 0.0f, 1.0f);
 	}
-	RotationNodeX(int p_ID)
+
+	// The shader gets the cosine and sine, so that it doesn't have to work them out for every pixel.
+	std::vector<Uniform> getUniforms() const override
 	{
-		m_TransformationType = TransformationType::ROTATION_X;
-		m_nodeName = "Rotation_X";
-		m_inputFloatLabels = { "Theta" };
-		init(p_ID);
+		const float l_radians = m_floats[0].m_value * 3.14159265f / 180.0f;
+		return { Uniform(getUniformName(m_floats[0].m_label), std::cos(l_radians), std::sin(l_radians)) };
 	}
 };
 
-class RotationNodeY : public TransformNode {
+class RotationNodeX : public RotationNode {
 public:
-	RotationNodeY()
-	{
-		m_TransformationType = TransformationType::ROTATION_Y;
-		m_nodeName = "Rotation_Y";
-		m_inputFloatLabels = { "Theta" };
-		init();
-	}
-	RotationNodeY(int p_ID)
-	{
-		m_TransformationType = TransformationType::ROTATION_Y;
-		m_nodeName = "Rotation_Y";
-		m_inputFloatLabels = { "Theta" };
-		init(p_ID);
-	}
+	RotationNodeX() : RotationNode(TransformationType::ROTATION_X, node_name::ROTATIONX_NODE) {}
 };
 
-class RotationNodeZ : public TransformNode {
+class RotationNodeY : public RotationNode {
 public:
-	RotationNodeZ()
-	{
-		m_TransformationType = TransformationType::ROTATION_Z;
-		m_nodeName = "Rotation_Z";
-		m_inputFloatLabels = { "Theta" };
-		init();
-	}
-	RotationNodeZ(int p_ID)
-	{
-		m_TransformationType = TransformationType::ROTATION_Z;
-		m_nodeName = "Rotation_Z";
-		m_inputFloatLabels = { "Theta" };
-		init(p_ID);
-	}
+	RotationNodeY() : RotationNode(TransformationType::ROTATION_Y, node_name::ROTATIONY_NODE) {}
 };
 
-class Scale : public TransformNode {
+class RotationNodeZ : public RotationNode {
 public:
-	Scale()
+	RotationNodeZ() : RotationNode(TransformationType::ROTATION_Z, node_name::ROTATIONZ_NODE) {}
+};
+
+class ScaleNode : public TransformNode {
+public:
+	ScaleNode() : TransformNode(TransformationType::SCALE, node_name::SCALING_NODE)
 	{
-		m_TransformationType = TransformationType::SCALE;
-		m_nodeName = "Scale";
-		m_inputFloatLabels = { "Scale Factor" };
-		init();
+		addFloat("Scale Factor", 1.0f);
 	}
 
-	Scale(int p_ID)
+	// Nothing can be drawn at size 0, and dividing by it would ruin the picture.
+	std::vector<Uniform> getUniforms() const override
 	{
-		m_TransformationType = TransformationType::SCALE;
-		m_nodeName = "Scale";
-		m_inputFloatLabels = { "Scale Factor" };
-		init(p_ID);
+		const float l_factor = m_floats[0].m_value;
+		return { Uniform(getUniformName(m_floats[0].m_label), std::fabs(l_factor) < 0.001f ? 0.001f : l_factor) };
 	}
 };

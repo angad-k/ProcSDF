@@ -2,17 +2,10 @@
 #include "Material.h"
 class Metal : public Material
 {
-public :
+public:
 	Metal()
 	{
 		m_materialType = material_type::METAL;
-		m_inputFloatLabels = { "Roughness" };
-		init();
-	}
-	Metal(int p_ID) : Material(p_ID)
-	{
-		m_materialType = material_type::METAL;
-		m_inputFloatLabels = { "Roughness" };
-		init();
+		addFloat("Roughness", 0.0f, 0.0f, 1.0f);
 	}
 };

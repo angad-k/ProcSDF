@@ -1,49 +1,48 @@
 #pragma once
 #include <string>
-#include <tuple>
 #include <vector>
-#include <map>
 #include "Common/constant.h"
-class TransformNode;
+#include "Common/parameter.h"
+
 class Node {
-public:
-	int m_ID;
-	virtual void draw();
+protected:
 	void drawStartNode();
 	void drawEndNode();
 	void drawNodeContents();
-	std::string m_getString();
+
+	void addFloat(const std::string& p_label, float p_default, float p_speed = 0.01f, float p_min = 0.0f, float p_max = 0.0f);
+	void addFloat3(const std::string& p_label, float p_x, float p_y, float p_z);
+
+public:
+	// The node graph hands out the IDs. Pins have their own, from the same range as the nodes.
+	int m_ID = -1;
+	std::string m_nodeName;
+	int m_titleColor = imgui_colors::BLUE;
 
 	std::vector <std::string> m_inputPins;
 	std::vector <int> m_inputIDs;
 	std::vector <std::string> m_outputPins;
 	std::vector <int> m_outputIDs;
-	std::map<int, std::vector<TransformNode*>> m_operationOrdering;
 
-	std::vector <std::string> m_inputFloat3Labels;
-	std::vector <std::vector<float>> m_inputFloat3;
-	std::vector <std::string> m_inputFloatLabels;
-	std::vector <float> m_inputFloats;
+	std::vector <Float3Parameter> m_float3s;
+	std::vector <FloatParameter> m_floats;
 
-	std::string m_nodeName;
-	std::string m_variableName;
-	int m_titleColor = imgui_colors::BLUE;
-	int m_visitCount;
+	// Where the node is in the editor. Set m_needsPlacing after changing it to make the editor move the node.
+	ImVec2 m_position = ImVec2(0.0f, 0.0f);
+	bool m_needsPlacing = true;
 
-	std::vector<Node*> m_previousNonTransformNode;
+	virtual ~Node() = default;
+	virtual void draw();
 
-	std::string getVariableName()
-	{
-		return m_variableName;
-	}
-	void init();
-	void init(int p_ID);
+	// Name that is unique in the graph, for instance Sphere_3.
+	std::string getVariableName() const;
+	std::string getUniformName(const std::string& p_label) const;
+	virtual std::vector<Uniform> getUniforms() const;
 
-	bool checkIfTransform();
-	bool checkIfOperation();
-	bool checkIfPrimitive();
-	bool checkIfObject();
-	bool checkIfFinal();
-
-	~Node();
+	virtual bool checkIfTransform() const { return false; }
+	virtual bool checkIfOperation() const { return false; }
+	virtual bool checkIfPrimitive() const { return false; }
+	virtual bool checkIfObject() const { return false; }
+	virtual bool checkIfFinal() const { return false; }
+	virtual bool checkIfCustom() const { return false; }
 };
