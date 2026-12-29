@@ -1,5 +1,7 @@
 # ProcSDF
 
+**This branch is an archive.** It keeps ProcSDF the way it was when it first went online, at [sdf-archive.angadkambli.com](https://sdf-archive.angadkambli.com). Everything after that is in [main](https://github.com/angad-k/ProcSDF).
+
 ![Logo](Assets/logo.png)
 
 | Nope. This wasn't rendered in ProcSDF (yet :p) but in Blender. Hopefully we'll be able to render something like this in ProcSDF pretty soon. Godspeed, I guess.
@@ -18,7 +20,7 @@ An **open-source**, **procedural**, **node-based**, **raymarched** 3D creation t
 
 # How to run ProcSDF? ⚡
 
-Open [sdf.angadkambli.com](https://sdf.angadkambli.com) in your browser. There's nothing to install.
+Open [sdf-archive.angadkambli.com](https://sdf-archive.angadkambli.com) in your browser. There's nothing to install.
 
 There's a Windows version too. The [latest release](https://github.com/angad-k/ProcSDF/releases/latest) on GitHub has a zip file with the executable and some other useful files to get you started.
 

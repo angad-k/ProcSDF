@@ -1,12 +1,13 @@
 // Deploys build-web/site to Cloudflare: npx wrangler deploy
+// This branch keeps the first online version of ProcSDF and has an address of its own.
 {
-  "name": "procsdf",
+  "name": "procsdf-archive",
   "compatibility_date": "2026-12-01",
   "assets": {
     "directory": "./build-web/site",
     "not_found_handling": "404-page"
   },
   "routes": [
-    { "pattern": "sdf.angadkambli.com", "custom_domain": true }
+    { "pattern": "sdf-archive.angadkambli.com", "custom_domain": true }
   ]
 }
