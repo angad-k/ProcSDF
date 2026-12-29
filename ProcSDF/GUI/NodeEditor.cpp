@@ -32,7 +32,9 @@ void NodeEditor::draw()
 
 	ImGui::SameLine();
 
-	if ((!NodeGraph::getSingleton()->checkCompilationError()) && NodeGraph::getSingleton()->isDirty())
+	// Recompiling clears the dirty flag, so remember whether the colour was pushed.
+	const bool l_highlightRecompile = !NodeGraph::getSingleton()->checkCompilationError() && NodeGraph::getSingleton()->isDirty();
+	if (l_highlightRecompile)
 	{
 		ImGui::PushStyleColor(ImGuiCol_Button, HI(1.0));
 	}
@@ -40,7 +42,7 @@ void NodeEditor::draw()
 	{
 		NodeGraph::getSingleton()->recompileNodeGraph();
 	}
-	if ((!NodeGraph::getSingleton()->checkCompilationError()) && NodeGraph::getSingleton()->isDirty())
+	if (l_highlightRecompile)
 	{
 		ImGui::PopStyleColor();
 	}
@@ -117,7 +119,7 @@ void NodeEditor::draw()
 	}
 
 	//ImNodesStyle& style = ImNodes::GetStyle();
-	ImNodes::GetStyle().Colors[ImNodesCol_GridBackground] = IM_COL32(0.05f, 0.07f, 0.120f, 1.0f);
+	ImNodes::GetStyle().Colors[ImNodesCol_GridBackground] = IM_COL32(13, 18, 31, 255);
 
 	GUI::getSingleton()->pushMediumFont();
 
