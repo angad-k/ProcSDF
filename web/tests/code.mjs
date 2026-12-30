@@ -164,6 +164,31 @@ export default {
     await waitForCode(page, code => code.includes('// precious'));
   },
 
+  async 'a scene with code that does not work says why'(page) {
+    const open = async (customMaterials, customNodes, type, custom) => {
+      await page.openFile('wrong.procsdf', JSON.stringify({
+        version: 3,
+        camera: { origin: [0, 0, 5], yaw: 0, pitch: 0, distance: 5 },
+        customMaterials,
+        customNodes,
+        materials: [{ id: 0, type: 'Dots', custom: true }],
+        nodes: [{ id: 0, type, custom }, { id: 1, type: 'Object node', inputs: [0], material: 0 }],
+      }));
+      return (await page.status()).notification;
+    };
+    const dots = 'vec3 Dots(vec3 position) { return position; }';
+    for (const [message, ...scene] of [
+      ['the code of the material Dots is missing.', [], [], 'Sphere', false],
+      ["the code of the material Dots doesn't work. Line 1: the ( never gets closed.", ['vec3 Dots(vec3 position'], [], 'Sphere', false],
+      ["the code of the node Blob doesn't work. Line 1: the ( never gets closed.", [dots], ['float Blob(vec3 position'], 'Blob', true],
+      ["this version doesn't have the node Blob.", [dots], [], 'Blob', false],
+    ]) {
+      assert.equal(await open(...scene), `Couldn't open that: ${message}`);
+    }
+    assert.equal(await open([dots], [], 'Sphere', false), '');
+    page.problems = page.problems.filter(problem => !problem.includes("Couldn't open the project"));
+  },
+
   async 'the code of the samples can be changed'(page) {
     await page.resize(...SIZE);
     for (const name of ['octahedron', 'mandelbulb']) {
