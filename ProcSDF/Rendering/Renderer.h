@@ -105,6 +105,8 @@ private:
 	double m_lastFrame = 0.0;
 	double m_idleFrameTime = 1.0 / 60.0;
 	int m_framesToWait = 0;
+	// How many frames in a row took several times too long.
+	int m_slowFrames = 0;
 
 	bool m_isExporting = false;
 	Export m_export;

@@ -1,4 +1,5 @@
 #pragma once
+#include <array>
 #include <map>
 #include <set>
 #include <string>
@@ -36,6 +37,8 @@ private:
 	// Whether something comes out of a node.
 	std::map<const Node*, bool> m_isDrawable;
 	std::set<const Node*> m_usedNodes;
+	// How much the shader can do for each of them. See getEffort.
+	std::map<const Node*, std::array<int, 3>> m_efforts;
 	std::set<int> m_incompleteNodes;
 	std::string m_nodeFunctions;
 	// The objects that have something to draw. The shader counts them from 1, in this order.
@@ -50,6 +53,9 @@ private:
 	};
 	std::vector<CustomCode> m_customCode;
 
+	void measureEfforts();
+	int countPlaces(const Node* p_node) const;
+	bool isMove(const Node* p_node) const;
 	bool generateNodeFunction(const Node* p_node, const std::string& p_functionName);
 	std::string generateInput(size_t p_input, const Node* p_source, const std::vector<const Node*>& p_transforms);
 	std::string generateLookups(const Node* p_node, const std::string& p_input);
@@ -74,9 +80,11 @@ public:
 	// Makes any text usable as a name in a shader.
 	static std::string toIdentifier(const std::string& p_text);
 
-	// Makes the shader for the current scene. It only depends on what is connected to what, not on the values of
+	// Makes the shader for the current scene. It mostly depends on what is connected to what and hardly on the values of
 	// parameters, so it often comes out the same as before.
 	void generate();
+	// Whether a value has changed so that the shader can't do enough for a node anymore and has to be made again.
+	bool isOutdated() const;
 	const std::string& getShader() const
 	{
 		return m_shader;

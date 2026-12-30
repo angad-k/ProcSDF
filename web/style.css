@@ -1,12 +1,33 @@
+/* Only the characters that the page itself needs. See fonts/OFL.txt for the licence. */
+@font-face {
+  font-family: Nunito;
+  font-weight: 400;
+  font-display: swap;
+  src: url(nunito-regular.woff2) format('woff2');
+}
+
+@font-face {
+  font-family: Nunito;
+  font-weight: 700;
+  font-display: swap;
+  src: url(nunito-bold.woff2) format('woff2');
+}
+
+/* The colors are the ones in ProcSDF/GUI/Theme.h. */
 :root {
   color-scheme: dark;
-  --background: #0d121f;
-  --panel: #171c2b;
-  --line: #ffffff24;
-  --text: #dbede3;
-  --quiet: #dbede3b8;
-  --accent: #801341;
-  --accent-light: #a51c56;
+  --background: #1b1730;
+  --panel: #262042;
+  --field: #332b57;
+  --hover: #40366b;
+  --text: #f4f0ff;
+  --quiet: #b5abd6;
+  --pink: #ff6b9d;
+  --yellow: #ffc857;
+  --teal: #4ecdc4;
+  --red: #ff5d6c;
+  --ink: #2a0f1e;
+  --shade: #0d0a1ab8;
 }
 
 * {
@@ -22,9 +43,16 @@ body {
   height: 100%;
   margin: 0;
   overflow: hidden;
+  overscroll-behavior: none;
   background: var(--background);
   color: var(--text);
-  font: 16px/1.5 system-ui, sans-serif;
+  font: 16px/1.5 Nunito, ui-rounded, system-ui, sans-serif;
+}
+
+body {
+  display: flex;
+  flex-direction: column;
+  height: 100dvh;
 }
 
 h1,
@@ -33,27 +61,67 @@ p {
   margin: 0;
 }
 
-a {
-  color: inherit;
+/* A click on an icon that changes while the button is down would get lost, so the button takes them all. */
+.icon {
+  flex: none;
+  width: 20px;
+  height: 20px;
+  fill: currentColor;
+  pointer-events: none;
 }
 
-button {
-  padding: 8px 16px;
-  border: 1px solid var(--line);
-  border-radius: 6px;
-  background: var(--panel);
+button,
+.button {
+  --edge: #241e3f;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  min-height: 42px;
+  padding: 8px 18px;
+  border: 0;
+  border-radius: 12px;
+  background: var(--field);
+  box-shadow: 0 3px var(--edge);
   color: inherit;
   font: inherit;
+  font-weight: 700;
+  text-decoration: none;
+  white-space: nowrap;
   cursor: pointer;
+  transition: transform 0.1s, box-shadow 0.1s, background 0.15s;
+  -webkit-tap-highlight-color: transparent;
 }
 
-button[aria-current] {
-  background: var(--accent);
+/* Buttons sink into their edge. */
+button:active,
+.button:active {
+  box-shadow: 0 0 var(--edge);
+  transform: translateY(3px);
+}
+
+.primary {
+  --edge: #9e4469;
+  background: var(--pink);
+  color: var(--ink);
+}
+
+.round {
+  --edge: transparent;
+  flex: none;
+  width: 42px;
+  padding: 0;
+  border-radius: 50%;
+  background: none;
 }
 
 @media (hover: hover) {
   button:hover {
-    background: var(--accent);
+    background: var(--hover);
+  }
+
+  .primary:hover {
+    background: #ff85ae;
   }
 }
 
@@ -62,8 +130,15 @@ button[aria-current] {
   outline-offset: 2px;
 }
 
+#stage {
+  position: relative;
+  flex: 1;
+  min-height: 0;
+  overflow: hidden;
+}
+
 #canvas {
-  position: fixed;
+  position: absolute;
   inset: 0;
   display: block;
   width: 100%;
@@ -75,11 +150,12 @@ button[aria-current] {
 #cover {
   position: fixed;
   inset: 0;
+  z-index: 1;
   display: flex;
   flex-direction: column;
   align-items: center;
   justify-content: center;
-  gap: 16px;
+  gap: 6px;
   padding: 24px;
   background: var(--background);
   text-align: center;
@@ -91,27 +167,140 @@ button[aria-current] {
   pointer-events: none;
 }
 
+#cover h1 {
+  font-size: 32px;
+  line-height: 1.25;
+}
+
 #cover p {
-  max-width: 440px;
+  max-width: 420px;
   color: var(--quiet);
+}
+
+#cover button,
+#cover .button {
+  margin-top: 16px;
+}
+
+/* Three balls that circle around and melt into each other. Standing still they look like the logo. */
+.balls {
+  position: relative;
+  width: 200px;
+  height: 180px;
+  filter: url(#melt);
+  transition: transform 0.4s cubic-bezier(0.3, 0, 0.8, 0.2);
+}
+
+.leaving .balls {
+  transform: scale(1.8);
+}
+
+.balls i {
+  position: absolute;
+  top: 50%;
+  left: 50%;
+  border-radius: 50%;
+}
+
+.balls i:nth-child(1) {
+  width: 92px;
+  height: 92px;
+  margin: -46px;
+  background: var(--pink);
+  animation: breathe 1.4s ease-in-out infinite alternate;
+}
+
+.balls i:nth-child(2) {
+  width: 58px;
+  height: 58px;
+  margin: -29px;
+  background: var(--yellow);
+  transform: rotate(-42deg) translateX(60px);
+  animation: circle 2.4s linear infinite;
+}
+
+.balls i:nth-child(3) {
+  width: 40px;
+  height: 40px;
+  margin: -20px;
+  background: var(--teal);
+  transform: scale(0);
+  animation: circle 3.3s linear -2.2s infinite reverse;
+}
+
+@keyframes breathe {
+  to {
+    transform: scale(0.88);
+  }
+}
+
+@keyframes circle {
+  0% {
+    transform: rotate(-42deg) translateX(60px);
+  }
+
+  50% {
+    transform: rotate(138deg) translateX(34px);
+  }
+
+  100% {
+    transform: rotate(318deg) translateX(60px);
+  }
+}
+
+.still .balls i {
+  animation: none;
+}
+
+#drop-hint {
+  position: fixed;
+  inset: 0;
+  z-index: 1;
+  display: grid;
+  place-content: center;
+  background: #1b1730d9;
+  font-size: 24px;
+  font-weight: 700;
+  pointer-events: none;
+}
+
+#drop-hint::before {
+  position: absolute;
+  inset: 12px;
+  border: 3px dashed var(--pink);
+  border-radius: 20px;
+  content: '';
 }
 
 dialog {
   width: min(480px, calc(100vw - 32px));
   padding: 24px;
-  border: 1px solid var(--line);
-  border-radius: 10px;
+  border: 0;
+  border-radius: 18px;
   background: var(--panel);
+  box-shadow: 0 12px 44px #0d0a1a80;
   color: var(--text);
 }
 
+dialog[open] {
+  animation: arrive 0.25s cubic-bezier(0.2, 1.4, 0.4, 1);
+}
+
 dialog::backdrop {
-  background: #0009;
+  background: #0d0a1aa6;
+}
+
+@keyframes arrive {
+  from {
+    opacity: 0;
+    transform: translateY(16px) scale(0.96);
+  }
 }
 
 dialog h2 {
   margin-bottom: 8px;
-  font-size: 20px;
+  font-size: 21px;
+  line-height: 1.3;
 }
 
 dialog p {
@@ -121,83 +310,252 @@ dialog p {
 dialog input {
   width: 100%;
   margin-top: 16px;
-  padding: 8px 10px;
-  border: 1px solid var(--line);
-  border-radius: 6px;
-  background: var(--background);
+  padding: 9px 12px;
+  border: 0;
+  border-radius: 10px;
+  background: var(--field);
   color: inherit;
-  font: 14px/1.5 ui-monospace, monospace;
+  font: inherit;
+  text-overflow: ellipsis;
+}
+
+#share-close {
+  position: absolute;
+  top: 14px;
+  right: 14px;
 }
 
 .buttons {
   display: flex;
   flex-wrap: wrap;
-  gap: 8px;
-  margin-top: 16px;
+  gap: 13px 10px;
+  margin-top: 18px;
 }
 
-.buttons .recommended {
-  background: var(--accent);
+.buttons button {
+  flex: auto;
 }
 
-.buttons .recommended:hover {
-  background: var(--accent-light);
+/* Phones: the picture with rounded corners, and the buttons below it. */
+body:not(.viewing) .viewer {
+  display: none !important;
 }
 
-#viewer {
-  position: fixed;
-  inset: 0;
-  display: flex;
-  flex-direction: column;
-  justify-content: space-between;
-  pointer-events: none;
+.viewer {
+  user-select: none;
+  -webkit-user-select: none;
+  -webkit-touch-callout: none;
+}
+
+.viewing #stage {
+  border-radius: 0 0 20px 20px;
 }
 
 #gestures {
   position: absolute;
   inset: 0;
-  pointer-events: auto;
   touch-action: none;
 }
 
-#viewer header,
-#viewer footer {
-  position: relative;
-  text-shadow: 0 1px 4px #000c;
-}
-
-#viewer header {
+#stage header {
+  position: absolute;
+  inset: 0 0 auto;
   display: flex;
   align-items: center;
-  justify-content: space-between;
-  padding: max(12px, env(safe-area-inset-top)) 16px 12px;
+  gap: 10px;
+  padding: max(12px, env(safe-area-inset-top)) max(12px, env(safe-area-inset-right)) 0 max(12px, env(safe-area-inset-left));
+  pointer-events: none;
 }
 
-#viewer header h1 {
-  font-size: 20px;
-}
-
-#viewer footer {
-  padding: 48px 0 max(12px, env(safe-area-inset-bottom));
-  background: linear-gradient(transparent, #000a);
-}
-
-#viewer footer p {
-  padding: 0 16px;
-  font-size: 14px;
-}
-
-#viewer button {
-  min-height: 44px;
+#stage header button {
   pointer-events: auto;
-  white-space: nowrap;
+}
+
+/* Pictures can be bright, so what is on top of them has a dark background, like in the editor. */
+#stage header h1 {
+  display: flex;
+  align-items: center;
+  height: 42px;
+  margin-right: auto;
+  padding: 0 14px 0 50px;
+  border-radius: 12px;
+  background: var(--shade);
+  font-size: 18px;
+}
+
+#stage header img {
+  position: absolute;
+  margin-left: 9px;
+}
+
+#viewer-play {
+  background: var(--shade);
+}
+
+#viewer-status {
+  position: absolute;
+  right: 12px;
+  bottom: 14px;
+  left: 12px;
+  width: fit-content;
+  max-width: 420px;
+  margin: 0 auto;
+  padding: 9px 16px;
+  border-radius: 14px;
+  background: #0d0a1aeb;
+  font-size: 15px;
+  text-align: center;
+  opacity: 0;
+  pointer-events: none;
+  transform: translateY(16px);
+  transition: opacity 0.25s, transform 0.25s;
+}
+
+#viewer-status.shown {
+  opacity: 1;
+  transform: none;
+}
+
+#viewer-status.error {
+  box-shadow: inset 0 0 0 1.5px var(--red);
+}
+
+footer {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 12px;
+  padding: 14px 0 max(12px, env(safe-area-inset-bottom));
 }
 
 #viewer-scenes {
   display: flex;
-  gap: 8px;
+  gap: 10px;
+  max-width: 100%;
   overflow-x: auto;
-  padding: 8px 16px;
-  pointer-events: auto;
+  padding: 0 16px 4px;
   scrollbar-width: none;
+}
+
+#viewer-scenes button {
+  flex: none;
+  flex-direction: column;
+  gap: 3px;
+  width: 122px;
+  padding: 4px 4px 5px;
+  border-radius: 14px;
+  font-size: 14px;
+}
+
+#viewer-scenes img {
+  width: 100%;
+  aspect-ratio: 480 / 300;
+  border-radius: 10px;
+  background: var(--background);
+}
+
+#viewer-scenes span {
+  max-width: 100%;
+  overflow: hidden;
+  padding: 0 4px;
+  text-overflow: ellipsis;
+}
+
+#viewer-scenes [aria-current] {
+  --edge: #9e4469;
+  background: var(--pink);
+  color: var(--ink);
+}
+
+@media (min-width: 701px) and (min-height: 541px) {
+  #viewer-scenes button {
+    width: 168px;
+  }
+}
+
+#viewer-surprise {
+  --edge: #9e7c3f;
+  width: calc(100% - 32px);
+  max-width: 420px;
+  min-height: 48px;
+  background: var(--yellow);
+  color: var(--ink);
+  font-size: 17px;
+}
+
+footer p {
+  padding: 0 16px;
+  color: var(--quiet);
+  font-size: 14px;
+  text-align: center;
+  text-wrap: balance;
+}
+
+@media (max-width: 359px) {
+  #stage header {
+    gap: 6px;
+  }
+
+  #viewer-share {
+    padding: 8px 12px;
+  }
+}
+
+/* A low window, for instance above another app, needs the room for the picture. */
+@media (orientation: portrait) and (max-height: 480px) {
+  #viewer-scenes button {
+    width: auto;
+    padding: 8px 14px;
+  }
+
+  #viewer-scenes img,
+  footer p {
+    display: none;
+  }
+}
+
+/* On its side a phone has more room next to the picture than below it. */
+@media (orientation: landscape) and (max-height: 540px) {
+  .viewing {
+    flex-direction: row;
+  }
+
+  .viewing #stage {
+    border-radius: 0 20px 20px 0;
+  }
+
+  footer {
+    width: calc(196px + env(safe-area-inset-right));
+    padding: 12px env(safe-area-inset-right) max(12px, env(safe-area-inset-bottom)) 0;
+  }
+
+  #viewer-scenes {
+    flex: 1;
+    flex-direction: column;
+    width: 100%;
+    min-height: 0;
+    overflow: hidden auto;
+    padding: 0 14px 4px;
+  }
+
+  #viewer-scenes button {
+    width: 100%;
+  }
+
+  #viewer-surprise {
+    order: -1;
+    width: calc(100% - 28px);
+  }
+
+  footer p {
+    display: none;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *,
+  ::backdrop {
+    animation: none !important;
+    transition: none !important;
+  }
 }

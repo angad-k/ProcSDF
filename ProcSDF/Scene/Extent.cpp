@@ -48,6 +48,12 @@ static bool isMirrored(const Node* p_node, int p_axis)
 	return getValue(p_node, l_keys[p_axis]) >= 0.5f;
 }
 
+// How exact the numbers of a box are at some place, compared to how big the box is.
+static float getTolerance(const Extent& p_extent, int p_axis, float p_place)
+{
+	return 1e-5f * std::abs(p_extent.getReach(p_axis)) + 1e-6f * std::abs(p_place);
+}
+
 // The part of a circle that the middle line of Bend follows. It goes this far to both sides of the middle.
 struct Arc
 {
@@ -87,23 +93,24 @@ static Extent getShapeExtent(const Node* p_node)
 {
 	const std::string& l_type = p_node->m_type->m_name;
 	Extent l_extent;
-	const auto l_setReach = [&](float p_x, float p_y, float p_z) {
+	const auto l_setReach = [&](float p_x, float p_y, float p_z, bool p_isEven = false) {
 		const float l_reach[3] = { p_x, p_y, p_z };
 		for (int i = 0; i < 3; i++)
 		{
 			l_extent.m_min[i] = -l_reach[i];
 			l_extent.m_max[i] = l_reach[i];
+			l_extent.m_isEven[i] = p_isEven;
 		}
 	};
 
 	if (l_type == "Sphere")
 	{
 		const float l_radius = getValue(p_node, "radius");
-		l_setReach(l_radius, l_radius, l_radius);
+		l_setReach(l_radius, l_radius, l_radius, true);
 	}
 	else if (l_type == "Box" || l_type == "RoundBox" || l_type == "BoxFrame")
 	{
-		l_setReach(0.5f * getValue(p_node, "size", 0), 0.5f * getValue(p_node, "size", 1), 0.5f * getValue(p_node, "size", 2));
+		l_setReach(0.5f * getValue(p_node, "size", 0), 0.5f * getValue(p_node, "size", 1), 0.5f * getValue(p_node, "size", 2), true);
 	}
 	else if (l_type == "Cylinder" || l_type == "Capsule")
 	{
@@ -121,19 +128,22 @@ static Extent getShapeExtent(const Node* p_node)
 			const float l_out = l_type == "Capsule" || l_length < 1e-8f ? l_radius : l_radius * std::sqrt(std::max(1.0f - l_squares[i] / l_length, 0.0f));
 			l_extent.m_min[i] = std::min(getValue(p_node, "start", i), getValue(p_node, "end", i)) - l_out;
 			l_extent.m_max[i] = std::max(getValue(p_node, "start", i), getValue(p_node, "end", i)) + l_out;
+			// Only the ones that are slanted against the axis have different halves.
+			l_extent.m_isEven[i] = l_squares[i] == 0.0f || l_squares[i] == l_length;
 		}
 	}
 	else if (l_type == "Cone")
 	{
 		const float l_radius = std::max(getValue(p_node, "radius"), 0.001f);
-		l_setReach(l_radius, 0.0f, l_radius);
+		l_setReach(l_radius, 0.0f, l_radius, true);
 		l_extent.m_min[1] = -std::max(getValue(p_node, "height"), 0.001f);
+		l_extent.m_isEven[1] = false;
 	}
 	else if (l_type == "Torus")
 	{
 		const float l_tube = getValue(p_node, "tube");
 		const float l_radius = getValue(p_node, "radius") + l_tube;
-		l_setReach(l_radius, l_tube, l_radius);
+		l_setReach(l_radius, l_tube, l_radius, true);
 	}
 	else if (l_type == "Text")
 	{
@@ -148,6 +158,12 @@ static Extent getOperationExtent(const Node* p_node, const std::vector<Extent>& 
 {
 	const std::string& l_type = p_node->m_type->m_name;
 	Extent l_extent = p_inputs[0];
+	for (int i = 0; i < 3 && p_inputs.size() > 1; i++)
+	{
+		const float l_middle = p_inputs[0].getMiddle(i);
+		l_extent.m_isEven[i] = p_inputs[0].m_isEven[i] && p_inputs[1].m_isEven[i]
+			&& std::abs(l_middle - p_inputs[1].getMiddle(i)) <= getTolerance(p_inputs[0], i, l_middle);
+	}
 	if (l_type == "Union")
 	{
 		for (int i = 0; i < 3; i++)
@@ -191,6 +207,10 @@ static Extent rotate(const Extent& p_extent, int p_from, int p_to, float p_degre
 	const float l_factors[2][2] = { { l_cosine, -l_sine }, { l_sine, l_cosine } };
 	const int l_axes[2] = { p_from, p_to };
 	Extent l_extent = p_extent;
+	// The two axes change places with every quarter of a turn, and in between nothing is even anymore.
+	const bool l_isHalfTurn = std::abs(l_sine) < 1e-6f, l_isQuarterTurn = std::abs(l_cosine) < 1e-6f;
+	l_extent.m_isEven[p_from] = (l_isHalfTurn && p_extent.m_isEven[p_from]) || (l_isQuarterTurn && p_extent.m_isEven[p_to]);
+	l_extent.m_isEven[p_to] = (l_isHalfTurn && p_extent.m_isEven[p_to]) || (l_isQuarterTurn && p_extent.m_isEven[p_from]);
 	for (int i = 0; i < 2; i++)
 	{
 		float l_min = 0.0f, l_max = 0.0f, l_endless = 0.0f;
@@ -222,6 +242,8 @@ static Extent bend(const Extent& p_extent, const Arc& p_arc)
 	Extent l_extent = p_extent;
 	// Its distance is a lot shorter than the real one where things get squeezed together.
 	l_extent.m_slack = 4.0f;
+	l_extent.m_isEven[0] = p_extent.m_isEven[0] && std::abs(p_extent.getMiddle(0)) <= getTolerance(p_extent, 0, 0.0f);
+	l_extent.m_isEven[1] = false;
 	if (p_extent.isEndless(0) || p_extent.isEndless(1))
 	{
 		const float l_reach = std::max({ std::abs(p_extent.m_min[0]), std::abs(p_extent.m_max[0]), std::abs(p_extent.m_min[1]), std::abs(p_extent.m_max[1]) });
@@ -330,6 +352,7 @@ static Extent getTransformExtent(const Node* p_node, const Extent& p_input)
 		l_extent.m_max[0] = l_extent.m_max[2] = std::sqrt(l_x * l_x + l_z * l_z);
 		l_extent.m_min[0] = l_extent.m_min[2] = -l_extent.m_max[0];
 		l_extent.m_slack = 1.0f;
+		std::fill(std::begin(l_extent.m_isEven), std::end(l_extent.m_isEven), false);
 	}
 	else if (l_type == "Bend")
 	{
@@ -355,6 +378,7 @@ static Extent getTransformExtent(const Node* p_node, const Extent& p_input)
 				move(l_extent.m_max[i], getValue(p_node, "distance"));
 				l_extent.m_max[i] = std::max(std::abs(l_extent.m_min[i]), std::abs(l_extent.m_max[i]));
 				l_extent.m_min[i] = -l_extent.m_max[i];
+				l_extent.m_isEven[i] = true;
 			}
 		}
 	}
@@ -396,19 +420,39 @@ static std::optional<Extent> combine(const Node* p_node, const std::vector<Exten
 		{
 			l_extent.m_max[i] = Extent::UNKNOWN;
 		}
+		// Nobody knows the middle of these.
+		l_extent.m_isEven[i] &= !l_extent.isEndless(i);
 	}
 	return l_extent;
 }
 
+// REMEMBERING BOXES
+
+static std::map<const Node*, std::optional<Extent>>* s_known = nullptr;
+
+ExtentMemory::ExtentMemory() : m_last(s_known)
+{
+	s_known = &m_known;
+}
+
+ExtentMemory::~ExtentMemory()
+{
+	s_known = m_last;
+}
+
 Extent getExtent(const Node* p_node)
 {
-	if (!p_node)
+	if (!s_known)
 	{
-		return Extent();
+		// Many wires can come from the same node, so this is also useful for a single box.
+		const ExtentMemory l_memory;
+		return getExtent(p_node);
 	}
-	// Many wires can come from the same node, so this remembers the ones that are done.
-	std::map<const Node*, std::optional<Extent>> l_known;
-	std::vector<const Node*> l_waiting = { p_node };
+	std::vector<const Node*> l_waiting;
+	if (p_node && !s_known->count(p_node))
+	{
+		l_waiting.push_back(p_node);
+	}
 	while (!l_waiting.empty())
 	{
 		const Node* l_node = l_waiting.back();
@@ -416,8 +460,8 @@ Extent getExtent(const Node* p_node)
 		bool l_isReady = true;
 		for (const Node* l_input : l_node->m_inputs)
 		{
-			const auto l_entry = l_known.find(l_input);
-			if (l_input && l_entry == l_known.end())
+			const auto l_entry = s_known->find(l_input);
+			if (l_input && l_entry == s_known->end())
 			{
 				l_waiting.push_back(l_input);
 				l_isReady = false;
@@ -429,14 +473,66 @@ Extent getExtent(const Node* p_node)
 		}
 		if (l_isReady)
 		{
-			l_known[l_node] = combine(l_node, l_inputs);
+			(*s_known)[l_node] = combine(l_node, l_inputs);
 			l_waiting.pop_back();
 		}
 	}
-	return l_known[p_node].value_or(Extent());
+	return p_node ? (*s_known)[p_node].value_or(Extent()) : Extent();
 }
 
-std::vector<Uniform> getLookupUniforms(const Node* p_node)
+// WHAT THE SHADER GETS
+
+// Even the most crowded copies can't keep the graphics card busy with more places than this.
+static const int PLACES_LIMIT = 64;
+
+std::array<int, 3> getEffort(const Node* p_node)
+{
+	std::array<int, 3> l_effort = { 1, 1, 1 };
+	const std::string& l_type = p_node->m_type->m_name;
+	if (l_type == "Union" || l_type == "Subtraction" || l_type == "Intersection")
+	{
+		l_effort[0] = getValue(p_node, "blend") > 0.0f ? 1 : 0;
+	}
+	if (!p_node->m_type->m_hasPlaces)
+	{
+		return l_effort;
+	}
+
+	const Extent l_box = getExtent(p_node->m_inputs[0]);
+	for (int i = 0; i < 3; i++)
+	{
+		const float l_middle = l_box.getMiddle(i), l_reach = l_box.getReach(i), l_tolerance = getTolerance(l_box, i, l_middle);
+		if (l_type == "Repeat" && getCopies(p_node, i) > 1.0f)
+		{
+			// Between two copies the closest one counts if both halves of the shape are the same and it doesn't reach over
+			// to its neighbors. Otherwise a part of the next one can be closer, and so on for every spacing that it is wider.
+			// If nobody knows how big the shape is, every copy gets the room up to its neighbors.
+			const float l_width = l_box.isEndless(i) ? 1.0f : 2.0f * (l_reach - l_tolerance) / std::abs(getValue(p_node, "spacing", i));
+			const float l_neighbors = l_box.m_isEven[i] && l_width <= 1.0f ? 0.0f : std::ceil(l_width);
+			l_effort[i] = (int)std::min({ 1.0f + std::max(l_neighbors, 0.0f), getCopies(p_node, i), (float)PLACES_LIMIT });
+		}
+		else if (l_type == "Mirror" && isMirrored(p_node, i))
+		{
+			// The mirror image can only be closer if the shape goes through the mirror.
+			l_effort[i] = std::abs(l_middle + getValue(p_node, "distance")) < l_reach - l_tolerance ? 2 : 1;
+		}
+		else if (l_type == "Bend" && i == 0)
+		{
+			// The same with its two halves. They stay on their sides unless the ends come over to the other one.
+			Extent l_half = l_box;
+			l_half.m_min[0] = 0.0f;
+			const bool l_isEven = l_box.m_isEven[0] && std::abs(l_middle) <= l_tolerance;
+			l_effort[i] = l_isEven && bend(l_half, Arc(p_node)).m_min[0] >= -l_tolerance ? 1 : 2;
+		}
+	}
+	while (l_effort[0] * l_effort[1] * l_effort[2] > PLACES_LIMIT)
+	{
+		(*std::max_element(l_effort.begin(), l_effort.end()))--;
+	}
+	return l_effort;
+}
+
+std::vector<Uniform> getTransformUniforms(const Node* p_node)
 {
 	const std::string& l_type = p_node->m_type->m_name;
 	std::vector<Uniform> l_uniforms;
@@ -445,63 +541,49 @@ std::vector<Uniform> getLookupUniforms(const Node* p_node)
 	};
 	if (l_type == "Scale")
 	{
-		l_add("factor", getScale(p_node));
+		l_add("factor", 1.0f / getScale(p_node), std::abs(getScale(p_node)));
 		return l_uniforms;
 	}
 
 	const Extent l_box = getExtent(p_node->m_inputs[0]);
-	float l_center[3], l_reach[3], l_places[3], l_distance[3];
-	for (int i = 0; i < 3; i++)
-	{
-		l_center[i] = 0.5f * (l_box.m_min[i] + l_box.m_max[i]);
-		l_reach[i] = 0.5f * (l_box.m_max[i] - l_box.m_min[i]);
-		l_places[i] = 1.0f;
-		l_distance[i] = 0.0f;
-	}
 	if (l_type == "Twist")
 	{
 		l_add("turn", getValue(p_node, "angle") * DEGREES);
-		l_add("room", getExtent(p_node).m_max[0], l_center[1], l_reach[1]);
-		return l_uniforms;
+		l_add("room", getExtent(p_node).m_max[0], l_box.getMiddle(1), l_box.getReach(1));
 	}
-
-	if (l_type == "Bend")
-	{
-		// Its two halves.
-		l_places[0] = 2.0f;
-	}
-	for (int i = 0; i < 3; i++)
-	{
-		if (l_type == "Repeat")
-		{
-			l_places[i] = getCopies(p_node, i);
-			l_distance[i] = l_places[i] > 1.0f ? std::abs(getValue(p_node, "spacing", i)) : 1.0f;
-			// If nobody knows how big the shape is, every copy gets the room up to its neighbors.
-			if (l_places[i] > 1.0f && l_reach[i] > 0.5f * Extent::UNKNOWN)
-			{
-				l_reach[i] = 0.5f * l_distance[i];
-			}
-		}
-		else if (l_type == "Mirror" && isMirrored(p_node, i))
-		{
-			l_places[i] = 2.0f;
-			l_distance[i] = getValue(p_node, "distance");
-		}
-	}
-	l_add("places", l_places[0], l_places[1], l_places[2]);
-	l_add("center", l_center[0], l_center[1], l_center[2]);
-	l_add("reach", l_reach[0], l_reach[1], l_reach[2]);
-	if (l_type == "Bend")
+	else if (l_type == "Bend")
 	{
 		const Arc l_arc(p_node);
 		const double l_sine = std::sin(l_arc.m_turn), l_cosine = std::cos(l_arc.m_turn);
+		l_add("center", l_box.getMiddle(0), l_box.getMiddle(1), l_box.getMiddle(2));
+		l_add("reach", l_box.getReach(0), l_box.getReach(1), l_box.getReach(2));
 		l_add("arc", 1.0 / l_arc.m_radius, l_arc.m_reach, l_arc.m_isDown ? -1.0 : 1.0);
 		l_add("arm", l_cosine, l_sine);
 		l_add("arm_offset", l_arc.m_reach - l_arc.m_radius * l_sine, l_arc.m_radius * (1.0 - l_cosine));
 	}
-	else
+	else if (l_type == "Repeat")
 	{
-		l_add(l_type == "Repeat" ? "spacing" : "offset", l_distance[0], l_distance[1], l_distance[2]);
+		float l_spacing[3], l_last[3];
+		for (int i = 0; i < 3; i++)
+		{
+			const float l_copies = getCopies(p_node, i);
+			l_spacing[i] = l_copies > 1.0f ? std::abs(getValue(p_node, "spacing", i)) : 1.0f;
+			l_last[i] = 0.5f * (l_copies - 1.0f);
+		}
+		l_add("center", l_box.getMiddle(0), l_box.getMiddle(1), l_box.getMiddle(2));
+		l_add("spacing", l_spacing[0], l_spacing[1], l_spacing[2]);
+		l_add("last", l_last[0], l_last[1], l_last[2]);
+	}
+	else if (l_type == "Mirror")
+	{
+		float l_side[3], l_offset[3];
+		for (int i = 0; i < 3; i++)
+		{
+			l_offset[i] = isMirrored(p_node, i) ? getValue(p_node, "distance") : 0.0f;
+			l_side[i] = !isMirrored(p_node, i) ? 0.0f : l_box.getMiddle(i) + l_offset[i] < 0.0f ? -1.0f : 1.0f;
+		}
+		l_add("side", l_side[0], l_side[1], l_side[2]);
+		l_add("offset", l_offset[0], l_offset[1], l_offset[2]);
 	}
 	return l_uniforms;
 }

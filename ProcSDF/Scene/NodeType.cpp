@@ -5,8 +5,8 @@ static std::vector<NodeTypePointer> makeNodeTypes()
 {
 	std::vector<NodeTypePointer> l_types;
 	const auto l_add = [&](const std::string& p_name, const std::string& p_label, NodeKind p_kind, const std::string& p_group, const std::string& p_description,
-		const std::vector<std::string>& p_inputs, const std::vector<Parameter>& p_parameters, const std::string& p_keywords = "", int p_lookups = 0) {
-		l_types.push_back(std::make_shared<NodeType>(NodeType{ p_name, p_label, p_kind, p_group, p_description, p_inputs, p_parameters, p_keywords, p_lookups }));
+		const std::vector<std::string>& p_inputs, const std::vector<Parameter>& p_parameters, const std::string& p_keywords = "", bool p_changesDistance = false, bool p_hasPlaces = false) {
+		l_types.push_back(std::make_shared<NodeType>(NodeType{ p_name, p_label, p_kind, p_group, p_description, p_inputs, p_parameters, p_keywords, p_changesDistance, p_hasPlaces }));
 	};
 	const Parameter l_blend = Parameter::number("blend", "Blend", 0.0f, 0.0f, 10.0f)
 		.describe("How softly the two melt into each other.");
@@ -74,26 +74,26 @@ static std::vector<NodeTypePointer> makeNodeTypes()
 	}, "rotation turn roll");
 	l_add("Scale", "Scale", NodeKind::TRANSFORM, "Move", "Makes a shape bigger or smaller.", { "Shape" }, {
 		Parameter::number("factor", "Factor", 1.0f),
-	}, "size resize grow shrink", 1);
+	}, "size resize grow shrink", true);
 
 	l_add("Twist", "Twist", NodeKind::TRANSFORM, "Bend and repeat", "Turns a shape further the higher up it is, like a towel that gets wrung out.", { "Shape" }, {
 		Parameter::number("angle", "Angle", 45.0f, -360.0f, 360.0f, 0.5f).describe("How many degrees it turns on the way up, for every unit of height."),
-	}, "screw spiral wring drill helix turn", 1);
+	}, "screw spiral wring drill helix turn", true);
 	l_add("Bend", "Bend", NodeKind::TRANSFORM, "Bend and repeat", "Bends a shape that lies along the x axis, like a banana.", { "Shape" }, {
 		Parameter::number("angle", "Angle", 90.0f, -360.0f, 360.0f, 0.5f).describe("How many degrees there are between its two ends. 360 makes a ring."),
 		Parameter::number("length", "Length", 2.0f, 0.0f, 1000.0f).describe("How much of it bends, from end to end. The rest stays straight."),
-	}, "curve arc arch bow curl ring banana", 2);
+	}, "curve arc arch bow curl ring banana", true, true);
 	l_add("Repeat", "Repeat", NodeKind::TRANSFORM, "Bend and repeat", "Makes copies of a shape and puts them in rows.", { "Shape" }, {
 		Parameter::vector("spacing", "Spacing", 3.0f, 0.0f, 0.0f).describe("How far the copies are apart in each direction. 0 makes no copies that way."),
 		Parameter::whole("copies", "Copies", 3, 1, 100).describe("How many there are in a row."),
 		Parameter::toggle("endless", "Endless", false).describe("Lets the rows go on forever."),
-	}, "copy copies array grid row pattern tile duplicate many infinite", 64);
+	}, "copy copies array grid row pattern tile duplicate many infinite", false, true);
 	l_add("Mirror", "Mirror", NodeKind::TRANSFORM, "Bend and repeat", "Adds a mirror image of a shape.", { "Shape" }, {
 		Parameter::toggle("x", "Left and right", true).describe("Puts the mirror image next to it, along the x axis."),
 		Parameter::toggle("y", "Up and down", false).describe("Puts the mirror image below it, along the y axis."),
 		Parameter::toggle("z", "Front and back", false).describe("Puts the mirror image behind it, along the z axis."),
 		Parameter::number("distance", "Distance", 1.5f).describe("How far the shape gets moved away from the mirror first."),
-	}, "reflect reflection symmetry symmetric flip copy both sides kaleidoscope", 8);
+	}, "reflect reflection symmetry symmetric flip copy both sides kaleidoscope", false, true);
 
 	l_add("Object node", "Object", NodeKind::OBJECT, "Scene", "Gives a shape a material and puts it into the scene.", { "Shape" }, {}, "material show output final");
 	return l_types;

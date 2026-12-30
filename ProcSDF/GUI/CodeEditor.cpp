@@ -333,7 +333,7 @@ static const std::vector<std::string>& getWords()
 		s_words = { "PI", "random", "dot2", "ndot" };
 		for (const NodeTypePointer& l_type : getNodeTypes())
 		{
-			if (l_type->m_lookups == 0 && !l_type->m_hasText)
+			if (!l_type->m_changesDistance && !l_type->m_hasPlaces && !l_type->m_hasText)
 			{
 				s_words.push_back(l_type->m_name);
 			}

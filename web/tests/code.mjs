@@ -67,6 +67,20 @@ export default {
     assert.equal((await getScene(page)).materials[0].type, 'MyPattern');
   },
 
+  async 'code can use the shapes and operations that are there already'(page) {
+    await start(page, 'new shape');
+    await write(page, `float Everything(vec3 position)
+{
+    vec3 start = vec3(0.0, -1.0, 0.0), end = vec3(0.0, 1.0, 0.0);
+    float dist = Union(Sphere(position, 1.0), Box(position, vec3(1.0)), 0.2);
+    dist = Subtraction(dist, RoundBox(Rotation_X(position, 45.0), vec3(0.5), 0.1), 0.1);
+    dist = Union(dist, min(Cylinder(position, start, end, 0.2), Capsule(position, start, end, 0.2)), 0.1);
+    return Intersection(min(dist, Cone(position, 0.5, 1.0)), Torus(position, 1.0, 0.8), 0.1);
+}`);
+    await waitForCode(page, code => code.includes('Everything'));
+    await page.waitForPicture();
+  },
+
   async 'mistakes are explained with their line'(page) {
     await start(page, 'new shape');
     for (const [code, message] of [
