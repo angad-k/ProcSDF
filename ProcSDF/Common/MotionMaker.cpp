@@ -52,7 +52,7 @@ int MotionMaker::getBestIndex(const Parameter& p_parameter, const Parameter* p_d
 	{
 		return 0;
 	}
-	return p_choice == Choice::BOUNCE || !isPlace(p_parameter, p_default) ? 1 : 0;
+	return p_choice == Choice::BOUNCE || p_choice == Choice::MUSIC || !isPlace(p_parameter, p_default) ? 1 : 0;
 }
 
 // How far apart two motions are, up to half of a repeat. 1 when they don't belong together at all.
@@ -106,6 +106,10 @@ std::vector<int> MotionMaker::getGroup(const Parameter& p_parameter, int p_index
 Choice MotionMaker::getChoice(const Parameter& p_parameter, int p_index)
 {
 	const Motion& l_motion = p_parameter.m_numbers[p_index].m_motion;
+	if (l_motion.isMusic())
+	{
+		return Choice::MUSIC;
+	}
 	switch (l_motion.m_kind)
 	{
 	case Kind::NONE:
@@ -140,6 +144,8 @@ static Kind getKind(Choice p_choice)
 		return Kind::DRIFT;
 	case Choice::PULSE:
 		return Kind::PULSE;
+	case Choice::MUSIC:
+		return Kind::BASS;
 	default:
 		return Kind::SWING;
 	}
@@ -211,6 +217,7 @@ static void setPlaceEnds(Motion& p_motion, const Parameter& p_parameter, float p
 	switch (p_choice)
 	{
 	case Choice::BOUNCE:
+	case Choice::MUSIC:
 		p_motion.m_from = p_value;
 		p_motion.m_to = roundToStep(p_value + 2.0f * getReach(), p_parameter);
 		break;
@@ -229,7 +236,7 @@ static void setPlaceEnds(Motion& p_motion, const Parameter& p_parameter, float p
 
 static void setAngleEnds(Motion& p_motion, const Parameter& p_parameter, float p_value, Choice p_choice)
 {
-	if (p_choice == Choice::SPIN || p_choice == Choice::BOUNCE)
+	if (p_choice == Choice::SPIN || p_choice == Choice::BOUNCE || p_choice == Choice::MUSIC)
 	{
 		p_motion.m_from = p_value;
 		p_motion.m_to = p_value + (p_choice == Choice::SPIN ? 360.0f : 45.0f);
@@ -271,6 +278,10 @@ static unsigned int findPartner(const Parameter& p_color)
 // How often it can repeat without getting hectic.
 static int getRepeats(const Parameter& p_parameter, Choice p_choice)
 {
+	if (p_choice == Choice::MUSIC)
+	{
+		return 1;
+	}
 	float l_seconds = 3.0f;
 	if (p_choice == Choice::BOUNCE || p_choice == Choice::PULSE)
 	{

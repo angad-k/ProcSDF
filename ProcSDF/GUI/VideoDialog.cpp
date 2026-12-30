@@ -397,6 +397,10 @@ static void drawSettings()
 	theme::popFont();
 	ImGui::SameLine();
 	drawText("with " + std::to_string(l_shape.m_width) + " \xc3\x97 " + std::to_string(l_shape.m_height) + " pixels");
+	if (Scene::getSingleton()->hasMusic())
+	{
+		drawText("It moves to the demo beat and has no sound.");
+	}
 	goToBottom();
 	if (theme::button(ICON_FILM_STRIP "  Make video", theme::Look::PRIMARY, -FLT_MIN))
 	{

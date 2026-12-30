@@ -77,6 +77,8 @@ public:
 
 	// Whether something moves by itself.
 	bool hasMotion() const;
+	// Whether something follows the music.
+	bool hasMusic() const;
 
 	// The shader is made again in the next frame.
 	void markChanged()

@@ -293,14 +293,26 @@ float Scene::getSettingNumber(const std::string& p_group, const std::string& p_k
 	return const_cast<Scene*>(this)->getSetting(p_group, p_key).m_numbers[0].get();
 }
 
+// Whether there is a parameter like this anywhere.
+template <typename Condition>
+static bool hasParameter(const Scene& p_scene, const Condition& p_condition)
+{
+	const auto l_isIn = [&](const std::vector<Parameter>& p_parameters) { return std::any_of(p_parameters.begin(), p_parameters.end(), p_condition); };
+	return std::any_of(p_scene.m_nodes.begin(), p_scene.m_nodes.end(), [&](const Node* p_node) { return l_isIn(p_node->m_parameters); })
+		|| std::any_of(p_scene.m_materials.begin(), p_scene.m_materials.end(), [&](const Material* p_material) { return l_isIn(p_material->m_parameters); })
+		|| std::any_of(p_scene.m_settings.begin(), p_scene.m_settings.end(), [&](const SettingGroup& p_group) { return l_isIn(p_group.m_parameters); });
+}
+
 bool Scene::hasMotion() const
 {
-	const auto l_hasMotion = [](const std::vector<Parameter>& p_parameters) {
-		return std::any_of(p_parameters.begin(), p_parameters.end(), [](const Parameter& p_parameter) { return p_parameter.isMoving(); });
-	};
-	return std::any_of(m_nodes.begin(), m_nodes.end(), [&](const Node* p_node) { return l_hasMotion(p_node->m_parameters); })
-		|| std::any_of(m_materials.begin(), m_materials.end(), [&](const Material* p_material) { return l_hasMotion(p_material->m_parameters); })
-		|| std::any_of(m_settings.begin(), m_settings.end(), [&](const SettingGroup& p_group) { return l_hasMotion(p_group.m_parameters); });
+	return hasParameter(*this, [](const Parameter& p_parameter) { return p_parameter.isMoving(); });
+}
+
+bool Scene::hasMusic() const
+{
+	return hasParameter(*this, [](const Parameter& p_parameter) {
+		return std::any_of(p_parameter.m_numbers.begin(), p_parameter.m_numbers.end(), [](const Number& p_number) { return p_number.m_motion.isMusic(); });
+	});
 }
 
 bool Scene::takeChange()

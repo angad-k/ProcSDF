@@ -66,7 +66,7 @@ static field::Event drawColor(Parameter& p_parameter, const field::Options& p_op
 	l_options.m_isMoving = p_parameter.isMoving();
 	// A rainbow has no ends, so it shows how far around it is.
 	const float l_turns = Timeline::getMoment() * l_numbers[0].m_motion.m_repeats + l_numbers[0].m_motion.m_offset;
-	l_options.m_progress = MotionMaker::getChoice(p_parameter, 0) == MotionMaker::Choice::RAINBOW ? l_turns - std::floor(l_turns) : l_numbers[0].m_motion.getProgress(Timeline::getMoment());
+	l_options.m_progress = MotionMaker::getChoice(p_parameter, 0) == MotionMaker::Choice::RAINBOW ? l_turns - std::floor(l_turns) : l_numbers[0].m_motion.getProgress();
 	const field::Event l_event = field::color(p_parameter.m_label, l_color, l_options);
 	if (l_event == field::Event::CHANGED)
 	{

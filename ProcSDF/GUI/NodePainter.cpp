@@ -57,7 +57,7 @@ static std::string summarize(const Parameter& p_parameter)
 	{
 		if (l_number.isMoving())
 		{
-			const char* const l_verbs[] = { "", " swings", " spins", " bounces", " drifts" };
+			const char* const l_verbs[] = { "", " swings", " spins", " bounces", " drifts", " pulses", " dances", " dances", " dances" };
 			const size_t l_kind = (size_t)l_number.m_motion.m_kind;
 			return p_parameter.m_label + (l_kind < IM_ARRAYSIZE(l_verbs) ? l_verbs[l_kind] : " moves");
 		}

@@ -1,10 +1,12 @@
 #include "Common/parameter.h"
 #include <algorithm>
 #include <cmath>
+#include "Common/DemoBeat.h"
+#include "Common/Music.h"
 #include "Common/Timeline.h"
 
 static const float FULL_TURN = 6.28318531f;
-static const char* const KIND_NAMES[(int)Motion::Kind::COUNT] = { "none", "swing", "spin", "bounce", "drift", "pulse" };
+static const char* const KIND_NAMES[(int)Motion::Kind::COUNT] = { "none", "swing", "spin", "bounce", "drift", "pulse", "bass", "middle", "treble" };
 
 // Waves that all fit in a whole number of times, so that they end where they started. Together they turn around six
 // times, always somewhere else. The numbers at the end make it go from 0 to 1.
@@ -47,9 +49,18 @@ float Motion::getProgress(float p_moment) const
 		return getDrift(l_phase);
 	case Kind::PULSE:
 		return getPulse(l_phase);
+	case Kind::BASS:
+	case Kind::MIDDLE:
+	case Kind::TREBLE:
+		return DemoBeat::getLevel(getBand(), p_moment, Timeline::getLength());
 	default:
 		return 0.0f;
 	}
+}
+
+float Motion::getProgress() const
+{
+	return isMusic() ? Music::getLevel(getBand()) : getProgress(Timeline::getMoment());
 }
 
 float Motion::findMoment(float p_progress, float p_closeTo) const
@@ -84,7 +95,7 @@ Motion::Kind Motion::findKind(const std::string& p_name)
 
 float Number::get() const
 {
-	return isMoving() ? m_motion.getValue(Timeline::getMoment()) : m_value;
+	return isMoving() ? m_motion.getValue() : m_value;
 }
 
 Parameter Parameter::number(const std::string& p_key, const std::string& p_label, float p_value, float p_min, float p_max, float p_speed)

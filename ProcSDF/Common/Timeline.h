@@ -40,6 +40,10 @@ public:
 	{
 		s_isHeld = true;
 	}
+	static bool isHeld()
+	{
+		return s_isHeld;
+	}
 
 	// Lets time pass, unless it is paused or held.
 	static void advance(double p_seconds);
