@@ -10,7 +10,9 @@ const TYPES = {
   '.jpg': 'image/jpeg',
   '.js': 'text/javascript',
   '.png': 'image/png',
+  '.svg': 'image/svg+xml',
   '.wasm': 'application/wasm',
+  '.woff2': 'font/woff2',
 };
 
 export function serve(folder, port) {

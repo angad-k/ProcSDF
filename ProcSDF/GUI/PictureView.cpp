@@ -350,10 +350,11 @@ void PictureView::draw(const ImVec2& p_size, float p_pixelScale, float p_roundin
 		Handles::getSingleton()->letGo();
 	}
 
-	if (!GUI::getSingleton()->isSceneOnly())
+	// Phones have buttons and messages of their own.
+	if (!l_gui->isSceneOnly())
 	{
 		drawProgress(l_rect);
 		drawButtons(l_rect);
+		drawMessages(l_rect);
 	}
-	drawMessages(l_rect);
 }
