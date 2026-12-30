@@ -39,6 +39,8 @@ public:
 
 	// Notices changes by itself, as soon as nobody is in the middle of one. Call it once per frame.
 	void update();
+	// Call it before another scene takes the place of this one, because people can still be in the middle of a change.
+	void finishChange();
 	// Call it when another scene was opened.
 	void addOpenedScene();
 

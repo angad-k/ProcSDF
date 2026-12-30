@@ -32,6 +32,14 @@ void History::update()
 	}
 }
 
+void History::finishChange()
+{
+	if (!m_states.empty())
+	{
+		record(false);
+	}
+}
+
 void History::addOpenedScene()
 {
 	record(true);

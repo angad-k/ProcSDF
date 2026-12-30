@@ -463,7 +463,15 @@ static void drawResult()
 	}
 	drawTitle("Your video is ready");
 	char l_size[32];
-	snprintf(l_size, sizeof(l_size), VideoFile::getMegabytes() < 9.95 ? "%.1f MB" : "%.0f MB", VideoFile::getMegabytes());
+	const double l_megabytes = VideoFile::getMegabytes();
+	if (l_megabytes < 0.95)
+	{
+		snprintf(l_size, sizeof(l_size), "%.0f KB", l_megabytes * 1000.0);
+	}
+	else
+	{
+		snprintf(l_size, sizeof(l_size), l_megabytes < 9.95 ? "%.1f MB" : "%.0f MB", l_megabytes);
+	}
 	drawText(std::string("Look for loop.mp4 in your downloads. It has ") + l_size + ".");
 	goToBottom();
 	const float l_width = (ImGui::GetContentRegionAvail().x - ImGui::GetStyle().ItemSpacing.x) * 0.5f;

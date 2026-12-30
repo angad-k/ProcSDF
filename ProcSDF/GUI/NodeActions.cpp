@@ -363,16 +363,43 @@ static void addModifier(Node* p_node, Node* p_from)
 	placeBehind(p_node, p_from);
 }
 
+// The box of what comes out of a node. Nobody knows how big shapes with own code are, but the one that people start with
+// fits into this guess.
+static Extent guessExtent(Node* p_node)
+{
+	Extent l_extent = getExtent(p_node);
+	if (p_node->is(NodeKind::SHAPE) && p_node->m_type->m_isCustom)
+	{
+		std::fill_n(l_extent.m_min, 3, -1.1f);
+		std::fill_n(l_extent.m_max, 3, 1.1f);
+	}
+	else if (p_node->is(NodeKind::OBJECT) && p_node->m_inputs[0])
+	{
+		return guessExtent(p_node->m_inputs[0]);
+	}
+	else if (!p_node->m_type->m_isCustom && p_node->m_type->m_name == "Translation" && p_node->m_inputs[0])
+	{
+		l_extent = guessExtent(p_node->m_inputs[0]);
+		const Parameter* l_offset = findParameter(p_node->m_parameters, "offset");
+		for (int i = 0; i < 3; i++)
+		{
+			l_extent.m_min[i] += l_offset->m_numbers[i].m_value;
+			l_extent.m_max[i] += l_offset->m_numbers[i].m_value;
+		}
+	}
+	return l_extent;
+}
+
 // The boxes of everything in the picture.
 static std::vector<Extent> findExtents()
 {
 	const ExtentMemory l_memory;
 	std::vector<Extent> l_extents;
-	for (const Node* l_node : Scene::getSingleton()->m_nodes)
+	for (Node* l_node : Scene::getSingleton()->m_nodes)
 	{
 		if (l_node->is(NodeKind::OBJECT) && l_node->m_inputs[0])
 		{
-			l_extents.push_back(getExtent(l_node));
+			l_extents.push_back(guessExtent(l_node));
 		}
 	}
 	return l_extents;
@@ -450,7 +477,7 @@ static int addShape(const NodeTypePointer& p_type, Node* p_selected, const ImVec
 	float l_rotation[9];
 	l_scene->m_camera.getRotation(l_rotation);
 	const int l_axis = std::fabs(l_rotation[0]) >= std::fabs(l_rotation[2]) ? 0 : 2;
-	const float l_place = findFreePlace(getExtent(l_shape), findExtents(), l_axis, l_rotation[l_axis] >= 0.0f);
+	const float l_place = findFreePlace(guessExtent(l_shape), findExtents(), l_axis, l_rotation[l_axis] >= 0.0f);
 	const float l_width = (l_place == 0.0f ? 1.0f : 2.0f) * COLUMN_WIDTH + NODE_WIDTH;
 	l_shape->m_position = findFreeSpot(p_position, ImVec2(l_width, NodePainter::getSize(*l_shape).y), l_shape);
 	NodeActions::show(l_shape->m_ID);
