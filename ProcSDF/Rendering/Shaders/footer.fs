@@ -371,16 +371,15 @@ vec3 get_light(in vec3 origin, in vec3 direction)
                     weight *= float(chance.y < survival)/max(survival, 1e-6);
                 }
 
-                // Light that is caught in glass gets to very different places from neighboring pixels after a few reflections.
-                // With one ray per pixel that looks like noise, so the preview gives up on it earlier.
-                bounces += 1 + 2*int(u_is_preview && is_glass && !goes_through);
+                // After a few reflections, neighboring pixels see very different places. With one ray per pixel that looks like
+                // noise, for instance in glass that light can't leave, so the preview gives up earlier.
+                bounces += 1 + 2*int(u_is_preview && !goes_through);
                 has_next = get_strongest(weight) > mix(0.0001, 0.01, u_is_preview);
                 if(has_next && bounces > int(u_quality_bounces))
                 {
-                    // Something like what it would have found, because darkness would stand out. In the preview that is the
-                    // light from all sides, after about as much more glass as there was so far.
-                    vec3 rest = mix(0.5*ambient, weight*get_sky_light(vec3(0.0)), bvec3(u_is_preview));
-                    light = mix(light + weight*rest, vec3(1.0, 0.0, 0.0), u_debug_bounces);
+                    // Something like what it would have found, because darkness would stand out: the light from all sides,
+                    // after about as many more surfaces as there were so far.
+                    light = mix(light + weight*weight*all_light, vec3(1.0, 0.0, 0.0), u_debug_bounces);
                     has_next = false;
                 }
                 next_inside = object*int(HAS_CUSTOM && made_of.kind == CUSTOM && goes_through == is_front);
