@@ -217,7 +217,7 @@ public:
 		Camera& l_camera = m_scene->m_camera;
 		l_camera.m_distance = p_distance;
 		l_camera.m_yaw = between(-25.0f, 25.0f);
-		l_camera.m_pitch = -p_pitch;
+		l_camera.m_pitch = p_pitch;
 		float l_rotation[9];
 		l_camera.getRotation(l_rotation);
 		const float l_target[3] = { 0.0f, 1.0f, 0.0f };
