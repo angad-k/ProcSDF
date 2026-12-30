@@ -104,4 +104,9 @@ std::pair<bool, std::string> WindowsInterface::saveFile(const std::string& p_sug
 
     return std::make_pair(false, std::string());
 }
+
+void WindowsInterface::openLink(const std::string& p_address)
+{
+    ShellExecuteA(NULL, "open", p_address.c_str(), NULL, NULL, SW_SHOWNORMAL);
+}
 #endif

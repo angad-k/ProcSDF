@@ -1,8 +1,9 @@
 #include "Scene/Scene.h"
 #include <algorithm>
 #include <functional>
-#include <set>
+#include <iterator>
 #include <stdexcept>
+#include <unordered_map>
 #include <unordered_set>
 
 Scene* Scene::s_scene = nullptr;
@@ -123,54 +124,75 @@ void Scene::disconnect(Node* p_to, int p_input)
 
 void Scene::arrangeNodes()
 {
-	// Column 0 has what isn't wired into anything, like objects. Every other node goes left of all that it is wired into.
-	std::map<const Node*, int> l_columns;
-	for (bool l_hasMoved = true; l_hasMoved;)
+	arrangeNodes(m_nodes);
+}
+
+void Scene::arrangeNodes(const std::vector<Node*>& p_nodes)
+{
+	// Column 0 has what isn't wired into another one of these, like objects. Every other node goes left of all that it is
+	// wired into.
+	std::unordered_map<const Node*, int> l_columns, l_wires;
+	for (const Node* l_node : p_nodes)
 	{
-		l_hasMoved = false;
-		for (const Node* l_node : m_nodes)
+		l_wires[l_node];
+	}
+	for (const Node* l_node : p_nodes)
+	{
+		for (const Node* l_input : l_node->m_inputs)
 		{
-			const int l_column = l_columns[l_node] + 1;
-			for (const Node* l_input : l_node->m_inputs)
+			if (l_wires.count(l_input))
 			{
-				if (l_input && l_columns[l_input] < l_column)
+				l_wires[l_input]++;
+			}
+		}
+	}
+	std::vector<Node*> l_ends;
+	std::copy_if(p_nodes.begin(), p_nodes.end(), std::back_inserter(l_ends), [&](const Node* p_node) { return l_wires[p_node] == 0; });
+	int l_lastColumn = 0;
+	for (std::vector<Node*> l_waiting = l_ends; !l_waiting.empty();)
+	{
+		const Node* l_node = l_waiting.back();
+		l_waiting.pop_back();
+		l_lastColumn = std::max(l_lastColumn, l_columns[l_node]);
+		for (Node* l_input : l_node->m_inputs)
+		{
+			if (l_wires.count(l_input))
+			{
+				l_columns[l_input] = std::max(l_columns[l_input], l_columns[l_node] + 1);
+				if (--l_wires[l_input] == 0)
 				{
-					l_columns[l_input] = l_column;
-					l_hasMoved = true;
+					l_waiting.push_back(l_input);
 				}
 			}
 		}
 	}
 
-	// Walking back from there gives an order in which few wires cross.
-	std::vector<Node*> l_ordered;
-	std::set<const Node*> l_visited;
-	const std::function<void(Node*)> l_visit = [&](Node* p_node) {
-		if (p_node && l_visited.insert(p_node).second)
+	// Every shape gets a row of its own, and what it is wired into goes next to the middle of all that is wired into that.
+	// So no wires cross, unless a node is wired into several others.
+	float l_row = 0.0f;
+	std::unordered_set<const Node*> l_placed;
+	const std::function<void(Node*)> l_place = [&](Node* p_node) {
+		l_placed.insert(p_node);
+		std::vector<float> l_rows;
+		for (Node* l_input : p_node->m_inputs)
 		{
-			l_ordered.push_back(p_node);
-			for (Node* l_input : p_node->m_inputs)
+			if (l_wires.count(l_input) && !l_placed.count(l_input))
 			{
-				l_visit(l_input);
+				l_place(l_input);
+				l_rows.push_back(l_input->m_position.y);
 			}
 		}
-	};
-	int l_lastColumn = 0;
-	for (Node* l_node : m_nodes)
-	{
-		l_lastColumn = std::max(l_lastColumn, l_columns[l_node]);
-		if (l_columns[l_node] == 0)
+		if (l_rows.empty())
 		{
-			l_visit(l_node);
+			l_rows.push_back(l_row);
+			l_row += ROW_HEIGHT;
 		}
-	}
-
-	std::map<int, float> l_heights;
-	for (Node* l_node : l_ordered)
+		p_node->m_position = ImVec2(COLUMN_WIDTH * (l_lastColumn - l_columns[p_node]), (l_rows.front() + l_rows.back()) * 0.5f);
+	};
+	std::stable_sort(l_ends.begin(), l_ends.end(), [](const Node* p_first, const Node* p_second) { return p_first->m_position.y < p_second->m_position.y; });
+	for (Node* l_end : l_ends)
 	{
-		float& l_height = l_heights[l_columns[l_node]];
-		l_node->m_position = ImVec2(COLUMN_WIDTH * (l_lastColumn - l_columns[l_node]), l_height);
-		l_height += ROW_HEIGHT;
+		l_place(l_end);
 	}
 }
 

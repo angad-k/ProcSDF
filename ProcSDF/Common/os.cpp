@@ -67,5 +67,10 @@ void OS::shareScene(const std::string& p_packedScene)
 	GUI::getSingleton()->notify("Link copied. It opens this scene in a browser.");
 }
 
+void OS::openLink(const std::string& p_address)
+{
+	WindowsInterface::openLink(p_address);
+}
+
 void OS::onReady() {}
 #endif

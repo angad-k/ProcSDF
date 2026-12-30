@@ -57,6 +57,8 @@ public:
 	void disconnect(Node* p_to, int p_input);
 	// Places the nodes in columns, from the shapes on the left to the objects on the right.
 	void arrangeNodes();
+	// Only some of them, with the top left corner at 0, 0.
+	void arrangeNodes(const std::vector<Node*>& p_nodes);
 
 	Material* addMaterial(const MaterialTypePointer& p_type);
 	Material* addMaterial(const MaterialTypePointer& p_type, int p_ID);

@@ -12,6 +12,7 @@
 #include "Rendering/Renderer.h"
 #include "Rendering/ShaderGenerator.h"
 #include "Scene/Scene.h"
+#include "Scene/Surprise.h"
 
 EM_JS(void, askForFile, (const char* p_extension), {
 	Module['askForFile'](UTF8ToString(p_extension));
@@ -21,6 +22,9 @@ EM_JS(void, downloadFile, (const char* p_name, const unsigned char* p_content, i
 });
 EM_JS(void, showShareDialog, (const char* p_packedScene), {
 	Module['showShareDialog'](UTF8ToString(p_packedScene));
+});
+EM_JS(void, openPage, (const char* p_address), {
+	Module['openLink'](UTF8ToString(p_address));
 });
 EM_JS(void, hideLoadingScreen, (), {
 	Module['hideLoadingScreen']();
@@ -43,6 +47,11 @@ bool OS::saveFile(const std::string& p_suggestedName, const std::string& p_exten
 void OS::shareScene(const std::string& p_packedScene)
 {
 	showShareDialog(p_packedScene.c_str());
+}
+
+void OS::openLink(const std::string& p_address)
+{
+	openPage(p_address.c_str());
 }
 
 void OS::onReady()
@@ -132,6 +141,12 @@ EMSCRIPTEN_KEEPALIVE int procsdf_open_example(int p_index)
 {
 	GUI::getSingleton()->keepAwake();
 	return ProjectSaver::load(ShareLink::unpack(getExamples().at(p_index).m_packedScene));
+}
+
+EMSCRIPTEN_KEEPALIVE void procsdf_surprise()
+{
+	GUI::getSingleton()->keepAwake();
+	Surprise::makeScene();
 }
 
 // Phones only show the picture and have buttons and gestures of their own.
