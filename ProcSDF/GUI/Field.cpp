@@ -602,7 +602,7 @@ static field::Event drawNumber(const std::string& p_label, float& p_value, Motio
 	const float l_before = p_value;
 	Event l_event = Event::NONE;
 
-	const float l_shown = p_motion ? p_motion->getValue(Timeline::getMoment()) : p_value;
+	const float l_shown = p_motion ? p_motion->getValue() : p_value;
 	std::string l_text = p_motion ? toSteadyText(l_shown, *p_motion, p_format) : field::toText(p_value, p_format);
 	const float l_textWidth = theme::getTextSize(l_text, theme::TEXT_SIZE, true).x;
 	// The buttons stay where they are while the number gets another digit.

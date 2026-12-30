@@ -1,6 +1,7 @@
 // Everything around the app that a browser does better than ImGui: loading, links, files, touch and messages.
 // The functions with procsdf in their names are in ProcSDF/Common/WebInterface.cpp.
 import createProcSDF from './procsdf.js';
+import * as music from './music.js';
 import * as video from './video.js';
 
 // Longer links get cut off by some chat and mail apps.
@@ -45,6 +46,28 @@ function withTexts(texts, call) {
 function getStatus() {
   return JSON.parse(app.UTF8ToString(app._procsdf_status()));
 }
+
+// Keys
+
+// The app listens to the whole document. While a dialog is open, what people press is meant for that, even if the browser
+// says that the canvas still has the focus. This has to listen before the app does, and leaves the rest to the browser.
+const keysOfApp = new Set();
+function keepFromApp(event) {
+  // The app still has to hear when someone lets go of a key that it knows about.
+  const isEnd = event.type === 'keyup' && keysOfApp.delete(event.code);
+  // Whoever closes a dialog with a key may hold it a bit longer.
+  const isOld = event.type === 'keydown' && event.repeat && !keysOfApp.has(event.code);
+  if (!isEnd && (isOld || document.querySelector('dialog[open]'))) {
+    event.stopImmediatePropagation();
+  } else if (event.type === 'keydown') {
+    keysOfApp.add(event.code);
+  }
+}
+for (const type of ['keydown', 'keyup', 'cut', 'copy', 'paste']) {
+  document.addEventListener(type, keepFromApp);
+}
+// Nobody hears when a key is let go in another window.
+addEventListener('blur', () => keysOfApp.clear());
 
 // Files
 
@@ -346,9 +369,10 @@ async function start() {
 
   updateViewer();
   app = await createProcSDF({
-    canvas, askForFile, downloadFile, showShareDialog, getPicture, storeText, loadText, hasLink, video, hideLoadingScreen: hideCover,
+    canvas, askForFile, downloadFile, showShareDialog, getPicture, storeText, loadText, hasLink, music, video, hideLoadingScreen: hideCover,
   });
 
+  music.setUp(message => (message ? withTexts([message], app._procsdf_music_failed) : app._procsdf_wake_up()));
   addViewerScenes();
   updateViewer();
   smallScreen.addEventListener('change', updateViewer);

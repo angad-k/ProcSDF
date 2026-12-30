@@ -17,7 +17,8 @@ namespace MotionMaker
 		RAINBOW, // red, green and blue that swing one after the other
 		BOUNCE,
 		DRIFT, // a place floats around along all of its axes
-		PULSE
+		PULSE,
+		MUSIC // everything can do this, so it isn't one of getChoices
 	};
 
 	// Switches and whole numbers stay where they are.

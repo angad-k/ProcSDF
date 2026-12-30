@@ -2,11 +2,14 @@
 #include <algorithm>
 #include <GLFW/glfw3.h>
 #include "Common/History.h"
+#include "Common/Music.h"
 #include "Common/os.h"
 #include "Common/ProjectSaver.h"
 #include "Common/Timeline.h"
 #include "GUI/GUI.h"
+#include "GUI/MeshDialog.h"
 #include "GUI/VideoDialog.h"
+#include "Rendering/MeshExporter.h"
 #include "Rendering/Renderer.h"
 #include "Rendering/ShaderGenerator.h"
 #include "Scene/Scene.h"
@@ -26,6 +29,8 @@ static void drawFrame()
 {
 	static double s_lastFrame = glfwGetTime();
 	const double l_now = glfwGetTime();
+	// Videos have no sound, and with the beat their loop is still perfect.
+	Music::update(VideoDialog::isOpen());
 	if (Scene::getSingleton()->hasMotion())
 	{
 		// After a pause it carries on where it was, instead of jumping ahead.
@@ -41,9 +46,13 @@ static void drawFrame()
 		ShaderGenerator::getSingleton()->generate();
 		Renderer::getSingleton()->setShader(ShaderGenerator::getSingleton()->getShader());
 	}
+	MeshExporter::getSingleton()->update();
 	int l_width = l_gui->getRenderWidth(), l_height = l_gui->getRenderHeight();
 	VideoDialog::changePictureSize(l_width, l_height);
-	Renderer::getSingleton()->draw(l_width, l_height);
+	if (!MeshDialog::isWorking())
+	{
+		Renderer::getSingleton()->draw(l_width, l_height);
+	}
 	l_gui->renderFrame();
 }
 

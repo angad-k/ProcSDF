@@ -5,6 +5,7 @@
 #include <sstream>
 #include "Common/custom.h"
 #include "Common/gl.h"
+#include "Common/Music.h"
 #include "Common/Timeline.h"
 #include "Rendering/Lamp.h"
 #include "Scene/Extent.h"
@@ -89,7 +90,11 @@ void ShaderGenerator::generate()
 		+ (m_customCode.empty() ? "" : SHADER_CUSTOM + l_customCode)
 		+ m_nodeFunctions
 		+ generateObjectLookups();
-	m_shader = makeShader(SHADER_LIGHT + SHADER_FOOTER);
+	// Most scenes have no lamps. Compiling takes noticeably longer with the code for them, even when nothing uses it.
+	const auto l_lamps = std::count_if(m_objects.begin(), m_objects.end(), [](const Node* p_object) {
+		return Scene::getSingleton()->getMaterial(p_object->m_materialID)->is(MaterialKind::LIGHT);
+	});
+	m_shader = makeShader("\n#define LIGHTS " + std::to_string(l_lamps) + "\n" + SHADER_LIGHT + SHADER_FOOTER);
 }
 
 // Finds out how much the shader has to do for the nodes, now and at every other moment of the loop.
@@ -116,6 +121,8 @@ void ShaderGenerator::measureEfforts()
 		for (int i = 0; i < l_moments; i++)
 		{
 			const OtherMoment l_moment((float)i / l_moments);
+			// Nobody knows how loud the music will be, so it is silent, loud and in between.
+			const PretendedMusic l_music(i % 5 / 4.0f);
 			l_measure();
 		}
 	}
@@ -395,7 +402,7 @@ std::string ShaderGenerator::generateConstants()
 		l_code += std::string("const int ") + l_kind.first + " = " + std::to_string((int)l_kind.second) + ";\n"
 			+ "const bool HAS_" + l_kind.first + " = " + (l_count(l_kind.second) > 0 || l_isBelowPattern ? "true" : "false") + ";\n";
 	}
-	return l_code + "const int LIGHTS = " + std::to_string(l_count(MaterialKind::LIGHT)) + ";\n";
+	return l_code;
 }
 
 // A function that finds the answer for an object, given the answers for all of them in order.

@@ -3,8 +3,10 @@
 #include <cmath>
 #include <memory>
 #include <stdexcept>
+#include "Common/custom.h"
 #include "Common/History.h"
 #include "Common/logger.h"
+#include "Common/Music.h"
 #include "Common/OldProjects.h"
 #include "Common/os.h"
 #include "Common/Timeline.h"
@@ -265,7 +267,53 @@ static void loadParameters(const Json::Value& p_saved, std::vector<Parameter>& p
 	}
 }
 
-static void loadNodes(const Json::Value& p_saved, Scene& p_scene)
+// Leaves out what is over the limit, but never half of a character.
+static std::string shorten(const std::string& p_text, size_t p_limit)
+{
+	if (p_text.size() <= p_limit)
+	{
+		return p_text;
+	}
+	size_t l_end = p_limit;
+	// All bytes of a character but the first one look like this.
+	while (l_end > 0 && ((unsigned char)p_text[l_end] & 0xC0) == 0x80)
+	{
+		l_end--;
+	}
+	return p_text.substr(0, l_end);
+}
+
+// Why something with own code can't be opened. Code that nobody can read also doesn't say for sure what it is called, so
+// this prefers the one that mentions the name.
+static std::string explainMissing(const std::string& p_name, const Json::Value& p_codes, bool p_isMaterial)
+{
+	const std::string l_what = (p_isMaterial ? "the material " : "the node ") + p_name;
+	std::string l_problem;
+	bool l_isNamed = false;
+	for (const Json::Value& l_code : p_codes)
+	{
+		const std::string l_text = l_code.asString();
+		const std::string l_found = custom::describe(l_text, p_isMaterial).m_problem;
+		const bool l_hasName = l_text.find(p_name) != std::string::npos;
+		if (!l_found.empty() && (l_problem.empty() || (l_hasName && !l_isNamed)))
+		{
+			l_problem = l_found;
+			l_isNamed = l_hasName;
+		}
+	}
+	if (l_problem.empty())
+	{
+		return "the code of " + l_what + " is missing";
+	}
+	if (l_problem.back() == '.')
+	{
+		// Whoever shows this adds one.
+		l_problem.pop_back();
+	}
+	return "the code of " + l_what + " doesn't work. " + l_problem;
+}
+
+static void loadNodes(const Json::Value& p_saved, const Json::Value& p_codes, Scene& p_scene)
 {
 	if (p_saved.size() > NODE_LIMIT)
 	{
@@ -287,14 +335,14 @@ static void loadNodes(const Json::Value& p_saved, Scene& p_scene)
 		}
 		if (!l_type)
 		{
-			throw std::runtime_error("this version doesn't have the node " + l_name);
+			throw std::runtime_error(l_saved["custom"].asBool() ? explainMissing(l_name, p_codes, false) : "this version doesn't have the node " + l_name);
 		}
 		Node* l_node = p_scene.addNode(l_type, l_saved["id"].asInt());
 		loadParameters(l_saved["values"], l_node->m_parameters);
 		l_node->m_materialID = l_saved["material"].asInt();
 		if (l_type->m_hasText)
 		{
-			l_node->m_text = l_saved["text"].asString().substr(0, 200);
+			l_node->m_text = shorten(l_saved["text"].asString(), NODE_TEXT_LIMIT);
 		}
 		if (l_saved.isMember("at"))
 		{
@@ -321,7 +369,7 @@ static void loadNodes(const Json::Value& p_saved, Scene& p_scene)
 	}
 }
 
-static void loadMaterials(const Json::Value& p_saved, Scene& p_scene)
+static void loadMaterials(const Json::Value& p_saved, const Json::Value& p_codes, Scene& p_scene)
 {
 	if (p_saved.size() > MATERIAL_LIMIT)
 	{
@@ -342,7 +390,7 @@ static void loadMaterials(const Json::Value& p_saved, Scene& p_scene)
 		}
 		if (!l_type)
 		{
-			throw std::runtime_error("this version doesn't have the material " + l_name);
+			throw std::runtime_error(l_saved["custom"].asBool() ? explainMissing(l_name, p_codes, true) : "this version doesn't have the material " + l_name);
 		}
 		Material* l_material = p_scene.addMaterial(l_type, l_saved["id"].asInt());
 		loadParameters(l_saved["values"], l_material->m_parameters);
@@ -395,8 +443,8 @@ Scene* ProjectSaver::fromJson(const Json::Value& p_project)
 	{
 		loadParameters(p_project["settings"][l_group.m_key], l_group.m_parameters);
 	}
-	loadNodes(p_project["nodes"], *l_scene);
-	loadMaterials(p_project["materials"], *l_scene);
+	loadNodes(p_project["nodes"], p_project["customNodes"], *l_scene);
+	loadMaterials(p_project["materials"], p_project["customMaterials"], *l_scene);
 	return l_scene.release();
 }
 
@@ -427,6 +475,7 @@ bool ProjectSaver::load(const std::string& p_text)
 		const float l_length = loadFloat(l_project.get("loop", Timeline::DEFAULT_LENGTH));
 
 		// Nothing can go wrong anymore, so this is the moment to let go of the current scene.
+		History::getSingleton()->finishChange();
 		Timeline::setLength(l_length);
 		openScene(l_scene.release());
 		return true;
@@ -442,6 +491,7 @@ bool ProjectSaver::load(const std::string& p_text)
 void ProjectSaver::openScene(Scene* p_scene)
 {
 	Timeline::setMoment(0.0f);
+	Music::reset();
 	Scene::replaceSingleton(p_scene);
 	GUI::getSingleton()->clearNotification();
 	NodeEditor::getSingleton()->reset();
@@ -472,6 +522,7 @@ void ProjectSaver::newProject()
 	l_scene->connect(l_sphere, l_object, 0);
 	l_scene->arrangeNodes();
 
+	History::getSingleton()->finishChange();
 	Timeline::setLength(Timeline::DEFAULT_LENGTH);
 	openScene(l_scene);
 }

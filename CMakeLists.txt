@@ -15,9 +15,11 @@ add_executable(ProcSDF
 	ProcSDF/Main.cpp
 	ProcSDF/Common/Clipboard.cpp
 	ProcSDF/Common/custom.cpp
+	ProcSDF/Common/DemoBeat.cpp
 	ProcSDF/Common/Examples.cpp
 	ProcSDF/Common/History.cpp
 	ProcSDF/Common/MotionMaker.cpp
+	ProcSDF/Common/Music.cpp
 	ProcSDF/Common/OldProjects.cpp
 	ProcSDF/Common/os.cpp
 	ProcSDF/Common/parameter.cpp
@@ -38,6 +40,7 @@ add_executable(ProcSDF
 	ProcSDF/GUI/Handles.cpp
 	ProcSDF/GUI/Inspector.cpp
 	ProcSDF/GUI/ItemFinder.cpp
+	ProcSDF/GUI/MeshDialog.cpp
 	ProcSDF/GUI/MotionCard.cpp
 	ProcSDF/GUI/NodeActions.cpp
 	ProcSDF/GUI/NodeEditor.cpp
@@ -51,6 +54,7 @@ add_executable(ProcSDF
 	ProcSDF/GUI/VideoDialog.cpp
 	ProcSDF/Rendering/Camera.cpp
 	ProcSDF/Rendering/Lamp.cpp
+	ProcSDF/Rendering/MeshExporter.cpp
 	ProcSDF/Rendering/Renderer.cpp
 	ProcSDF/Rendering/ShaderGenerator.cpp
 	ProcSDF/Rendering/TextAtlas.cpp

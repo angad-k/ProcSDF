@@ -11,6 +11,7 @@
 #include "GUI/Dialogs.h"
 #include "GUI/GUI.h"
 #include "GUI/Inspector.h"
+#include "GUI/MeshDialog.h"
 #include "GUI/Theme.h"
 #include "GUI/Tour.h"
 #include "GUI/VideoDialog.h"
@@ -69,9 +70,19 @@ static void drawExportMenu()
 	{
 		Dialogs::open(Dialogs::Kind::EXPORT_PICTURE);
 	}
-	if (VideoDialog::isAvailable() && theme::menuItem(ICON_FILM_STRIP, "Video"))
+	// The browser can take a while to say whether it makes videos. Nothing may move while someone is about to click.
+	static bool s_hasVideo = false;
+	if (ImGui::IsWindowAppearing())
+	{
+		s_hasVideo = VideoDialog::isAvailable();
+	}
+	if (s_hasVideo && theme::menuItem(ICON_FILM_STRIP, "Video"))
 	{
 		VideoDialog::open();
+	}
+	if (theme::menuItem(ICON_CUBE, "3D model"))
+	{
+		MeshDialog::open();
 	}
 	if (theme::menuItem(ICON_FLOPPY_DISK, "Project file", GUI::getShortcut("S")))
 	{

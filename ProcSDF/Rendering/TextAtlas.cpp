@@ -56,6 +56,16 @@ bool TextAtlas::update()
 	return true;
 }
 
+bool TextAtlas::isMissing(const std::string& p_text) const
+{
+	return m_texts.count(p_text) && !m_places.count(p_text);
+}
+
+std::string TextAtlas::getWarning() const
+{
+	return m_places.size() == m_texts.size() ? "" : "Some 3D texts are missing, because a scene only has room for " + std::to_string(STRIP_LIMIT) + " different ones.";
+}
+
 static std::vector<int> getCharacters(const std::string& p_text)
 {
 	std::vector<int> l_characters;
@@ -223,9 +233,14 @@ ImVec2 TextAtlas::getReach(const std::string& p_text)
 	return ImVec2(0.5f * l_length / CAPITAL_HEIGHT + PADDING / l_letterSize, 0.5f * STRIP_HEIGHT / l_letterSize);
 }
 
+bool TextAtlas::hasLetters(const std::string& p_text)
+{
+	const std::vector<int> l_characters = getCharacters(p_text);
+	return std::all_of(l_characters.begin(), l_characters.end(), [](int p_character) { return stbtt_FindGlyphIndex(&getFont(), p_character) != 0; });
+}
+
 void TextAtlas::draw()
 {
-
 	m_places.clear();
 	std::vector<std::vector<float>> l_strips;
 	int l_width = 1;

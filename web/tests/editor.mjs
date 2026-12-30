@@ -176,11 +176,60 @@ export default {
     await page.click('node 0');
     await page.press('Control+c');
     await page.press('Control+v');
-    assert.deepEqual(await getObjects(page), ['Sphere', 'Sphere']);
+    assert.deepEqual(await getObjects(page), ['Sphere', 'Translation(Sphere)']);
     await page.press('Control+a');
     await page.press('Control+d');
     assert.equal((await getObjects(page)).length, 4);
     await page.waitForPicture();
+  },
+
+  async 'copies go beside the others'(page) {
+    const getMoves = async () => (await getProject(page)).nodes.filter(({ type }) => type === 'Translation').map(({ values }) => values.offset);
+    await startNew(page);
+    await page.press('Control+a');
+    await page.press('Control+d');
+    assert.deepEqual(await getMoves(), [[2.25, 0, 0]]);
+    await undo(page);
+    assert.deepEqual(await getObjects(page), ['Sphere']);
+    assert.equal((await getProject(page)).nodes.length, 2);
+    await page.press('Control+y');
+
+    // A copy that has a Move node already only gets another offset. Both spheres move by the same distance here.
+    await page.press('Control+a');
+    await page.press('Control+c');
+    await page.press('Control+v');
+    assert.deepEqual(await getObjects(page), ['Sphere', 'Translation(Sphere)', 'Translation(Sphere)', 'Translation(Sphere)']);
+    const places = (await getMoves()).map(([x]) => x).sort((a, b) => a - b);
+    assert.deepEqual(places, [2.25, 4.5, 6.75]);
+    await page.waitForPicture();
+
+    // What is cut goes back to where it was.
+    await startNew(page);
+    await page.press('Control+a');
+    await page.press('Control+x');
+    assert.deepEqual(await getObjects(page), []);
+    await page.press('Control+v');
+    assert.deepEqual(await getObjects(page), ['Sphere']);
+  },
+
+  async 'copies of something that moves keep moving'(page) {
+    const project = {
+      version: 3, camera: { origin: [0, 0, 8], yaw: 0, pitch: 0, distance: 8 },
+      nodes: [
+        { id: 0, type: 'Sphere', at: [0, 0], values: { radius: 1 } },
+        { id: 1, type: 'Translation', at: [192, 0], inputs: [0], values: { offset: [{ value: 0, motion: 'swing', from: -1, to: 1 }, 0, 0] } },
+        { id: 2, type: 'Object node', at: [384, 0], inputs: [1], material: 0 },
+      ],
+      materials: [{ id: 0, type: 'Diffuse', name: 'Matte' }],
+    };
+    await page.openFile('moving.procsdf', JSON.stringify(project));
+    await page.press('Control+a');
+    await page.press('Control+d');
+    const moves = (await getProject(page)).nodes.filter(({ type }) => type === 'Translation');
+    assert.equal(moves.length, 2);
+    const [{ from, to, motion }] = moves[1].values.offset;
+    assert.equal(motion, 'swing');
+    assert(Math.abs(to - from - 2) < 0.001 && from !== -1, `The copy goes from ${from} to ${to}`);
   },
 
   async 'a key that is pressed shortly works once, however slow everything is'(page) {
@@ -195,7 +244,7 @@ export default {
     });
     await page.press('Control+d');
     await page.run(() => { window.requestAnimationFrame = realFrame; });
-    assert.deepEqual(await getObjects(page), ['Sphere', 'Sphere']);
+    assert.deepEqual(await getObjects(page), ['Sphere', 'Translation(Sphere)']);
   },
 
   async 'deleting a node leaves the others connected'(page) {

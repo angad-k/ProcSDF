@@ -16,6 +16,7 @@ class Scene;
 // Nodes and materials with "custom": true have a type from the last two lists.
 // A value is a number, or a list of three for a vector or a color. A number that moves is an object instead:
 //   { "value": 1, "motion": "swing", "from": 0, "to": 1, "repeats": 1, "offset": 0 }
+// With the motions "bass", "middle" and "treble" it follows the music. Which music isn't part of the scene.
 class ProjectSaver {
 private:
 	// Where the camera was when the project was opened or saved.
