@@ -187,7 +187,14 @@
 				9
 			],
 			"values": {
-				"angle": 0.5
+				"angle": {
+					"value": 0.5,
+					"motion": "swing",
+					"from": -4,
+					"to": 5,
+					"repeats": 1,
+					"offset": 0.25
+				}
 			}
 		},
 		{
@@ -197,7 +204,14 @@
 				10
 			],
 			"values": {
-				"angle": -23
+				"angle": {
+					"value": -23,
+					"motion": "swing",
+					"from": -32,
+					"to": -14,
+					"repeats": 1,
+					"offset": 0.1
+				}
 			}
 		},
 		{
@@ -209,7 +223,14 @@
 			"values": {
 				"offset": [
 					0,
-					0.010000000000000002,
+					{
+						"value": 0.010000000000000002,
+						"motion": "swing",
+						"from": -0.05,
+						"to": 0.07,
+						"repeats": 1,
+						"offset": 0
+					},
 					0
 				]
 			}
@@ -274,7 +295,14 @@
 				16
 			],
 			"values": {
-				"angle": 0.5
+				"angle": {
+					"value": 0.5,
+					"motion": "swing",
+					"from": -4,
+					"to": 5,
+					"repeats": 1,
+					"offset": 0.25
+				}
 			}
 		},
 		{
@@ -284,7 +312,14 @@
 				17
 			],
 			"values": {
-				"angle": -23
+				"angle": {
+					"value": -23,
+					"motion": "swing",
+					"from": -32,
+					"to": -14,
+					"repeats": 1,
+					"offset": 0.1
+				}
 			}
 		},
 		{
@@ -296,7 +331,14 @@
 			"values": {
 				"offset": [
 					0,
-					0.010000000000000002,
+					{
+						"value": 0.010000000000000002,
+						"motion": "swing",
+						"from": -0.05,
+						"to": 0.07,
+						"repeats": 1,
+						"offset": 0
+					},
 					0
 				]
 			}
@@ -366,7 +408,14 @@
 				25
 			],
 			"values": {
-				"angle": 0.5
+				"angle": {
+					"value": 0.5,
+					"motion": "swing",
+					"from": -4,
+					"to": 5,
+					"repeats": 1,
+					"offset": 0.25
+				}
 			}
 		},
 		{
@@ -376,7 +425,14 @@
 				26
 			],
 			"values": {
-				"angle": -23
+				"angle": {
+					"value": -23,
+					"motion": "swing",
+					"from": -32,
+					"to": -14,
+					"repeats": 1,
+					"offset": 0.1
+				}
 			}
 		},
 		{
@@ -388,7 +444,14 @@
 			"values": {
 				"offset": [
 					0,
-					0.010000000000000002,
+					{
+						"value": 0.010000000000000002,
+						"motion": "swing",
+						"from": -0.05,
+						"to": 0.07,
+						"repeats": 1,
+						"offset": 0
+					},
 					0
 				]
 			}
