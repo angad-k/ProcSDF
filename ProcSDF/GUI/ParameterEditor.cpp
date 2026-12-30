@@ -46,7 +46,7 @@ static void drawRow(Parameter& p_parameter)
 	}
 }
 
-void ParameterEditor::draw(std::vector<Parameter>& p_parameters)
+void ParameterEditor::draw(std::vector<Parameter>& p_parameters, const std::vector<Parameter>&)
 {
 	for (Parameter& l_parameter : p_parameters)
 	{

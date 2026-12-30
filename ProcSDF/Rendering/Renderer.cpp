@@ -1,6 +1,9 @@
 #include "Rendering/Renderer.h"
 #include <algorithm>
+#include <array>
 #include <cmath>
+#include <cstdint>
+#include <random>
 #include <GLFW/glfw3.h>
 #include <LodePNG/lodepng.h>
 #include "Common/logger.h"
@@ -19,6 +22,7 @@ static const std::string VERTEX_SHADER = GLSL_VERSION +
 "";
 
 static const std::string DISPLAY_SHADER = GLSL_VERSION +
+#include "Rendering/Shaders/colors.fs"
 #include "Rendering/Shaders/display.fs"
 "";
 
@@ -28,6 +32,10 @@ Renderer* Renderer::s_renderer = nullptr;
 static const double SETTLE_TIME = 0.15;
 static const double MINIMUM_BUDGET = 10000.0;
 static const double STARTING_BUDGET = 100000.0;
+// How many shaders to keep.
+static const size_t PROGRAM_LIMIT = 12;
+// After this many samples nothing is left of the preview.
+static const float FADE_SAMPLES = 64.0f;
 
 Renderer::Renderer()
 {
@@ -78,7 +86,7 @@ Renderer::Renderer()
 		m_averageLimit = 200;
 	}
 
-	for (Target* l_target : { &m_average, &m_display })
+	for (Target* l_target : { &m_preview, &m_nextPreview, &m_average, &m_display })
 	{
 		glGenTextures(1, &l_target->m_texture);
 		glGenFramebuffers(1, &l_target->m_framebuffer);
@@ -180,6 +188,16 @@ void Renderer::startCompiling()
 	if (m_nextProgram != 0)
 	{
 		m_abandonedPrograms.push_back(m_nextProgram);
+		m_nextProgram = 0;
+	}
+	const auto l_known = std::find_if(m_programs.begin(), m_programs.end(), [&](const Program& p_program) { return p_program.m_shader == m_shader; });
+	if (l_known != m_programs.end())
+	{
+		m_programs.splice(m_programs.begin(), m_programs, l_known);
+		m_shaderError.clear();
+		m_isOutdated = false;
+		m_mustRestart = true;
+		return;
 	}
 	m_nextProgram = createProgram(VERTEX_SHADER, m_shader);
 	m_framesCompiling = 0;
@@ -215,10 +233,17 @@ void Renderer::finishCompiling()
 	{
 		m_shaderError.clear();
 		deleteShaders(m_nextProgram);
-		glDeleteProgram(m_program);
-		m_program = m_nextProgram;
-		m_uniforms.clear();
-		m_budget = STARTING_BUDGET;
+		m_programs.emplace_front();
+		m_programs.front().m_shader = m_shader;
+		m_programs.front().m_ID = m_nextProgram;
+		if (m_programs.size() > PROGRAM_LIMIT)
+		{
+			glDeleteProgram(m_programs.back().m_ID);
+			m_programs.pop_back();
+		}
+		// It may be a lot more work than the last one.
+		m_previewBudget.m_pixels = std::min(m_previewBudget.m_pixels, STARTING_BUDGET);
+		m_sampleBudget.m_pixels = std::min(m_sampleBudget.m_pixels, STARTING_BUDGET);
 		m_isOutdated = false;
 	}
 	else
@@ -237,7 +262,47 @@ void Renderer::finishCompiling()
 void Renderer::startNewScene()
 {
 	m_isOutdated = true;
+	m_mustRestart = true;
+	m_sample = 0;
 	cancelExport();
+}
+
+// Random numbers for one sample, the same for all pixels. Those of all samples together are spread evenly, which gets
+// noise down much faster than plain random numbers (Sobol numbers, shuffled and scrambled as described by Brent Burley).
+static std::array<float, 128> getRandomPairs(int p_sample)
+{
+	const auto l_reverse = [](uint32_t x) {
+		x = (x << 16) | (x >> 16);
+		x = ((x & 0x00FF00FFu) << 8) | ((x >> 8) & 0x00FF00FFu);
+		x = ((x & 0x0F0F0F0Fu) << 4) | ((x >> 4) & 0x0F0F0F0Fu);
+		x = ((x & 0x33333333u) << 2) | ((x >> 2) & 0x33333333u);
+		return ((x & 0x55555555u) << 1) | ((x >> 1) & 0x55555555u);
+	};
+	// Every bit only depends on the ones above it, so numbers that are spread evenly stay like that.
+	const auto l_scramble = [&](uint32_t x, uint32_t p_seed) {
+		x = l_reverse(x) + p_seed;
+		x ^= x * 0x6C50B47Cu;
+		x ^= x * 0xB82F1E52u;
+		x ^= x * 0xC7AFE638u;
+		return l_reverse(x ^ (x * 0x8D22F6E6u));
+	};
+	const auto l_toFraction = [](uint32_t x) { return (float)(x >> 8) / 16777216.0f; };
+
+	std::array<float, 128> l_pairs;
+	std::minstd_rand l_seeds(1);
+	for (size_t i = 0; i < l_pairs.size(); i += 2)
+	{
+		const uint32_t x = l_scramble((uint32_t)p_sample, (uint32_t)l_seeds());
+		uint32_t y = x;
+		y ^= (y >> 16) & 0x0000FFFFu;
+		y ^= (y >> 8) & 0x00FF00FFu;
+		y ^= (y >> 4) & 0x0F0F0F0Fu;
+		y ^= (y >> 2) & 0x33333333u;
+		y ^= (y >> 1) & 0x55555555u;
+		l_pairs[i] = l_toFraction(l_scramble(l_reverse(x), (uint32_t)l_seeds()));
+		l_pairs[i + 1] = l_toFraction(l_scramble(l_reverse(y), (uint32_t)l_seeds()));
+	}
+	return l_pairs;
 }
 
 // Finds out how much can be drawn per frame without the interface becoming sluggish. The time between frames is the
@@ -253,15 +318,17 @@ void Renderer::updateBudget(double p_now)
 		{
 			m_idleFrameTime += (l_frameTime - m_idleFrameTime) * 0.1;
 		}
+		return;
 	}
-	else if (l_frameTime > 1.4 * m_idleFrameTime && l_frameTime > 1.0 / 55.0)
+	double& l_pixels = m_usedBudget->m_pixels;
+	if (l_frameTime > 1.4 * m_idleFrameTime && l_frameTime > 1.0 / 55.0)
 	{
-		if (m_budget <= MINIMUM_BUDGET)
+		if (l_pixels <= MINIMUM_BUDGET)
 		{
 			// Drawing less doesn't help, so something else makes the frames this slow.
 			m_idleFrameTime = std::min(l_frameTime, 0.1);
 		}
-		m_budget *= 0.7;
+		l_pixels *= 0.7;
 		m_framesToWait = 6;
 	}
 	else if (m_framesToWait > 0)
@@ -270,10 +337,10 @@ void Renderer::updateBudget(double p_now)
 	}
 	else
 	{
-		m_budget *= 1.1;
+		l_pixels *= 1.1;
 	}
-	m_budget = std::min(std::max(m_budget, MINIMUM_BUDGET), 16.0 * std::max(m_width * m_height, 1));
-	m_usedBudget = false;
+	l_pixels = std::min(std::max(l_pixels, MINIMUM_BUDGET), 16.0 * std::max(m_width * m_height, 1));
+	m_usedBudget = nullptr;
 }
 
 int Renderer::getTargetSamples() const
@@ -287,7 +354,7 @@ int Renderer::getTargetSamples() const
 
 float Renderer::getProgress() const
 {
-	const float l_samples = m_sample + (m_height > 0 ? (float)m_row / m_height : 0.0f);
+	const float l_samples = m_sample + (m_height > 0 && m_scale >= 1.0f ? (float)m_row / m_height : 0.0f);
 	return std::min(l_samples / getTargetSamples(), 1.0f);
 }
 
@@ -298,7 +365,7 @@ bool Renderer::isBusy() const
 		// There is nothing to wait for when the new scene can't be drawn.
 		return isCompiling() || m_isExporting;
 	}
-	return m_program != 0 && m_renderContinuously && m_sample < getTargetSamples();
+	return !m_programs.empty() && m_renderContinuously && m_sample < getTargetSamples();
 }
 
 void Renderer::draw(int p_width, int p_height)
@@ -311,7 +378,7 @@ void Renderer::draw(int p_width, int p_height)
 	if (m_isOutdated && m_nextProgram == 0)
 	{
 		// No new shader is coming. That is fine if the new scene needs the same one as the last scene.
-		if (m_program != 0 && m_shaderError.empty())
+		if (!m_programs.empty() && m_shaderError.empty())
 		{
 			m_isOutdated = false;
 			m_mustRestart = true;
@@ -322,12 +389,12 @@ void Renderer::draw(int p_width, int p_height)
 		}
 	}
 
-	if (m_program == 0 || m_isOutdated || p_width < 1 || p_height < 1 || !(m_renderContinuously || m_isExporting))
+	if (m_programs.empty() || m_isOutdated || p_width < 1 || p_height < 1 || !(m_renderContinuously || m_isExporting))
 	{
 		return;
 	}
 
-	glUseProgram(m_program);
+	glUseProgram(m_programs.front().m_ID);
 	glBindVertexArray(m_VAO);
 	glDisable(GL_DEPTH_TEST);
 	glDisable(GL_CULL_FACE);
@@ -356,28 +423,27 @@ void Renderer::draw(int p_width, int p_height)
 	const bool l_hasChanged = m_mustRestart;
 	if (l_hasChanged)
 	{
+		m_mustRestart = false;
 		m_lastChange = l_now;
-	}
-	const bool l_isMoving = !m_isExporting && l_now - m_lastChange < SETTLE_TIME;
-	const float l_affordable = (float)std::sqrt(m_budget / (m_width * m_height));
-	const float l_scale = l_isMoving ? std::min(std::max(std::floor(l_affordable * 8.0f) / 8.0f, 0.25f), 1.0f) : 1.0f;
-	// Keep the resolution while the samples add up, except to go back to the full one.
-	if (l_hasChanged || (!l_isMoving && m_scale != 1.0f))
-	{
-		m_scale = l_scale;
 		m_sample = 0;
 		m_row = 0;
-		m_mustRestart = false;
 	}
 
 	const int l_target = getTargetSamples();
-	if (m_sample < l_target)
+	if (l_hasChanged && !m_isExporting)
+	{
+		drawPreview();
+	}
+	else if (m_scale < 1.0f && !m_isExporting)
+	{
+		if (l_now - m_lastChange > SETTLE_TIME)
+		{
+			sharpenPreview();
+		}
+	}
+	else if (m_sample < l_target)
 	{
 		drawSamples(l_target);
-		if (m_sample > 0)
-		{
-			updateDisplay();
-		}
 	}
 	if (m_isExporting && m_sample >= l_target)
 	{
@@ -388,76 +454,113 @@ void Renderer::draw(int p_width, int p_height)
 	glBindFramebuffer(GL_FRAMEBUFFER, 0);
 }
 
+// Carries on with a picture where m_row is, and leaves m_row where it stops.
+void Renderer::drawRows(const Target& p_target, float p_scale, int p_rows)
+{
+	const int l_width = std::max((int)(m_width * p_scale), 1);
+	const int l_height = std::max((int)(m_height * p_scale), 1);
+	const GLuint l_program = m_programs.front().m_ID;
+	const bool l_isPreview = &p_target != &m_average;
+	glUniform1i(glGetUniformLocation(l_program, "u_is_preview"), l_isPreview);
+	glUniform1i(glGetUniformLocation(l_program, "u_is_developed"), l_isPreview || m_averageType == GL_UNSIGNED_BYTE);
+	glUniform1i(glGetUniformLocation(l_program, "u_sample"), l_isPreview ? 0 : m_sample);
+	glUniform2f(glGetUniformLocation(l_program, "u_viewport_size"), (float)l_width, (float)l_height);
+	glUniform2fv(glGetUniformLocation(l_program, "u_random_pairs"), 64, getRandomPairs(m_sample).data());
+
+	const int l_rows = std::min(std::max(p_rows, 1), l_height - m_row);
+	glBindFramebuffer(GL_FRAMEBUFFER, p_target.m_framebuffer);
+	glViewport(0, 0, l_width, l_height);
+	glEnable(GL_SCISSOR_TEST);
+	glScissor(0, m_row, l_width, l_rows);
+	glDrawElements(GL_TRIANGLES, 6, GL_UNSIGNED_INT, 0);
+	glDisable(GL_SCISSOR_TEST);
+	m_row += l_rows;
+}
+
+// Draws all of the preview at once, as big as the GPU can do that in one frame.
+void Renderer::drawPreview()
+{
+	const float l_affordable = (float)std::sqrt(m_previewBudget.m_pixels / (m_width * m_height));
+	m_scale = std::min(std::max(std::floor(l_affordable * 16.0f) / 16.0f, 0.25f), 1.0f);
+	drawRows(m_preview, m_scale, m_height);
+	m_row = 0;
+	m_usedBudget = &m_previewBudget;
+	updateDisplay();
+}
+
+// Draws the preview again in its full size, a few rows per frame.
+void Renderer::sharpenPreview()
+{
+	drawRows(m_nextPreview, 1.0f, (int)(m_previewBudget.m_pixels / m_width));
+	m_usedBudget = &m_previewBudget;
+	if (m_row == m_height)
+	{
+		std::swap(m_preview, m_nextPreview);
+		m_scale = 1.0f;
+		m_row = 0;
+		updateDisplay();
+	}
+}
+
 // Adds as many rows as the budget allows to the average. Every pass over all rows is one more sample.
 void Renderer::drawSamples(int p_target)
 {
-	const int l_width = std::max((int)(m_width * m_scale), 1);
-	const int l_height = std::max((int)(m_height * m_scale), 1);
-	const GLint l_sampleLocation = glGetUniformLocation(m_program, "u_sample");
-	const bool l_mustFinishPass = m_sample == 0 && m_scale < 1.0f;
-
-	glBindFramebuffer(GL_FRAMEBUFFER, m_average.m_framebuffer);
-	glViewport(0, 0, l_width, l_height);
-	glUniform2f(glGetUniformLocation(m_program, "u_viewport_size"), (float)l_width, (float)l_height);
-	glEnable(GL_SCISSOR_TEST);
-
-	double l_budget = m_budget;
-	while (m_sample < p_target && (l_budget > 0.0 || (l_mustFinishPass && m_sample == 0)))
+	double l_budget = m_sampleBudget.m_pixels;
+	while (m_sample < p_target && l_budget > 0.0)
 	{
-		int l_rows = l_height - m_row;
-		if (!l_mustFinishPass)
-		{
-			l_rows = std::min(l_rows, std::max((int)(l_budget / l_width), 1));
-		}
-
 		// The first sample replaces what is there, the second one counts for a half, the third for a third.
-		if (m_sample == 0)
-		{
-			glDisable(GL_BLEND);
-		}
-		else
+		if (m_sample > 0)
 		{
 			glEnable(GL_BLEND);
 			glBlendEquation(GL_FUNC_ADD);
 			glBlendFunc(GL_CONSTANT_ALPHA, GL_ONE_MINUS_CONSTANT_ALPHA);
 			glBlendColor(0.0f, 0.0f, 0.0f, 1.0f / (m_sample + 1));
 		}
-		glUniform1i(l_sampleLocation, m_sample);
-		glScissor(0, m_row, l_width, l_rows);
-		glDrawElements(GL_TRIANGLES, 6, GL_UNSIGNED_INT, 0);
+		const int l_firstRow = m_row;
+		drawRows(m_average, 1.0f, (int)(l_budget / m_width));
+		glDisable(GL_BLEND);
 
-		l_budget -= (double)l_rows * l_width;
-		m_row += l_rows;
-		if (m_row == l_height)
+		l_budget -= (double)(m_row - l_firstRow) * m_width;
+		if (m_row == m_height)
 		{
 			m_row = 0;
 			m_sample++;
 		}
 	}
-	m_usedBudget = true;
-
-	glDisable(GL_BLEND);
-	glDisable(GL_SCISSOR_TEST);
+	m_usedBudget = &m_sampleBudget;
+	if (m_sample > 0)
+	{
+		updateDisplay();
+	}
 }
 
-// Copies the average to the texture that goes on the screen.
+// Puts together what goes on the screen.
 void Renderer::updateDisplay()
 {
 	glUseProgram(m_displayProgram);
-	glActiveTexture(GL_TEXTURE0);
-	glBindTexture(GL_TEXTURE_2D, m_average.m_texture);
-	glUniform1i(glGetUniformLocation(m_displayProgram, "u_average"), 0);
-	glUniform2f(glGetUniformLocation(m_displayProgram, "u_display_size"), (float)m_width, (float)m_height);
-	glUniform2i(glGetUniformLocation(m_displayProgram, "u_average_size"),
-		std::max((int)(m_width * m_scale), 1), std::max((int)(m_height * m_scale), 1));
+	const auto l_getLocation = [&](const char* p_name) { return glGetUniformLocation(m_displayProgram, p_name); };
+	glUniform1i(l_getLocation("u_preview"), 0);
+	glUniform1i(l_getLocation("u_average"), 1);
+	glUniform2f(l_getLocation("u_preview_size"), (float)std::max((int)(m_width * m_scale), 1), (float)std::max((int)(m_height * m_scale), 1));
+	glUniform2f(l_getLocation("u_display_size"), (float)m_width, (float)m_height);
+	glUniform1i(l_getLocation("u_is_average_developed"), m_averageType == GL_UNSIGNED_BYTE);
+	glUniform1f(l_getLocation("u_exposure"), Scene::getSingleton()->getSettingNumber("camera", "exposure"));
+	// Few samples are noisy. This lets in more of them just as fast as their noise goes down.
+	glUniform1f(l_getLocation("u_average_share"), m_isExporting ? 1.0f : std::min(std::sqrt(m_sample / FADE_SAMPLES), 1.0f));
 
+	glActiveTexture(GL_TEXTURE1);
+	glBindTexture(GL_TEXTURE_2D, m_average.m_texture);
+	glActiveTexture(GL_TEXTURE0);
+	glBindTexture(GL_TEXTURE_2D, m_preview.m_texture);
 	glBindFramebuffer(GL_FRAMEBUFFER, m_display.m_framebuffer);
 	glViewport(0, 0, m_width, m_height);
 	glDrawElements(GL_TRIANGLES, 6, GL_UNSIGNED_INT, 0);
 	glBindTexture(GL_TEXTURE_2D, 0);
+	glActiveTexture(GL_TEXTURE1);
+	glBindTexture(GL_TEXTURE_2D, 0);
+	glActiveTexture(GL_TEXTURE0);
 	reportReady();
 }
-
 // There is something to see now: the first picture, or a message about why there is none.
 void Renderer::reportReady()
 {
@@ -501,6 +604,8 @@ void Renderer::resize(int p_width, int p_height)
 			ERR("Framebuffer is not complete!");
 		}
 	};
+	l_allocate(m_preview, GL_RGBA8, GL_UNSIGNED_BYTE, GL_LINEAR);
+	l_allocate(m_nextPreview, GL_RGBA8, GL_UNSIGNED_BYTE, GL_LINEAR);
 	l_allocate(m_average, m_averageFormat, m_averageType, GL_NEAREST);
 	l_allocate(m_display, GL_RGBA8, GL_UNSIGNED_BYTE, GL_LINEAR);
 	clearDisplay();
@@ -539,11 +644,12 @@ void Renderer::uploadUniforms()
 // Only passes on values that changed, because the average has to start again for those.
 void Renderer::setUniform(const std::string& p_name, const float* p_values, int p_size)
 {
-	const auto l_entry = m_uniforms.emplace(p_name, KnownUniform());
+	Program& l_program = m_programs.front();
+	const auto l_entry = l_program.m_uniforms.emplace(p_name, KnownUniform());
 	KnownUniform& l_known = l_entry.first->second;
 	if (l_entry.second)
 	{
-		l_known.m_location = glGetUniformLocation(m_program, p_name.c_str());
+		l_known.m_location = glGetUniformLocation(l_program.m_ID, p_name.c_str());
 	}
 	else if (std::equal(p_values, p_values + p_size, l_known.m_values))
 	{

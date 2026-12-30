@@ -6,6 +6,9 @@
 #include "Common/gl.h"
 #include "Scene/Scene.h"
 
+static const std::string SHADER_COLORS =
+#include "Rendering/Shaders/colors.fs"
+"";
 static const std::string SHADER_HEADER =
 #include "Rendering/Shaders/header.fs"
 "";
@@ -17,6 +20,9 @@ static const std::string SHADER_OPERATIONS =
 "";
 static const std::string SHADER_TRANSFORMS =
 #include "Rendering/Shaders/transforms.fs"
+"";
+static const std::string SHADER_LIGHT =
+#include "Rendering/Shaders/light.fs"
 "";
 static const std::string SHADER_FOOTER =
 #include "Rendering/Shaders/footer.fs"
@@ -62,6 +68,8 @@ void ShaderGenerator::generate()
 
 	m_sceneCode = GLSL_VERSION
 		+ generateUniformDeclarations()
+		+ generateConstants()
+		+ SHADER_COLORS
 		+ SHADER_HEADER
 		+ SHADER_SHAPES
 		+ SHADER_OPERATIONS
@@ -69,7 +77,7 @@ void ShaderGenerator::generate()
 		+ generateCustomCode()
 		+ m_nodeFunctions
 		+ generateObjectLookups();
-	m_shader = makeShader(SHADER_FOOTER);
+	m_shader = makeShader(SHADER_LIGHT + SHADER_FOOTER);
 }
 
 // Writes the function for the distance to what a node makes, after the functions which that one needs.
@@ -269,81 +277,115 @@ std::string ShaderGenerator::generateCustomCode()
 	return l_code;
 }
 
-std::string ShaderGenerator::generateScatterCall(const Node* p_object)
+// The kinds of materials as numbers, and which of them there are. Compilers leave out what the others would need.
+std::string ShaderGenerator::generateConstants()
 {
-	const Material* l_material = Scene::getSingleton()->getMaterial(p_object->m_materialID);
-	std::string l_arguments;
-	for (const Parameter& l_parameter : l_material->m_parameters)
+	const std::pair<const char*, MaterialKind> l_kinds[] = {
+		{ "MATTE", MaterialKind::MATTE }, { "SHINY", MaterialKind::SHINY }, { "METAL", MaterialKind::METAL },
+		{ "GLASS", MaterialKind::GLASS }, { "LIGHT", MaterialKind::LIGHT }, { "CUSTOM", MaterialKind::CUSTOM },
+	};
+	const auto l_count = [&](MaterialKind p_kind) {
+		return std::count_if(m_objects.begin(), m_objects.end(), [&](const Node* p_object) {
+			return Scene::getSingleton()->getMaterial(p_object->m_materialID)->is(p_kind);
+		});
+	};
+	std::string l_code = "const int GROUND = -1;\n";
+	for (const auto& l_kind : l_kinds)
 	{
-		// Only custom materials get the color. The others look it up.
-		if (l_material->is(MaterialKind::CUSTOM) || &l_parameter != &l_material->getColor())
-		{
-			l_arguments += ", " + l_material->getUniformName(l_parameter);
-		}
+		l_code += std::string("const int ") + l_kind.first + " = " + std::to_string((int)l_kind.second) + ";\n"
+			+ "const bool HAS_" + l_kind.first + " = " + (l_count(l_kind.second) > 0 ? "true" : "false") + ";\n";
 	}
-	switch (l_material->m_type->m_kind)
-	{
-	case MaterialKind::METAL:
-		return "metallic_scatter(position, normal, object_index, r_in" + l_arguments + ")";
-	case MaterialKind::GLASS:
-		return "dielectric_scatter(position, normal, object_index, r_in, is_front_face" + l_arguments + ")";
-	case MaterialKind::CUSTOM:
-		return l_material->m_type->m_name + "_scatter(position, normal, r_in, is_front_face" + l_arguments + ")";
-	case MaterialKind::LIGHT:
-		// Light doesn't go anywhere from here.
-		return "scatter_info(vec3(0.0), true, vec3(0.0))";
-	default:
-		return "diffuse_scatter(position, normal, object_index)";
-	}
+	return l_code + "const int LIGHTS = " + std::to_string(l_count(MaterialKind::LIGHT)) + ";\n";
 }
 
 // A function that finds the answer for an object, given the answers for all of them in order.
-std::string ShaderGenerator::generateLookup(const std::string& p_signature, const std::string& p_result, const std::vector<std::string>& p_answers)
+std::string ShaderGenerator::generateLookup(const std::string& p_signature, const std::string& p_result, const std::vector<std::string>& p_answers, const std::string& p_question)
 {
-	// Compilers copy all the code behind an answer to every place that has it, and a material is a lot of code.
-	// So objects with the same answer share a case, which makes big scenes compile a lot faster.
-	std::map<std::string, std::string> l_labels;
+	// Objects with the same answer share a line, which makes big scenes compile faster. This isn't a switch, because the
+	// compiler of Direct3D gets those wrong when there is only one case.
+	std::map<std::string, std::string> l_conditions;
 	for (size_t i = 0; i < p_answers.size(); i++)
 	{
-		l_labels[p_answers[i]] += "case " + std::to_string(i + 1) + ":\n";
+		if (!p_answers[i].empty())
+		{
+			std::string& l_condition = l_conditions[p_answers[i]];
+			l_condition += (l_condition.empty() ? "" : " || ") + p_question + " == " + std::to_string(i + 1);
+		}
 	}
-	std::string l_cases;
-	for (const auto& l_label : l_labels)
+	std::string l_lines;
+	for (const auto& l_condition : l_conditions)
 	{
-		l_cases += l_label.second + "result = " + l_label.first + ";\nbreak;\n";
+		l_lines += "if(" + l_condition.second + ") result = " + l_condition.first + ";\n";
 	}
-	// Some compilers don't accept a switch without any cases, which is what an empty scene would have.
-	return "\n" + p_signature + "\n{\n" + p_result + ";\n"
-		+ (l_cases.empty() ? "" : "switch(object_index)\n{\n" + l_cases + "}\n") + "return result;\n}\n";
+	return "\n" + p_signature + "\n{\n" + p_result + ";\n" + l_lines + "return result;\n}\n";
 }
 
 // The functions that look something up for an object: its color, its material and how far away it is.
 std::string ShaderGenerator::generateObjectLookups()
 {
-	std::vector<std::string> l_colors, l_lights, l_distances, l_scatters;
-	std::string l_comparisons;
+	std::vector<std::string> l_colors, l_materials, l_scatters, l_lamps;
+	std::string l_comparisons, l_surroundings;
 	for (size_t i = 0; i < m_objects.size(); i++)
 	{
 		const std::string l_index = std::to_string(i + 1);
+		const std::string l_distance = "object_" + l_index + "(position)";
 		const Material* l_material = Scene::getSingleton()->getMaterial(m_objects[i]->m_materialID);
-		std::string l_color = l_material->getUniformName(l_material->getColor());
-		if (l_material->is(MaterialKind::LIGHT))
-		{
-			l_color += "*" + l_material->getUniformName(l_material->m_parameters[1]);
-		}
+		const std::string l_color = l_material->getUniformName(l_material->getColor());
+		const auto l_getUniform = [&](const std::string& p_key, const std::string& p_otherwise) {
+			for (const Parameter& l_parameter : l_material->m_parameters)
+			{
+				if (l_parameter.m_key == p_key)
+				{
+					return l_material->getUniformName(l_parameter);
+				}
+			}
+			return p_otherwise;
+		};
+		const bool l_isCustom = l_material->is(MaterialKind::CUSTOM);
+		const std::string l_kind = std::to_string((int)l_material->m_type->m_kind);
 		l_colors.push_back(l_color);
-		l_lights.push_back(l_material->is(MaterialKind::LIGHT) ? "true" : "false");
-		l_distances.push_back("object_" + l_index + "(position)");
-		l_scatters.push_back(generateScatterCall(m_objects[i]));
-		l_comparisons += "dist = object_" + l_index + "(position);\nif(dist <= closest.closest_distance) closest = closest_object_info(dist, " + l_index + ");\n";
+		l_materials.push_back(l_isCustom ? "material_info(" + l_kind + ", " + l_color + ", 0.0, 1.0, 0.0)"
+			: "material_info(" + l_kind + ", " + l_color + ", " + l_getUniform("roughness", "0.0") + ", " + l_getUniform("ior", "1.0") + ", " + l_getUniform("energy", "0.0") + ")");
+		l_scatters.push_back(l_isCustom ? generateScatterCall(l_material) : "");
+
+		l_comparisons += "dist = " + l_distance + ";\nif(dist <= closest.closest_distance) closest = closest_object_info(dist, " + l_index + ");\n";
+		if (l_material->is(MaterialKind::GLASS))
+		{
+			l_surroundings += "dist = " + l_distance + ";\nif(dist < 0.0) around.medium = " + l_index + ";\ndist = abs(dist);\n"
+				+ "if(dist < around.glass_distance) { around.glass_distance = dist; around.glass_index = " + l_index + "; }\n";
+		}
+		else
+		{
+			// Only the code of a custom material can send light into a solid object.
+			l_surroundings += "dist = " + l_distance + (l_isCustom ? "*(inside == " + l_index + " ? -1.0 : 1.0)" : "") + ";\n"
+				+ "if(dist < around.solid_distance) { around.solid_distance = dist; around.solid_index = " + l_index + "; }\n";
+			if (l_material->is(MaterialKind::LIGHT))
+			{
+				l_lamps.push_back(l_index);
+				l_surroundings += "if(lamp == " + std::to_string(l_lamps.size()) + ") around.lamp_distance = dist;\n";
+			}
+		}
 	}
 	return generateLookup("vec3 get_color(int object_index)", "vec3 result = vec3(1.0, 0.0, 0.0)", l_colors)
-		+ generateLookup("bool is_light(int object_index)", "bool result = false", l_lights)
-		+ generateLookup("float get_distance_from(vec3 position, int object_index)", "float result = 0.0", l_distances)
+		+ generateLookup("material_info get_material(int object_index)", "material_info result = material_info(GROUND, u_ground_color, u_ground_shine, 1.0, 0.0)", l_materials)
+		+ generateLookup("scatter_info get_custom_scatter(int object_index, vec3 position, vec3 normal, vec3 r_in, bool is_front_face)",
+			"scatter_info result = scatter_info(vec3(0.0), false, vec3(0.0))", l_scatters)
+		+ generateLookup("int get_lamp_object(int lamp)", "int result = 0", l_lamps, "lamp")
 		+ "\nclosest_object_info get_closest_object_info(vec3 position)\n{\nclosest_object_info closest = closest_object_info(3e+38, 1);\nfloat dist;\n"
 		+ l_comparisons + "return closest;\n}\n"
-		+ generateLookup("scatter_info get_target_ray(vec3 position, int object_index, vec3 normal, vec3 r_in, bool is_front_face)",
-			"scatter_info result = scatter_info(vec3(0.0), true, vec3(1.0))", l_scatters);
+		+ "\nsurroundings_info get_surroundings(vec3 position, int inside, int lamp)\n{\nsurroundings_info around = surroundings_info(3e+38, 1, 3e+38, 1, 0, 3e+38);\nfloat dist;\n"
+		+ l_surroundings + "return around;\n}\n";
+}
+
+// The call of the function that a custom material comes with.
+std::string ShaderGenerator::generateScatterCall(const Material* p_material)
+{
+	std::string l_arguments;
+	for (const Parameter& l_parameter : p_material->m_parameters)
+	{
+		l_arguments += ", " + p_material->getUniformName(l_parameter);
+	}
+	return p_material->m_type->m_name + "_scatter(position, normal, r_in, is_front_face" + l_arguments + ")";
 }
 
 std::string ShaderGenerator::explainShaderLog(const std::string& p_log) const

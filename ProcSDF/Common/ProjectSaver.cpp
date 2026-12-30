@@ -3,6 +3,7 @@
 #include <cmath>
 #include <memory>
 #include <stdexcept>
+#include "Common/History.h"
 #include "Common/logger.h"
 #include "Common/OldProjects.h"
 #include "Common/os.h"
@@ -18,7 +19,6 @@ static const Json::ArrayIndex MATERIAL_LIMIT = 500;
 static const int REPEAT_LIMIT = 32;
 
 Camera ProjectSaver::s_savedCamera;
-std::string ProjectSaver::s_savedScene;
 
 // Saving
 
@@ -150,7 +150,7 @@ Json::Value ProjectSaver::toJson(const Scene& p_scene)
 	return l_project;
 }
 
-static std::string write(const Json::Value& p_project, bool p_isCompact)
+std::string ProjectSaver::write(const Json::Value& p_project, bool p_isCompact)
 {
 	Json::StreamWriterBuilder l_writer;
 	l_writer["indentation"] = p_isCompact ? "" : "   ";
@@ -365,7 +365,7 @@ Scene* ProjectSaver::fromJson(const Json::Value& p_project)
 	return l_scene.release();
 }
 
-static Json::Value parse(const std::string& p_text)
+Json::Value ProjectSaver::parse(const std::string& p_text)
 {
 	Json::Value l_project;
 	std::string l_errors;
@@ -375,7 +375,7 @@ static Json::Value parse(const std::string& p_text)
 		throw std::runtime_error("it isn't a ProcSDF project");
 	}
 	const int l_version = l_project.get("version", 1).asInt();
-	if (l_version > ProjectSaver::CURRENT_VERSION)
+	if (l_version > CURRENT_VERSION)
 	{
 		throw std::runtime_error("it was made with a newer version of ProcSDF");
 	}
@@ -393,12 +393,7 @@ bool ProjectSaver::load(const std::string& p_text)
 
 		// Nothing can go wrong anymore, so this is the moment to let go of the current scene.
 		Timeline::setLength(l_length);
-		Timeline::setMoment(0.0f);
-		Scene::replaceSingleton(l_scene.release());
-		GUI::getSingleton()->clearNotification();
-		NodeEditor::getSingleton()->reset();
-		Renderer::getSingleton()->startNewScene();
-		rememberScene();
+		openScene(l_scene.release());
 		return true;
 	}
 	catch (const std::exception& l_error)
@@ -407,6 +402,17 @@ bool ProjectSaver::load(const std::string& p_text)
 		GUI::getSingleton()->notify(std::string("Couldn't open that: ") + l_error.what() + ".", true);
 		return false;
 	}
+}
+
+void ProjectSaver::openScene(Scene* p_scene)
+{
+	Timeline::setMoment(0.0f);
+	Scene::replaceSingleton(p_scene);
+	GUI::getSingleton()->clearNotification();
+	NodeEditor::getSingleton()->reset();
+	Renderer::getSingleton()->startNewScene();
+	History::getSingleton()->addOpenedScene();
+	s_savedCamera = p_scene->m_camera;
 }
 
 bool ProjectSaver::hasCustomCode(const std::string& p_text)
@@ -432,39 +438,14 @@ void ProjectSaver::newProject()
 	l_scene->arrangeNodes();
 
 	Timeline::setLength(Timeline::DEFAULT_LENGTH);
-	Timeline::setMoment(0.0f);
-	Scene::replaceSingleton(l_scene);
-	NodeEditor::getSingleton()->reset();
-	Renderer::getSingleton()->startNewScene();
-	rememberScene();
-}
-
-static std::string describeScene()
-{
-	Json::Value l_scene = ProjectSaver::toJson(*Scene::getSingleton());
-	for (Json::Value& l_node : l_scene["nodes"])
-	{
-		l_node.removeMember("at");
-	}
-	return write(l_scene, true);
-}
-
-void ProjectSaver::rememberScene()
-{
-	s_savedCamera = Scene::getSingleton()->m_camera;
-	s_savedScene = describeScene();
-}
-
-bool ProjectSaver::hasUnsavedChanges()
-{
-	return describeScene() != s_savedScene;
+	openScene(l_scene);
 }
 
 void ProjectSaver::saveProject()
 {
 	if (OS::saveFile("scene" + file_extension::PROCSDF, file_extension::PROCSDF, save()))
 	{
-		rememberScene();
+		s_savedCamera = Scene::getSingleton()->m_camera;
 	}
 }
 

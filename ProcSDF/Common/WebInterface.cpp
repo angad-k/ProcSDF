@@ -1,8 +1,10 @@
 #ifdef __EMSCRIPTEN__
 // The browser half of OS, and the functions that the page calls. The other side of all this is web/app.js.
+#include <cstdlib>
 #include <emscripten/emscripten.h>
 #include <json/json.h>
 #include "Common/Examples.h"
+#include "Common/History.h"
 #include "Common/os.h"
 #include "Common/ProjectSaver.h"
 #include "Common/ShareLink.h"
@@ -12,6 +14,7 @@
 #include "Rendering/Renderer.h"
 #include "Rendering/ShaderGenerator.h"
 #include "Scene/Scene.h"
+#include "Scene/Surprise.h"
 
 EM_JS(void, askForFile, (const char* p_extension), {
 	Module['askForFile'](UTF8ToString(p_extension));
@@ -22,8 +25,20 @@ EM_JS(void, downloadFile, (const char* p_name, const unsigned char* p_content, i
 EM_JS(void, showShareDialog, (const char* p_packedScene), {
 	Module['showShareDialog'](UTF8ToString(p_packedScene));
 });
+EM_JS(void, openTab, (const char* p_address), {
+	window.open(UTF8ToString(p_address), '_blank', 'noopener');
+});
 EM_JS(void, hideLoadingScreen, (), {
 	Module['hideLoadingScreen']();
+});
+EM_JS(void, storeText, (const char* p_name, const char* p_text), {
+	Module['storeText'](UTF8ToString(p_name), UTF8ToString(p_text));
+});
+EM_JS(char*, loadText, (const char* p_name), {
+	return stringToNewUTF8(Module['loadText'](UTF8ToString(p_name)));
+});
+EM_JS(int, hasLink, (), {
+	return Module['hasLink']();
 });
 
 static OS::FileCallback s_onOpened;
@@ -45,9 +60,33 @@ void OS::shareScene(const std::string& p_packedScene)
 	showShareDialog(p_packedScene.c_str());
 }
 
+void OS::openLink(const std::string& p_address)
+{
+	openTab(p_address.c_str());
+}
+
 void OS::onReady()
 {
 	hideLoadingScreen();
+	History::getSingleton()->onReady();
+}
+
+void OS::remember(const std::string& p_name, const std::string& p_text)
+{
+	storeText(p_name.c_str(), p_text.c_str());
+}
+
+std::string OS::recall(const std::string& p_name)
+{
+	char* l_text = loadText(p_name.c_str());
+	const std::string l_copy = l_text;
+	std::free(l_text);
+	return l_copy;
+}
+
+bool OS::isSceneComing()
+{
+	return hasLink();
 }
 
 static const char* toPage(const std::string& p_text)
@@ -113,9 +152,17 @@ EMSCRIPTEN_KEEPALIVE const char* procsdf_save()
 	return toPage(ProjectSaver::save());
 }
 
-EMSCRIPTEN_KEEPALIVE int procsdf_has_unsaved_changes()
+// For when the page may be closed soon.
+EMSCRIPTEN_KEEPALIVE void procsdf_autosave()
 {
-	return ProjectSaver::hasUnsavedChanges();
+	History::getSingleton()->autosave();
+}
+
+// For when nothing came out of a link.
+EMSCRIPTEN_KEEPALIVE void procsdf_open_start_scene()
+{
+	GUI::getSingleton()->keepAwake();
+	History::getSingleton()->openStartScene();
 }
 
 EMSCRIPTEN_KEEPALIVE int procsdf_example_count()
@@ -132,6 +179,12 @@ EMSCRIPTEN_KEEPALIVE int procsdf_open_example(int p_index)
 {
 	GUI::getSingleton()->keepAwake();
 	return ProjectSaver::load(ShareLink::unpack(getExamples().at(p_index).m_packedScene));
+}
+
+EMSCRIPTEN_KEEPALIVE void procsdf_surprise()
+{
+	GUI::getSingleton()->keepAwake();
+	Surprise::makeScene();
 }
 
 // Phones only show the picture and have buttons and gestures of their own.

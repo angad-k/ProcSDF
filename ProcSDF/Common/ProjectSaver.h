@@ -18,10 +18,8 @@ class Scene;
 //   { "value": 1, "motion": "swing", "from": 0, "to": 1, "repeats": 1, "offset": 0 }
 class ProjectSaver {
 private:
-	// Where the camera was and what the scene was like when the project was opened or saved.
+	// Where the camera was when the project was opened or saved.
 	static Camera s_savedCamera;
-	static std::string s_savedScene;
-	static void rememberScene();
 public:
 	static const int CURRENT_VERSION = 3;
 
@@ -29,6 +27,8 @@ public:
 	static std::string save(bool p_isCompact = false);
 	// Opens a scene. If there is something wrong with it, it says so and keeps the current one.
 	static bool load(const std::string& p_text);
+	// Carries on with a scene that something else made.
+	static void openScene(Scene* p_scene);
 	// Whether the scene comes with GLSL that someone wrote.
 	static bool hasCustomCode(const std::string& p_text);
 
@@ -36,13 +36,14 @@ public:
 	static Json::Value toJson(const Scene& p_scene);
 	// Throws a std::exception when something doesn't make sense. The caller owns the scene.
 	static Scene* fromJson(const Json::Value& p_project);
+	static std::string write(const Json::Value& p_project, bool p_isCompact);
+	// Reads the text of any version. Throws a std::exception when it isn't a project.
+	static Json::Value parse(const std::string& p_text);
 
 	static void newProject();
 	static void saveProject();
 	static void openProject();
 
-	// Whether the scene is different than when it was opened or saved. Moving nodes or the camera doesn't count.
-	static bool hasUnsavedChanges();
 	static const Camera& getSavedCamera()
 	{
 		return s_savedCamera;
