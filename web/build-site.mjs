@@ -14,6 +14,10 @@ const assets = [
   join(buildFolder, 'procsdf.wasm'),
   join(webFolder, 'app.js'),
   join(webFolder, 'style.css'),
+  join(webFolder, 'logo.svg'),
+  join(webFolder, 'fonts/nunito-regular.woff2'),
+  join(webFolder, 'fonts/nunito-bold.woff2'),
+  join(webFolder, 'fonts/OFL.txt'),
 ];
 const hash = createHash('sha256');
 for (const file of assets) {

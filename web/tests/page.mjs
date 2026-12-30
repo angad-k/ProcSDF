@@ -130,6 +130,8 @@ async function openChrome(flags, report) {
       return mouse('mouseReleased', button, modifiers, clickCount);
     },
     scroll: (x, y, distance, modifiers) => call('Input.dispatchMouseEvent', { type: 'mouseWheel', x, y, deltaX: 0, deltaY: distance, modifiers }),
+    // Where every finger is now. Without any the touch is over.
+    touch: (type, places = []) => call('Input.dispatchTouchEvent', { type, touchPoints: places.map(([x, y], id) => ({ x, y, id })) }),
     async key(name, modifiers, isDown) {
       const { key, code, number } = describeKey(name);
       const text = key.length === 1 && !(modifiers & (MODIFIERS.Control | MODIFIERS.Alt | MODIFIERS.Meta)) ? key : key === 'Enter' ? '\r' : undefined;
@@ -323,12 +325,21 @@ export async function openPage(site, { flags = [], browserName = 'chrome', pictu
   page.scroll = async (target, distance, { modifiers } = {}) => {
     const place = await locate(target), bits = getBits(modifiers);
     // The wheel alone doesn't tell the app where the mouse is.
-
-
     await browser.move(...place, bits);
     await sleep(60);
     await browser.scroll(...place, distance, bits);
     await sleep(60);
+  };
+  // Two fingers that move apart or closer together. Needs a page that was resized with isTouch, and Chrome.
+  page.pinch = async ([x, y], from, to, steps = 6) => {
+    const getPlaces = distance => [[x - distance / 2, y], [x + distance / 2, y]];
+    await browser.touch('touchStart', getPlaces(from));
+    for (let i = 1; i <= steps; i++) {
+      await browser.touch('touchMove', getPlaces(from + (to - from) * i / steps));
+      await sleep(25);
+    }
+    await browser.touch('touchEnd');
+    await sleep(80);
   };
   // For instance 'Control+z', 'Delete' or 'Tab'.
   page.press = async combination => {
