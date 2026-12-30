@@ -32,7 +32,8 @@ export default {
     assert.notDeepEqual((await getProject(page)).nodes, after.nodes);
 
     await page.click('Surprise me');
-    await page.waitForPicture();
+    // Only the preview, because the first sample of some scenes takes minutes without a graphics card.
+    await page.waitForPicture(0);
     await page.click('Finish the tour');
     await waitUntilGone(page, 'Finish the tour');
   },

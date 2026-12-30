@@ -53,7 +53,9 @@ export default {
   async 'surprise me makes a scene'(page) {
     const before = await getNodes(page);
     await tap(page, '#viewer-surprise');
-    await page.waitForPicture();
+    // One kind of scene stands still, and then the first sample can take minutes without a graphics card. The preview is
+    // there right away.
+    await page.waitForPicture(0);
     assert.notDeepEqual(await getNodes(page), before);
     assert.equal(await getMarked(page), '');
   },
