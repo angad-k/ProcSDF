@@ -5,8 +5,12 @@ R""(
 // What to look at, for as many items as there are. This many pixels belong to each of them.
 uniform highp sampler2D u_mesh_items;
 uniform int u_mesh_pixels;
-// Items are either blocks of 8 by 8 by 8 cells, or edges of cells that go through the surface.
-uniform bool u_mesh_has_edges;
+// Items are blocks of 8 by 8 by 8 cells, edges of cells that go through the surface, or places on an object with a
+// pattern. These are the numbers for that.
+uniform int u_mesh_kind;
+const int MESH_BLOCKS = 0;
+const int MESH_EDGES = 1;
+const int MESH_COLORS = 2;
 // How many cells there are between two points of a block.
 uniform float u_mesh_step;
 uniform vec3 u_mesh_corner;
@@ -29,6 +33,7 @@ void main()
     int first_point = 4*(pixel - number*u_mesh_pixels);
     vec4 item = texelFetch(u_mesh_items, ivec2(number % MESH_WIDTH, number/MESH_WIDTH), 0);
 
+    bool has_edges = u_mesh_kind == MESH_EDGES;
     // For edges, w is the axis, and 4 more if the start is inside.
     bool starts_inside = item.w > 3.5;
     float axis_number = starts_inside ? item.w - 4.0 : item.w;
@@ -40,13 +45,13 @@ void main()
     vec4 result = vec4(0.0);
 
     // There is only one place that looks for the closest object, because compilers copy the whole scene for every one.
-    int rounds = u_mesh_has_edges ? MESH_HALVINGS + 4 : 4;
+    int rounds = has_edges ? MESH_HALVINGS + 4 : u_mesh_kind == MESH_BLOCKS ? 4 : 0;
     for(int i = min(u_sample, 0); i < rounds; i++)
     {
         vec3 place;
         vec3 way = vec3(0.0);
         float middle = 0.5*(from + to);
-        if(u_mesh_has_edges)
+        if(has_edges)
         {
             // First closer and closer to the surface, and then to the four corners of a tetrahedron around it.
             int corner = i - MESH_HALVINGS;
@@ -67,7 +72,7 @@ void main()
         vec3 outside = max(u_mesh_min - position, position - u_mesh_max);
         float dist = max(closest.closest_distance, max(outside.x, max(outside.y, outside.z)));
 
-        if(!u_mesh_has_edges)
+        if(!has_edges)
         {
             result = mix(result, vec4(dist), equal(ivec4(i), ivec4(0, 1, 2, 3)));
         }
@@ -88,10 +93,17 @@ void main()
             normal += way*dist;
         }
     }
-    if(u_mesh_has_edges)
+    if(has_edges)
     {
         float size = length(normal);
         result = vec4(2.0*float(object_index) + 0.5*(from + to), size > 0.0 ? normal/size : vec3(0.0));
+    }
+
+    if(HAS_PATTERN && u_mesh_kind == MESH_COLORS)
+    {
+        int pattern_object = int(item.w + 0.5);
+        vec3 color = get_pattern(pattern_object, u_mesh_corner + u_mesh_cell*item.xyz, get_color(pattern_object));
+        result = vec4(to_linear(clamp(color, 0.0, 1.0)), 1.0);
     }
 
     if(u_mesh_part >= 0)

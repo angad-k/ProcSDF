@@ -96,6 +96,22 @@ export default {
     assert.equal((await page.status()).isPlaying, true);
   },
 
+  async 'a tap on the space bar works, however slow everything is'(page) {
+    await page.run(() => {
+      window.realFrame = window.requestAnimationFrame;
+      window.requestAnimationFrame = callback => realFrame(time => {
+        for (const end = performance.now() + 300; performance.now() < end;);
+        callback(time);
+      });
+    });
+    await page.press(' ');
+    const { isPlaying } = await page.status();
+    await page.press(' ');
+    await page.run(() => { window.requestAnimationFrame = realFrame; });
+    assert.equal(isPlaying, false);
+    assert.equal((await page.status()).isPlaying, true);
+  },
+
   async 'the card changes how it moves'(page) {
     await page.click('Swing');
     await type(page, 'From', '-20');
