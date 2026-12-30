@@ -266,6 +266,22 @@ static void loadParameters(const Json::Value& p_saved, std::vector<Parameter>& p
 	}
 }
 
+// Leaves out what is over the limit, but never half of a character.
+static std::string shorten(const std::string& p_text, size_t p_limit)
+{
+	if (p_text.size() <= p_limit)
+	{
+		return p_text;
+	}
+	size_t l_end = p_limit;
+	// All bytes of a character but the first one look like this.
+	while (l_end > 0 && ((unsigned char)p_text[l_end] & 0xC0) == 0x80)
+	{
+		l_end--;
+	}
+	return p_text.substr(0, l_end);
+}
+
 // Why something with own code can't be opened. Code that nobody can read also doesn't say for sure what it is called, so
 // this prefers the one that mentions the name.
 static std::string explainMissing(const std::string& p_name, const Json::Value& p_codes, bool p_isMaterial)
@@ -325,7 +341,7 @@ static void loadNodes(const Json::Value& p_saved, const Json::Value& p_codes, Sc
 		l_node->m_materialID = l_saved["material"].asInt();
 		if (l_type->m_hasText)
 		{
-			l_node->m_text = l_saved["text"].asString().substr(0, 200);
+			l_node->m_text = shorten(l_saved["text"].asString(), NODE_TEXT_LIMIT);
 		}
 		if (l_saved.isMember("at"))
 		{

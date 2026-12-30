@@ -30,6 +30,24 @@ export default {
     }
   },
 
+  async 'a long text stays whole'(page) {
+    const getText = async () => JSON.parse(await page.save()).nodes[0].text;
+    // 3 bytes for each of these, and only 1000 fit.
+    for (const [text, expected] of [['long '.repeat(100), 'long '.repeat(100)], ['ab' + '\u4F60'.repeat(400), 'ab' + '\u4F60'.repeat(332)]]) {
+      await page.openFile('text.procsdf', makeScene(text));
+      await page.waitForPicture(1);
+      assert.equal(await getText(), expected);
+    }
+    await page.click('node 0');
+    await page.findArea('Full text');
+    await page.click('Text');
+    await page.press('End');
+    await page.press('Backspace');
+    await page.type('b');
+    await page.press('Enter');
+    assert.equal(await getText(), 'ab' + '\u4F60'.repeat(331) + 'b');
+  },
+
   async 'a text can be typed'(page) {
     await page.click('New');
     await page.click('Add');
