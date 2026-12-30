@@ -3,6 +3,7 @@
 #include <cstdlib>
 #include <emscripten/emscripten.h>
 #include <json/json.h>
+#include "ImGUI/imgui_internal.h"
 #include "Common/Examples.h"
 #include "Common/History.h"
 #include "Common/os.h"
@@ -12,6 +13,7 @@
 #include "GUI/GUI.h"
 #include "GUI/Inspector.h"
 #include "GUI/ItemFinder.h"
+#include "GUI/Theme.h"
 #include "GUI/VideoDialog.h"
 #include "Rendering/Renderer.h"
 #include "Rendering/ShaderGenerator.h"
@@ -196,6 +198,23 @@ EMSCRIPTEN_KEEPALIVE void procsdf_set_scene_only(int p_isSceneOnly)
 	GUI::getSingleton()->keepAwake();
 }
 
+EMSCRIPTEN_KEEPALIVE void procsdf_set_playing(int p_isPlaying)
+{
+	Timeline::setPlaying(p_isPlaying);
+	GUI::getSingleton()->keepAwake();
+}
+
+// For people who don't want things to move by themselves. They can still press play.
+EMSCRIPTEN_KEEPALIVE void procsdf_set_animated(int p_isAnimated)
+{
+	theme::setAnimated(p_isAnimated);
+	if (!p_isAnimated)
+	{
+		Timeline::setPlaying(false);
+	}
+	GUI::getSingleton()->keepAwake();
+}
+
 EMSCRIPTEN_KEEPALIVE void procsdf_move_camera(float p_orbitX, float p_orbitY, float p_panX, float p_panY, float p_zoom)
 {
 	Camera& l_camera = Scene::getSingleton()->m_camera;
@@ -239,11 +258,15 @@ EMSCRIPTEN_KEEPALIVE const char* procsdf_status()
 	l_status["progress"] = l_renderer->getProgress();
 	l_status["samples"] = l_renderer->getSampleCount();
 	l_status["moment"] = Timeline::getMoment();
+	l_status["hasMotion"] = Scene::getSingleton()->hasMotion();
 	l_status["isPlaying"] = Timeline::isPlaying();
+	l_status["isMoving"] = Timeline::isPlaying() && Scene::getSingleton()->hasMotion();
 	l_status["error"] = l_renderer->getShaderError();
 	l_status["warning"] = l_generator->getWarning();
 	l_status["notification"] = l_gui->getNotification();
 	l_status["isNotificationError"] = l_gui->isNotificationError();
+	// Clicks and keys that are still waiting for a frame.
+	l_status["inputs"] = ImGui::GetCurrentContext()->InputEventsQueue.Size;
 	return toPage(Json::writeString(Json::StreamWriterBuilder(), l_status));
 }
 

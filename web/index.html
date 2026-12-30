@@ -3,56 +3,68 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-  <title>ProcSDF - build 3D scenes out of nodes</title>
-  <meta name="description" content="A node-based 3D editor that runs in your browser. Connect shapes, operations and materials, and watch your scene being ray marched.">
-  <meta name="theme-color" content="#0d121f">
+  <title>ProcSDF: build 3D scenes out of nodes</title>
+  <meta name="description" content="A playful 3D editor that runs in your browser. Connect shapes, let them melt together, pick materials and share what you made with a link.">
+  <meta name="theme-color" content="#1b1730">
   <meta property="og:type" content="website">
   <meta property="og:url" content="{{site}}/">
-  <meta property="og:title" content="ProcSDF - build 3D scenes out of nodes">
-  <meta property="og:description" content="A node-based 3D editor that runs in your browser.">
+  <meta property="og:title" content="ProcSDF: build 3D scenes out of nodes">
+  <meta property="og:description" content="A playful 3D editor that runs in your browser.">
   <meta property="og:image" content="{{site}}/preview.jpg">
   <meta property="og:image:width" content="1200">
   <meta property="og:image:height" content="630">
   <meta name="twitter:card" content="summary_large_image">
-  <link rel="icon" href="/icon.png">
+  <link rel="icon" href="/icon.png" sizes="192x192">
+  <link rel="icon" href="{{assets}}/logo.svg" type="image/svg+xml">
   <link rel="apple-touch-icon" href="/icon.png">
   <link rel="stylesheet" href="{{assets}}/style.css">
+  <link rel="preload" href="{{assets}}/nunito-regular.woff2" as="font" type="font/woff2" crossorigin>
+  <link rel="preload" href="{{assets}}/nunito-bold.woff2" as="font" type="font/woff2" crossorigin>
   <link rel="modulepreload" href="{{assets}}/procsdf.js">
   <link rel="preload" href="{{assets}}/procsdf.wasm" as="fetch" type="application/wasm" crossorigin>
   <script type="module" src="{{assets}}/app.js"></script>
 </head>
 <body>
-  <canvas id="canvas" tabindex="-1"></canvas>
-
-  <!-- Phones show this on top of the picture instead of the editor. -->
-  <div id="viewer" hidden>
-    <div id="gestures"></div>
-    <header>
+  <!-- The app fills this, and follows when it changes its size. -->
+  <div id="stage">
+    <canvas id="canvas" tabindex="-1"></canvas>
+    <!-- Phones get the picture with a few buttons instead of the editor. -->
+    <div id="gestures" class="viewer"></div>
+    <header class="viewer">
+      <img src="{{assets}}/logo.svg" alt="" width="34" height="34">
       <h1>ProcSDF</h1>
-      <button id="viewer-share">Share</button>
+      <button id="viewer-play" class="round" aria-label="Pause" hidden><svg class="icon"><use href="#icon-pause"/></svg></button>
+      <button id="viewer-share" class="primary"><svg class="icon"><use href="#icon-share-network"/></svg>Share</button>
     </header>
-    <footer>
-      <p id="viewer-status" role="status"></p>
-      <nav id="viewer-scenes" aria-label="Example scenes"></nav>
-      <p id="viewer-hint">Drag to turn, pinch to zoom. Open this page on a computer to build your own.</p>
-    </footer>
+    <p id="viewer-status" class="viewer" role="status"></p>
   </div>
+  <footer class="viewer">
+    <nav id="viewer-scenes" aria-label="Example scenes"></nav>
+    <button id="viewer-surprise"><svg class="icon"><use href="#icon-dice-five"/></svg>Surprise me</button>
+    <p>Open this page on a computer to build your own.</p>
+  </footer>
 
   <main id="cover">
-    <h1>ProcSDF</h1>
+    <div class="balls" aria-hidden="true"><i></i><i></i><i></i></div>
+    <h1 id="cover-title">ProcSDF</h1>
     <p id="cover-message" role="status">Loading&hellip;</p>
-    <button id="cover-button" hidden></button>
-    <noscript><p>ProcSDF needs JavaScript to run.</p></noscript>
+    <button id="cover-button" class="primary" hidden></button>
+    <noscript>
+      <style>#cover-message { display: none; }</style>
+      <p>ProcSDF needs JavaScript to run.</p>
+    </noscript>
   </main>
+
+  <p id="drop-hint" hidden>Drop it to open it</p>
 
   <dialog id="share" aria-labelledby="share-title">
     <h2 id="share-title">Share this scene</h2>
+    <button id="share-close" class="round" aria-label="Close"><svg class="icon"><use href="#icon-x"/></svg></button>
     <p id="share-message"></p>
     <input id="share-link" readonly aria-label="Link">
     <div class="buttons">
-      <button id="share-copy">Copy link</button>
-      <button id="share-download">Download file</button>
-      <button id="share-close">Close</button>
+      <button id="share-copy"><svg class="icon"><use href="#icon-copy"/></svg><span>Copy link</span></button>
+      <button id="share-download"><svg class="icon"><use href="#icon-download-simple"/></svg>Download file</button>
     </div>
   </dialog>
 
@@ -60,9 +72,26 @@
     <h2 id="consent-title">This scene brings its own code</h2>
     <p>Whoever made this link wrote a custom shader for it. It runs on your graphics card and can't read your files, but a bad one can freeze your screen for a while. Only open it if you trust where the link came from.</p>
     <div class="buttons">
+      <button id="consent-no" class="primary" autofocus>Don't open it</button>
       <button id="consent-yes">Open it</button>
-      <button id="consent-no" autofocus>Don't open it</button>
     </div>
   </dialog>
+
+  <svg width="0" height="0" aria-hidden="true">
+    <!-- Lets the balls of the loading screen melt into each other. -->
+    <filter id="melt">
+      <feGaussianBlur stdDeviation="9"/>
+      <feColorMatrix values="1 0 0 0 0  0 1 0 0 0  0 0 1 0 0  0 0 0 20 -9"/>
+    </filter>
+    <!-- Phosphor Icons, with their licence in ProcSDF/GUI/Fonts.cpp. -->
+    <symbol id="icon-share-network" viewBox="0 0 256 256"><path d="M212 200Q212 200 212 200Q212 200 212 200Q212 215 201.5 225.5Q191 236 176 236Q161 236 150.5 225.5Q140 215 140 200Q140 196.8 140.6 193.6Q141.2 190.5 142.2 187.5V187.8L89.2 153.8Q84.2 158.5 77.8 161.2Q71.2 164 64 164Q49 164 38.5 153.5Q28 143 28 128Q28 113 38.5 102.5Q49 92 64 92Q71.2 92 77.8 94.8Q84.2 97.5 89.2 102.2L142.2 68.2Q141 65.5 140.5 62.4Q140 59.2 140 56Q140 41 150.5 30.4Q161 19.8 176 19.8Q191 19.8 201.6 30.4Q212.2 41 212.2 56Q212.2 71 201.6 81.5Q191 92 176 92Q168.8 92 162.2 89.2Q155.8 86.5 150.8 81.8L97.8 115.8Q98.8 118.5 99.4 121.6Q100 124.8 100 128Q100 131.2 99.4 134.5Q98.8 137.8 97.8 140.5V140.2L150.8 174.2Q155.8 169.5 162.2 166.8Q168.8 164 176 164Q191 164 201.5 174.5Q212 185 212 200Z"/></symbol>
+    <symbol id="icon-dice-five" viewBox="0 0 256 256"><path d="M192 32H64Q50.8 32 41.4 41.4Q32 50.8 32 64V192Q32 205.2 41.4 214.6Q50.8 224 64 224H192Q205.2 224 214.6 214.6Q224 205.2 224 192V64Q224 50.8 214.6 41.4Q205.2 32 192 32ZM92 176Q87 176 83.5 172.5Q80 169 80 164Q80 159 83.5 155.5Q87 152 92 152Q97 152 100.5 155.5Q104 159 104 164Q104 169 100.5 172.5Q97 176 92 176ZM92 104Q87 104 83.5 100.5Q80 97 80 92Q80 87 83.5 83.5Q87 80 92 80Q97 80 100.5 83.5Q104 87 104 92Q104 97 100.5 100.5Q97 104 92 104ZM128 140Q123 140 119.5 136.5Q116 133 116 128Q116 123 119.5 119.5Q123 116 128 116Q133 116 136.5 119.5Q140 123 140 128Q140 133 136.5 136.5Q133 140 128 140ZM164 176Q159 176 155.5 172.5Q152 169 152 164Q152 159 155.5 155.5Q159 152 164 152Q169 152 172.5 155.5Q176 159 176 164Q176 169 172.5 172.5Q169 176 164 176ZM164 104Q159 104 155.5 100.5Q152 97 152 92Q152 87 155.5 83.5Q159 80 164 80Q169 80 172.5 83.5Q176 87 176 92Q176 97 172.5 100.5Q169 104 164 104Z"/></symbol>
+    <symbol id="icon-play" viewBox="0 0 256 256"><path d="M240 128Q240 128 240 128Q240 128 240 128Q240 132.2 237.9 135.9Q235.8 139.5 232.5 141.5L88.2 229.8Q86.5 230.8 84.4 231.4Q82.2 232 80 232Q77.8 232 75.8 231.5Q73.8 231 72 230Q68.5 228 66.2 224.2Q64 220.5 64 216.2V39.8Q64 35.5 66.2 31.9Q68.5 28.2 72 26Q73.8 25 75.8 24.5Q77.8 24 80 24Q82.2 24 84.4 24.6Q86.5 25.2 88.5 26.5L88.2 26.2L232.5 114.5Q235.8 116.5 237.9 120.1Q240 123.8 240 128Q240 128 240 128Q240 128 240 128Z"/></symbol>
+    <symbol id="icon-pause" viewBox="0 0 256 256"><path d="M216 48V208Q216 214.8 211.4 219.4Q206.8 224 200 224H160Q153.2 224 148.6 219.4Q144 214.8 144 208V48Q144 41.2 148.6 36.6Q153.2 32 160 32H200Q206.8 32 211.4 36.6Q216 41.2 216 48ZM96 32H56Q49.2 32 44.6 36.6Q40 41.2 40 48V208Q40 214.8 44.6 219.4Q49.2 224 56 224H96Q102.8 224 107.4 219.4Q112 214.8 112 208V48Q112 41.2 107.4 36.6Q102.8 32 96 32Z"/></symbol>
+    <symbol id="icon-copy" viewBox="0 0 256 256"><path d="M216 32H88Q84.8 32 82.4 34.4Q80 36.8 80 40V80H40Q36.8 80 34.4 82.4Q32 84.8 32 88V216Q32 219.2 34.4 221.6Q36.8 224 40 224H168Q171.2 224 173.6 221.6Q176 219.2 176 216V176H216Q219.2 176 221.6 173.6Q224 171.2 224 168V40Q224 36.8 221.6 34.4Q219.2 32 216 32ZM208 160H176V88Q176 84.8 173.6 82.4Q171.2 80 168 80H96V48H208Z"/></symbol>
+    <symbol id="icon-download-simple" viewBox="0 0 256 256"><path d="M224 144V208Q224 211.2 221.6 213.6Q219.2 216 216 216H40Q36.8 216 34.4 213.6Q32 211.2 32 208V144Q32 140.8 34.4 138.4Q36.8 136 40 136Q43.2 136 45.6 138.4Q48 140.8 48 144V200H208V144Q208 140.8 210.4 138.4Q212.8 136 216 136Q219.2 136 221.6 138.4Q224 140.8 224 144ZM122.2 149.8Q123.5 150.8 124.9 151.4Q126.2 152 128 152Q129.8 152 131.1 151.4Q132.5 150.8 133.8 149.8L173.8 109.8Q174.8 108.5 175.4 107.1Q176 105.8 176 104Q176 100.8 173.6 98.4Q171.2 96 168 96Q168 96 168 96Q168 96 168 96H136V32Q136 28.8 133.6 26.4Q131.2 24 128 24Q124.8 24 122.4 26.4Q120 28.8 120 32V96H88Q88 96 88 96Q88 96 88 96Q84.8 96 82.4 98.4Q80 100.8 80 104Q80 105.8 80.6 107.1Q81.2 108.5 82.2 109.8Z"/></symbol>
+    <symbol id="icon-x" viewBox="0 0 256 256"><path d="M208.5 191.5Q210 193.2 211 195.4Q212 197.5 212 200Q212 205 208.5 208.5Q205 212 200 212Q197.5 212 195.2 211.1Q193 210.2 191.5 208.5L128 145L64.5 208.5Q62.8 210 60.6 211Q58.5 212 56 212Q51 212 47.5 208.5Q44 205 44 200Q44 197.5 44.9 195.2Q45.8 193 47.5 191.5L111 128L47.5 64.5Q46 62.8 45 60.6Q44 58.5 44 56Q44 51 47.5 47.5Q51 44 56 44Q58.5 44 60.8 44.9Q63 45.8 64.5 47.5L128 111L191.5 47.5Q193.2 45.8 195.4 44.9Q197.5 44 200 44Q205 44 208.5 47.5Q212 51 212 56Q212 58.5 211.1 60.6Q210.2 62.8 208.5 64.5L145 128Z"/></symbol>
+    <symbol id="icon-check" viewBox="0 0 256 256"><path d="M232.5 80.5 104.5 208.5Q102.8 210.2 100.6 211.1Q98.5 212 96 212Q93.5 212 91.2 211.1Q89 210.2 87.5 208.5L31.5 152.5Q29.8 150.8 28.9 148.6Q28 146.5 28 144Q28 139 31.5 135.5Q35 132 40 132Q42.5 132 44.6 132.9Q46.8 133.8 48.5 135.5L96 183L215.5 63.5Q217.2 62 219.4 61Q221.5 60 224 60Q229 60 232.5 63.5Q236 67 236 72Q236 74.5 235.1 76.8Q234.2 79 232.5 80.5Z"/></symbol>
+  </svg>
 </body>
 </html>

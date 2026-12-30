@@ -98,6 +98,7 @@
       <ConformanceMode>true</ConformanceMode>
       <LanguageStandard>stdcpp20</LanguageStandard>
       <LanguageStandard>stdcpp20</LanguageStandard>
+      <LanguageStandard>stdcpp20</LanguageStandard>
     </ClCompile>
     <Link>
       <SubSystem>Console</SubSystem>
@@ -113,6 +114,7 @@
       <SDLCheck>true</SDLCheck>
       <PreprocessorDefinitions>WIN32;NDEBUG;_CONSOLE;%(PreprocessorDefinitions)</PreprocessorDefinitions>
       <ConformanceMode>true</ConformanceMode>
+      <LanguageStandard>stdcpp20</LanguageStandard>
       <LanguageStandard>stdcpp20</LanguageStandard>
       <LanguageStandard>stdcpp20</LanguageStandard>
     </ClCompile>
@@ -132,6 +134,7 @@
       <ConformanceMode>true</ConformanceMode>
       <LanguageStandard>stdcpp20</LanguageStandard>
       <LanguageStandard>stdcpp20</LanguageStandard>
+      <LanguageStandard>stdcpp20</LanguageStandard>
     </ClCompile>
     <Link>
       <SubSystem>Console</SubSystem>
@@ -149,6 +152,7 @@
       <ConformanceMode>true</ConformanceMode>
       <LanguageStandard>stdcpp20</LanguageStandard>
       <LanguageStandard>stdcpp20</LanguageStandard>
+      <LanguageStandard>stdcpp20</LanguageStandard>
     </ClCompile>
     <Link>
       <SubSystem>Console</SubSystem>
@@ -159,7 +163,10 @@
     </Link>
   </ItemDefinitionGroup>
   <ItemGroup>
+    <ClCompile Include="Common\Clipboard.cpp" />
     <ClCompile Include="Common\Examples.cpp" />
+    <ClCompile Include="Common\History.cpp" />
+    <ClCompile Include="Common\MotionMaker.cpp" />
     <ClCompile Include="Common\OldProjects.cpp" />
     <ClCompile Include="Common\os.cpp" />
     <ClCompile Include="Common\parameter.cpp" />
@@ -169,20 +176,37 @@
     <ClCompile Include="Common\WebInterface.cpp" />
     <ClCompile Include="Common\WindowsInterface.cpp" />
     <ClCompile Include="glad.c" />
+    <ClCompile Include="GUI\AddMenu.cpp" />
+    <ClCompile Include="GUI\ColorPicker.cpp" />
+    <ClCompile Include="GUI\Dialogs.cpp" />
+    <ClCompile Include="GUI\Field.cpp" />
     <ClCompile Include="GUI\Fonts.cpp" />
     <ClCompile Include="GUI\GUI.cpp" />
+    <ClCompile Include="GUI\Handles.cpp" />
     <ClCompile Include="GUI\Inspector.cpp" />
+    <ClCompile Include="GUI\ItemFinder.cpp" />
+    <ClCompile Include="GUI\MotionCard.cpp" />
+    <ClCompile Include="GUI\NodeActions.cpp" />
     <ClCompile Include="GUI\NodeEditor.cpp" />
+    <ClCompile Include="GUI\NodePainter.cpp" />
     <ClCompile Include="GUI\ParameterEditor.cpp" />
+    <ClCompile Include="GUI\PictureView.cpp" />
+    <ClCompile Include="GUI\PlayBar.cpp" />
+    <ClCompile Include="GUI\Theme.cpp" />
+    <ClCompile Include="GUI\TopBar.cpp" />
+    <ClCompile Include="GUI\VideoDialog.cpp" />
     <ClCompile Include="Main.cpp" />
     <ClCompile Include="Rendering\Camera.cpp" />
     <ClCompile Include="Rendering\Renderer.cpp" />
     <ClCompile Include="Rendering\ShaderGenerator.cpp" />
+    <ClCompile Include="Scene\Extent.cpp" />
     <ClCompile Include="Scene\Material.cpp" />
     <ClCompile Include="Scene\Node.cpp" />
     <ClCompile Include="Scene\NodeType.cpp" />
+    <ClCompile Include="Scene\Placement.cpp" />
     <ClCompile Include="Scene\Scene.cpp" />
     <ClCompile Include="Scene\Settings.cpp" />
+    <ClCompile Include="Scene\Surprise.cpp" />
     <ClCompile Include="Vendor\dist\jsoncpp.cpp" />
     <ClCompile Include="Vendor\Include\ImGUI\imgui.cpp" />
     <ClCompile Include="Vendor\Include\ImGUI\imgui_draw.cpp" />
@@ -190,34 +214,56 @@
     <ClCompile Include="Vendor\Include\ImGUI\imgui_impl_opengl3.cpp" />
     <ClCompile Include="Vendor\Include\ImGUI\imgui_tables.cpp" />
     <ClCompile Include="Vendor\Include\ImGUI\imgui_widgets.cpp" />
-    <ClCompile Include="Vendor\Include\ImGUI\imnodes.cpp" />
     <ClCompile Include="Vendor\Include\LodePNG\lodepng.cpp" />
   </ItemGroup>
   <ItemGroup>
+    <ClInclude Include="Common\Clipboard.h" />
     <ClInclude Include="Common\custom.h" />
     <ClInclude Include="Common\Examples.h" />
     <ClInclude Include="Common\gl.h" />
+    <ClInclude Include="Common\History.h" />
     <ClInclude Include="Common\logger.h" />
+    <ClInclude Include="Common\MotionMaker.h" />
     <ClInclude Include="Common\OldProjects.h" />
     <ClInclude Include="Common\os.h" />
+    <ClInclude Include="Common\Palette.h" />
     <ClInclude Include="Common\parameter.h" />
     <ClInclude Include="Common\ProjectSaver.h" />
     <ClInclude Include="Common\ShareLink.h" />
     <ClInclude Include="Common\Timeline.h" />
+    <ClInclude Include="Common\Vec3.h" />
     <ClInclude Include="Common\WindowsInterface.h" />
+    <ClInclude Include="GUI\AddMenu.h" />
+    <ClInclude Include="GUI\ColorPicker.h" />
+    <ClInclude Include="GUI\Dialogs.h" />
+    <ClInclude Include="GUI\Field.h" />
     <ClInclude Include="GUI\Fonts.h" />
     <ClInclude Include="GUI\GUI.h" />
+    <ClInclude Include="GUI\Handles.h" />
+    <ClInclude Include="GUI\Icons.h" />
     <ClInclude Include="GUI\Inspector.h" />
+    <ClInclude Include="GUI\ItemFinder.h" />
+    <ClInclude Include="GUI\MotionCard.h" />
+    <ClInclude Include="GUI\NodeActions.h" />
     <ClInclude Include="GUI\NodeEditor.h" />
+    <ClInclude Include="GUI\NodePainter.h" />
     <ClInclude Include="GUI\ParameterEditor.h" />
+    <ClInclude Include="GUI\PictureView.h" />
+    <ClInclude Include="GUI\PlayBar.h" />
+    <ClInclude Include="GUI\Theme.h" />
+    <ClInclude Include="GUI\TopBar.h" />
+    <ClInclude Include="GUI\VideoDialog.h" />
     <ClInclude Include="Rendering\Camera.h" />
     <ClInclude Include="Rendering\Renderer.h" />
     <ClInclude Include="Rendering\ShaderGenerator.h" />
+    <ClInclude Include="Scene\Extent.h" />
     <ClInclude Include="Scene\Material.h" />
     <ClInclude Include="Scene\Node.h" />
     <ClInclude Include="Scene\NodeType.h" />
+    <ClInclude Include="Scene\Placement.h" />
     <ClInclude Include="Scene\Scene.h" />
     <ClInclude Include="Scene\Settings.h" />
+    <ClInclude Include="Scene\Surprise.h" />
   </ItemGroup>
   <Import Project="$(VCTargetsPath)\Microsoft.Cpp.targets" />
   <ImportGroup Label="ExtensionTargets">

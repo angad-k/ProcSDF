@@ -68,10 +68,9 @@ vec3 get_light(in vec3 origin, in vec3 direction)
     float last_stride = 1.0;
     float glass_way = 0.0;
 
-    // The ray after this one. Where it starts, it is a bit away from the surface already.
+    // The ray after this one.
     bool has_next = false;
     vec3 next_direction = direction;
-    float next_start = 0.0;
     int next_inside = 0;
 
     // These are only here because lamps after the first one need them again.
@@ -234,7 +233,7 @@ vec3 get_light(in vec3 origin, in vec3 direction)
                 lamp_light = lamp_size*lamp_size*get_shine(get_material(get_lamp_object(lamp)));
                 lamp_end = 0.9*lamp_distance;
             }
-
+)"" /* Visual Studio takes at most 16380 bytes in one piece. */ R""(
             if(!is_shaded)
             {
                 material_info made_of = get_material(object);
@@ -313,8 +312,9 @@ vec3 get_light(in vec3 origin, in vec3 direction)
                 else if(u_is_preview)
                 {
                     // Something like the average of all rays, and then one ray for the mirror image or for what is behind
-                    // the glass, where most of the light goes.
-                    goes_through = is_glass && strongest < 1.0;
+                    // the glass, where most of the light goes. Nothing goes through where all of it is reflected, and
+                    // numbers aren't precise enough to find exactly 1 there.
+                    goes_through = is_glass && strongest < 0.999;
                     bool is_front_of_glass = goes_through && is_front;
                     light += weight*ambient*mix(scattered*(1.0 - reflected)*openness/(1.0 - scattered*(1.0 - openness)), reflected, bvec3(goes_through && !is_front));
                     next_direction = mix(mirrored, bent, bvec3(goes_through));
@@ -371,15 +371,17 @@ vec3 get_light(in vec3 origin, in vec3 direction)
                     weight *= float(chance.y < survival)/max(survival, 1e-6);
                 }
 
-                bounces++;
+                // After a few reflections, neighboring pixels see very different places. With one ray per pixel that looks like
+                // noise, for instance in glass that light can't leave, so the preview gives up earlier.
+                bounces += 1 + 2*int(u_is_preview && !goes_through);
                 has_next = get_strongest(weight) > mix(0.0001, 0.01, u_is_preview);
                 if(has_next && bounces > int(u_quality_bounces))
                 {
-                    // Something like what it would have found, because darkness would stand out.
-                    light = mix(light + 0.5*weight*ambient, vec3(1.0, 0.0, 0.0), u_debug_bounces);
+                    // Something like what it would have found, because darkness would stand out: the light from all sides,
+                    // after about as many more surfaces as there were so far.
+                    light = mix(light + weight*weight*all_light, vec3(1.0, 0.0, 0.0), u_debug_bounces);
                     has_next = false;
                 }
-                next_start = 2.0*close/max(abs(dot(next_direction, facing)), 0.05);
                 next_inside = object*int(HAS_CUSTOM && made_of.kind == CUSTOM && goes_through == is_front);
 
                 if(HAS_LIGHT && !u_is_preview)
@@ -436,9 +438,11 @@ vec3 get_light(in vec3 origin, in vec3 direction)
                 {
                     break;
                 }
+                // It starts a bit beside the surface, or it could meet the same one again right away.
+                origin += 2.0*close*mix(-1.0, 1.0, dot(next_direction, facing) > 0.0)*facing;
                 mode = MARCHING;
                 direction = next_direction;
-                travelled = next_start;
+                travelled = 0.0;
                 inside = next_inside;
                 end = get_end(origin, direction);
             }

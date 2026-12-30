@@ -99,7 +99,7 @@ bool GUI::createWindow()
 		return false;
 	}
 	glfwMakeContextCurrent(m_window);
-	emscripten_glfw_make_canvas_resizable(m_window, "window", nullptr);
+	emscripten_glfw_make_canvas_resizable(m_window, "#stage", nullptr);
 	emscripten::glfw3::AddBrowserKeyCallback(isBrowserKey);
 #else
 	const char* l_glslVersion = "#version 330 core";
