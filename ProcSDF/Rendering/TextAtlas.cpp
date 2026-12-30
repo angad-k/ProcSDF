@@ -26,8 +26,8 @@ static const float REACH = 24.0f;
 static const float CAPITAL_HEIGHT = 705.0f;
 static const int WIDTH_LIMIT = 2048;
 static const int STRIP_LIMIT = 24;
-// The unit that no other texture uses.
-static const int TEXTURE_UNIT = 1;
+// The renderer uses the ones below.
+static const int TEXTURE_UNIT = 2;
 
 TextAtlas* TextAtlas::s_textAtlas = nullptr;
 
@@ -185,11 +185,46 @@ static std::vector<float> measure(const std::vector<Line>& p_outlines, int p_wid
 	}
 	return l_distances;
 }
+
+static const stbtt_fontinfo& getFont()
+{
+	static const stbtt_fontinfo s_font = []() {
+		stbtt_fontinfo l_font;
+		stbtt_InitFont(&l_font, fonts::NUNITO_BOLD, 0);
+		return l_font;
+	}();
+	return s_font;
+}
+
+// How long a text is, in the units of the font.
+static float getLength(const std::vector<int>& p_characters)
+{
+	float l_length = 0.0f;
+	for (int l_character : p_characters)
+	{
+		int l_advance, l_bearing;
+		stbtt_GetGlyphHMetrics(&getFont(), stbtt_FindGlyphIndex(&getFont(), l_character), &l_advance, &l_bearing);
+		l_length += (float)l_advance;
+	}
+	return l_length;
+}
+
+// How many pixels a unit of the font gets. Long texts get fewer, so that they fit.
+static float getPixelScale(float p_length)
+{
+	const float l_fullScale = stbtt_ScaleForPixelHeight(&getFont(), STRIP_HEIGHT - 2.0f * PADDING);
+	return std::min(l_fullScale, (WIDTH_LIMIT - 2.0f * PADDING) / std::max(p_length, 1.0f));
+}
+
+ImVec2 TextAtlas::getReach(const std::string& p_text)
+{
+	const float l_length = getLength(getCharacters(p_text));
+	const float l_letterSize = CAPITAL_HEIGHT * getPixelScale(l_length);
+	return ImVec2(0.5f * l_length / CAPITAL_HEIGHT + PADDING / l_letterSize, 0.5f * STRIP_HEIGHT / l_letterSize);
+}
+
 void TextAtlas::draw()
 {
-	stbtt_fontinfo l_font;
-	stbtt_InitFont(&l_font, fonts::NUNITO_BOLD, 0);
-	const float l_fullScale = stbtt_ScaleForPixelHeight(&l_font, STRIP_HEIGHT - 2.0f * PADDING);
 
 	m_places.clear();
 	std::vector<std::vector<float>> l_strips;
@@ -201,19 +236,12 @@ void TextAtlas::draw()
 			break;
 		}
 		const std::vector<int> l_characters = getCharacters(l_text);
-		float l_length = 0.0f;
-		for (int l_character : l_characters)
-		{
-			int l_advance, l_bearing;
-			stbtt_GetGlyphHMetrics(&l_font, stbtt_FindGlyphIndex(&l_font, l_character), &l_advance, &l_bearing);
-			l_length += (float)l_advance;
-		}
-		const float l_scale = std::min(l_fullScale, (WIDTH_LIMIT - 2.0f * PADDING) / std::max(l_length, 1.0f));
+		const float l_length = getLength(l_characters), l_scale = getPixelScale(l_length);
 		Place l_place;
 		l_place.m_firstRow = (int)l_strips.size() * STRIP_HEIGHT;
 		l_place.m_width = std::min((int)std::ceil(l_length * l_scale) + 2 * PADDING, WIDTH_LIMIT);
 		l_place.m_letterSize = CAPITAL_HEIGHT * l_scale;
-		l_strips.push_back(measure(getOutlines(l_font, l_characters, l_scale), l_place.m_width));
+		l_strips.push_back(measure(getOutlines(getFont(), l_characters, l_scale), l_place.m_width));
 		l_width = std::max(l_width, l_place.m_width);
 		m_places[l_text] = l_place;
 	}

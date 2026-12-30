@@ -29,4 +29,27 @@ export default {
       assert.equal(JSON.parse(await page.save()).nodes[0].text, text);
     }
   },
+
+  async 'a text can be typed'(page) {
+    await page.click('New');
+    await page.click('Add');
+    await page.type('letters');
+    await page.press('Enter');
+    await page.click('Text');
+    await page.press('Control+a');
+    await page.type('Hi you');
+    await page.press('Enter');
+    await page.waitForPicture();
+    assert.equal(JSON.parse(await page.save()).nodes.find(node => node.type === 'Text').text, 'Hi you');
+  },
+
+  async 'a click on a letter selects the text'(page) {
+    await page.openFile('text.procsdf', makeScene('I').replace('"yaw":30', '"yaw":0').replace('[2,0,3.46]', '[0,0,4]'));
+    await page.waitForPicture();
+    const { x, y, width, height } = await page.findArea('Picture');
+    await page.click([x + width * 0.75, y + height * 0.5]);
+    assert.deepEqual(await page.findAll('Move freely'), []);
+    await page.click([x + width * 0.5, y + height * 0.5]);
+    await page.findArea('Move freely');
+  },
 };

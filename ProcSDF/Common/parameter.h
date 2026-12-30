@@ -12,6 +12,7 @@ struct Motion
 		SPIN, // one way, and then it starts over
 		BOUNCE, // like a ball on the ground
 		DRIFT, // wanders around
+		PULSE, // like a heart: a quick beat, and then slowly back
 		COUNT
 	};
 
@@ -25,6 +26,12 @@ struct Motion
 
 	// How far it is on the way from m_from to m_to at a moment of the loop. Both go from 0 to 1.
 	float getProgress(float p_moment) const;
+	float getValue(float p_moment) const
+	{
+		return m_from + (m_to - m_from) * getProgress(p_moment);
+	}
+	// The moment closest to another one where it is this far on its way.
+	float findMoment(float p_progress, float p_closeTo) const;
 
 	// What the kinds are called in files.
 	static const char* getName(Kind p_kind);
@@ -71,7 +78,7 @@ struct Parameter
 		SWITCH, // 0 or 1
 		ANGLE, // in degrees. The shader gets the cosine and sine.
 		VECTOR, // x, y and z
-		COLOR // red, green and blue. When it moves, all three have the same motion.
+		COLOR // red, green and blue. When it moves, all three do.
 	};
 
 	// Names it in files and in the shader, so it has to stay the same.

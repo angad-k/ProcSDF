@@ -16,6 +16,7 @@ add_executable(ProcSDF
 	ProcSDF/Common/Clipboard.cpp
 	ProcSDF/Common/Examples.cpp
 	ProcSDF/Common/History.cpp
+	ProcSDF/Common/MotionMaker.cpp
 	ProcSDF/Common/OldProjects.cpp
 	ProcSDF/Common/os.cpp
 	ProcSDF/Common/parameter.cpp
@@ -24,22 +25,34 @@ add_executable(ProcSDF
 	ProcSDF/Common/Timeline.cpp
 	ProcSDF/Common/WebInterface.cpp
 	ProcSDF/Common/WindowsInterface.cpp
+	ProcSDF/GUI/AddMenu.cpp
+	ProcSDF/GUI/ColorPicker.cpp
+	ProcSDF/GUI/Dialogs.cpp
+	ProcSDF/GUI/Field.cpp
 	ProcSDF/GUI/Fonts.cpp
 	ProcSDF/GUI/GUI.cpp
+	ProcSDF/GUI/Handles.cpp
 	ProcSDF/GUI/Inspector.cpp
 	ProcSDF/GUI/ItemFinder.cpp
+	ProcSDF/GUI/MotionCard.cpp
+	ProcSDF/GUI/NodeActions.cpp
 	ProcSDF/GUI/NodeEditor.cpp
+	ProcSDF/GUI/NodePainter.cpp
 	ProcSDF/GUI/ParameterEditor.cpp
+	ProcSDF/GUI/PictureView.cpp
 	ProcSDF/GUI/PlayBar.cpp
 	ProcSDF/GUI/Theme.cpp
+	ProcSDF/GUI/TopBar.cpp
 	ProcSDF/GUI/VideoDialog.cpp
 	ProcSDF/Rendering/Camera.cpp
 	ProcSDF/Rendering/Renderer.cpp
 	ProcSDF/Rendering/ShaderGenerator.cpp
 	ProcSDF/Rendering/TextAtlas.cpp
+	ProcSDF/Scene/Extent.cpp
 	ProcSDF/Scene/Material.cpp
 	ProcSDF/Scene/Node.cpp
 	ProcSDF/Scene/NodeType.cpp
+	ProcSDF/Scene/Placement.cpp
 	ProcSDF/Scene/Scene.cpp
 	ProcSDF/Scene/Settings.cpp
 	ProcSDF/Scene/Surprise.cpp
@@ -50,7 +63,6 @@ add_executable(ProcSDF
 	ProcSDF/Vendor/Include/ImGUI/imgui_impl_opengl3.cpp
 	ProcSDF/Vendor/Include/ImGUI/imgui_tables.cpp
 	ProcSDF/Vendor/Include/ImGUI/imgui_widgets.cpp
-	ProcSDF/Vendor/Include/ImGUI/imnodes.cpp
 	ProcSDF/Vendor/Include/LodePNG/lodepng.cpp
 )
 target_include_directories(ProcSDF PRIVATE ProcSDF)
@@ -60,10 +72,6 @@ if(NOT MSVC)
 	get_target_property(SOURCES ProcSDF SOURCES)
 	list(FILTER SOURCES INCLUDE REGEX Vendor)
 	set_source_files_properties(${SOURCES} PROPERTIES COMPILE_OPTIONS -w)
-endif()
-if(NOT WIN32)
-	# Only Windows has this variant.
-	set_property(SOURCE ProcSDF/Vendor/Include/ImGUI/imnodes.cpp PROPERTY COMPILE_DEFINITIONS sscanf_s=sscanf)
 endif()
 
 if(EMSCRIPTEN)
@@ -91,14 +99,14 @@ else()
 	target_sources(ProcSDF PRIVATE ProcSDF/glad.c)
 	target_include_directories(ProcSDF PRIVATE ProcSDF/Vendor/Desktop)
 	if(MSVC)
-		target_link_libraries(ProcSDF PRIVATE ${PROJECT_SOURCE_DIR}/ProcSDF/Vendor/Libs/glfw3.lib opengl32 comdlg32 ole32)
+		target_link_libraries(ProcSDF PRIVATE ${PROJECT_SOURCE_DIR}/ProcSDF/Vendor/Libs/glfw3.lib opengl32 comdlg32 ole32 shell32)
 		# The library was built with the release version of the C runtime.
 		set_target_properties(ProcSDF PROPERTIES MSVC_RUNTIME_LIBRARY MultiThreadedDLL)
 	else()
 		find_package(glfw3 3.3 REQUIRED)
 		target_link_libraries(ProcSDF PRIVATE glfw)
 		if(WIN32)
-			target_link_libraries(ProcSDF PRIVATE opengl32 comdlg32 ole32 uuid)
+			target_link_libraries(ProcSDF PRIVATE opengl32 comdlg32 ole32 shell32 uuid)
 		endif()
 	endif()
 endif()

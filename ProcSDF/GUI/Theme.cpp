@@ -56,6 +56,18 @@ const char* theme::getIcon(const NodeType& p_type)
 	return p_type.m_isCustom || l_icon == s_icons.end() ? ICON_PUZZLE_PIECE : l_icon->second;
 }
 
+const char* theme::getIcon(const SettingGroup& p_group)
+{
+	static const std::map<std::string, const char*> s_icons = {
+		{ "sky", ICON_CLOUD_SUN }, { "sun", ICON_SUN }, { "light", ICON_SUN }, { "lamp", ICON_LIGHTBULB }, { "camera", ICON_CAMERA },
+		{ "lens", ICON_APERTURE }, { "focus", ICON_APERTURE }, { "ground", ICON_MOUNTAINS }, { "floor", ICON_MOUNTAINS },
+		{ "fog", ICON_WIND }, { "look", ICON_PALETTE }, { "style", ICON_PALETTE }, { "colors", ICON_PALETTE }, { "picture", ICON_IMAGE },
+		{ "quality", ICON_GEAR_SIX }, { "debug", ICON_BUG },
+	};
+	const auto l_icon = s_icons.find(p_group.m_key);
+	return l_icon == s_icons.end() ? ICON_SLIDERS_HORIZONTAL : l_icon->second;
+}
+
 const char* theme::getIcon(MaterialKind p_kind)
 {
 	switch (p_kind)
@@ -186,7 +198,11 @@ void theme::popFont()
 
 static ImFont* getFontFor(float p_size, bool p_isBold)
 {
-	return p_size > theme::TEXT_SIZE * 1.15f ? (p_isBold ? s_largeBold : s_largeRegular) : (p_isBold ? s_bold : s_regular);
+	if (p_size > theme::TEXT_SIZE * 1.15f)
+	{
+		return p_isBold ? s_largeBold : s_largeRegular;
+	}
+	return p_isBold ? s_bold : p_size < 17.0f ? s_small : s_regular;
 }
 
 ImVec2 theme::getTextSize(const std::string& p_text, float p_size, bool p_isBold)
@@ -204,6 +220,25 @@ void theme::drawTextCentered(ImDrawList* p_drawList, const ImVec2& p_middle, ImU
 	drawText(p_drawList, p_middle - getTextSize(p_text, p_size, p_isBold) * 0.5f, p_color, p_text, p_size, p_isBold);
 }
 
+std::string theme::shorten(const std::string& p_text, float p_width, float p_size, bool p_isBold)
+{
+	const ImFont* l_font = getFontFor(p_size, p_isBold);
+	const char* l_end = nullptr;
+	const char* l_textEnd = p_text.c_str() + p_text.size();
+	if (l_font->CalcTextSizeA(p_size, FLT_MAX, 0.0f, p_text.c_str(), l_textEnd).x <= p_width)
+	{
+		return p_text;
+	}
+	const std::string l_dots = "\xe2\x80\xa6";
+	l_font->CalcTextSizeA(p_size, std::max(p_width - getTextSize(l_dots, p_size, p_isBold).x, 1.0f), 0.0f, p_text.c_str(), l_textEnd, &l_end);
+	std::string l_text(p_text.c_str(), l_end);
+	while (!l_text.empty() && (l_text.back() == ' ' || l_text.back() == ',' || l_text.back() == '.'))
+	{
+		l_text.pop_back();
+	}
+	return l_text + l_dots;
+}
+
 // ANIMATIONS
 
 struct Animation
@@ -214,6 +249,7 @@ struct Animation
 };
 static std::unordered_map<ImGuiID, Animation> s_animations;
 static bool s_isAnimating = false;
+static bool s_isAnimated = true;
 
 void theme::startFrame()
 {
@@ -244,36 +280,56 @@ static Animation& getAnimation(ImGuiID p_ID, float p_start)
 float theme::animate(ImGuiID p_ID, float p_target, float p_start, float p_speed)
 {
 	Animation& l_animation = getAnimation(p_ID, p_start);
-	l_animation.m_value += (p_target - l_animation.m_value) * (1.0f - std::exp(-p_speed * std::min(ImGui::GetIO().DeltaTime, 0.05f)));
-	if (std::fabs(p_target - l_animation.m_value) < 0.003f)
-	{
-		l_animation.m_value = p_target;
-	}
-	s_isAnimating |= l_animation.m_value != p_target;
+	approach(l_animation.m_value, p_target, p_speed);
 	return l_animation.m_value;
 }
 
 float theme::spring(ImGuiID p_ID, float p_target, float p_start)
 {
 	Animation& l_animation = getAnimation(p_ID, p_start);
+	spring(l_animation.m_value, l_animation.m_velocity, p_target);
+	return l_animation.m_value;
+}
+
+void theme::approach(float& p_value, float p_target, float p_speed, float p_precision)
+{
+	p_value += (p_target - p_value) * (1.0f - std::exp(-p_speed * std::min(ImGui::GetIO().DeltaTime, 0.05f)));
+	if (std::fabs(p_target - p_value) < p_precision || !s_isAnimated)
+	{
+		p_value = p_target;
+	}
+	s_isAnimating |= p_value != p_target;
+}
+
+void theme::spring(float& p_value, float& p_velocity, float p_target)
+{
 	const float l_step = 1.0f / 240.0f;
 	for (float l_time = std::min(ImGui::GetIO().DeltaTime, 0.05f); l_time > 0.0f; l_time -= l_step)
 	{
-		l_animation.m_velocity += (380.0f * (p_target - l_animation.m_value) - 24.0f * l_animation.m_velocity) * l_step;
-		l_animation.m_value += l_animation.m_velocity * l_step;
+		p_velocity += (380.0f * (p_target - p_value) - 24.0f * p_velocity) * l_step;
+		p_value += p_velocity * l_step;
 	}
-	if (std::fabs(p_target - l_animation.m_value) < 0.003f && std::fabs(l_animation.m_velocity) < 0.03f)
+	if ((std::fabs(p_target - p_value) < 0.003f && std::fabs(p_velocity) < 0.03f) || !s_isAnimated)
 	{
-		l_animation.m_value = p_target;
-		l_animation.m_velocity = 0.0f;
+		p_value = p_target;
+		p_velocity = 0.0f;
 	}
-	s_isAnimating |= l_animation.m_value != p_target;
-	return l_animation.m_value;
+	s_isAnimating |= p_value != p_target;
+}
+
+void theme::requestFrame()
+{
+	s_isAnimating = true;
 }
 
 bool theme::isAnimating()
 {
 	return s_isAnimating;
+}
+
+void theme::setAnimated(bool p_isAnimated)
+{
+	s_isAnimated = p_isAnimated;
 }
 
 // WIDGETS
@@ -314,7 +370,7 @@ bool theme::button(const std::string& p_label, Look p_look, float p_width)
 		l_drawList->AddRectFilled(ImVec2(l_rect.Min.x, l_rect.Min.y + BUTTON_DEPTH), l_rect.Max, ImGui::GetColorU32(mix(l_color, rgb(0x0D0A1A), 0.4f)), FIELD_ROUNDING + 2.0f);
 	}
 	l_drawList->AddRectFilled(l_rect.Min + l_down, l_max + l_down, ImGui::GetColorU32(l_front), FIELD_ROUNDING + 2.0f);
-	const ImU32 l_textColor = p_look == Look::PRIMARY || p_look == Look::DANGER ? rgb(0x2A0F1E) : l_isQuiet ? mix(QUIET, TEXT, l_hover) : TEXT;
+	const ImU32 l_textColor = p_look == Look::PRIMARY || p_look == Look::DANGER ? INK : l_isQuiet ? mix(QUIET, TEXT, l_hover) : TEXT;
 	drawTextCentered(l_drawList, (l_rect.Min + l_max) * 0.5f + l_down, l_textColor, l_text, TEXT_SIZE, true);
 	ItemFinder::add(p_label, l_rect.Min, l_rect.Max);
 	return l_isPressed;
@@ -341,10 +397,40 @@ bool theme::iconButton(const char* p_icon, const std::string& p_name, bool p_isO
 
 	const ImU32 l_background = p_isOn ? PINK : fade(HOVER, l_hover);
 	l_window->DrawList->AddRectFilled(l_rect.Min, l_rect.Max, ImGui::GetColorU32(l_background), FIELD_ROUNDING);
-	drawTextCentered(l_window->DrawList, l_rect.GetCenter(), p_isOn ? rgb(0x2A0F1E) : mix(QUIET, TEXT, l_hover), p_icon, p_size * 0.6f * l_scale);
+	drawTextCentered(l_window->DrawList, l_rect.GetCenter(), p_isOn ? INK : mix(QUIET, TEXT, l_hover), p_icon, p_size * 0.6f * l_scale);
 	ItemFinder::add(p_name, l_rect.Min, l_rect.Max);
 	const std::string l_name = p_name.substr(0, p_name.find("##"));
 	tooltip(p_shortcut.empty() ? l_name : l_name + "  (" + p_shortcut + ")");
+	return l_isPressed;
+}
+
+bool theme::chip(const char* p_icon, const std::string& p_label, bool p_isOn, float p_width)
+{
+	ImGuiWindow* l_window = ImGui::GetCurrentWindow();
+	if (l_window->SkipItems)
+	{
+		return false;
+	}
+	const ImGuiID l_ID = l_window->GetID(p_label.c_str());
+	const std::string l_text = p_label.substr(0, p_label.find("##"));
+	const float l_iconWidth = 24.0f, l_textWidth = getTextSize(l_text).x;
+	const ImVec2 l_size = ImGui::CalcItemSize(ImVec2(p_width, 0.0f), l_iconWidth + l_textWidth + 20.0f, ROW_SIZE);
+	const ImRect l_rect(l_window->DC.CursorPos, l_window->DC.CursorPos + l_size);
+	ImGui::ItemSize(l_size);
+	if (!ImGui::ItemAdd(l_rect, l_ID))
+	{
+		return false;
+	}
+	bool l_isHovered, l_isHeld;
+	const bool l_isPressed = ImGui::ButtonBehavior(l_rect, l_ID, &l_isHovered, &l_isHeld);
+	const float l_hover = animate(l_ID, l_isHovered ? 1.0f : 0.0f, 0.0f);
+	const float l_state = animate(ImHashStr("on", 0, l_ID), p_isOn ? 1.0f : 0.0f, p_isOn ? 1.0f : 0.0f);
+	const ImU32 l_textColor = mix(mix(QUIET, TEXT, l_hover), INK, l_state);
+	l_window->DrawList->AddRectFilled(l_rect.Min, l_rect.Max, ImGui::GetColorU32(mix(mix(FIELD, HOVER, l_hover), PINK, l_state)), ROW_SIZE * 0.5f);
+	const float l_left = l_rect.GetCenter().x - (l_iconWidth + l_textWidth) * 0.5f;
+	drawTextCentered(l_window->DrawList, ImVec2(l_left + 9.0f, l_rect.GetCenter().y), l_textColor, p_icon);
+	drawText(l_window->DrawList, ImVec2(l_left + l_iconWidth, l_rect.GetCenter().y - TEXT_SIZE * 0.5f), l_textColor, l_text);
+	ItemFinder::add(p_label, l_rect.Min, l_rect.Max);
 	return l_isPressed;
 }
 
@@ -389,7 +475,7 @@ void theme::tooltip(const std::string& p_text)
 	if (GImGui->HoveredIdTimer < 0.45f && GImGui->HoveredId != 0)
 	{
 		// Frames only come when something needs them.
-		s_isAnimating = true;
+		requestFrame();
 		return;
 	}
 	ImGui::PushStyleVar(ImGuiStyleVar_WindowPadding, ImVec2(12.0f, 8.0f));
@@ -444,6 +530,10 @@ bool theme::beginMenu(const char* p_ID, float p_width)
 	{
 		pushAppearance();
 		ImGui::PushStyleVar(ImGuiStyleVar_ItemSpacing, ImVec2(8.0f, 2.0f));
+		if (ImGui::IsWindowFocused(ImGuiFocusedFlags_ChildWindows) && ImGui::IsKeyPressed(ImGuiKey_Escape))
+		{
+			ImGui::CloseCurrentPopup();
+		}
 	}
 	return l_isOpen;
 }
@@ -525,6 +615,69 @@ void theme::endDialog()
 	ImGui::EndPopup();
 }
 
+bool theme::beginCard(const char* p_ID, const ImVec2& p_min, const ImVec2& p_max, float p_width, bool p_isPopup)
+{
+	if (p_isPopup && !ImGui::IsPopupOpen(p_ID))
+	{
+		return false;
+	}
+	// Where a card goes depends on how high it was in the last frame.
+	static std::unordered_map<ImGuiID, float> s_heights;
+	float& l_height = s_heights[ImGui::GetID(p_ID)];
+
+	const float l_gap = 24.0f, l_margin = 8.0f, l_middle = (p_min.y + p_max.y) * 0.5f;
+	const ImVec2 l_screen = ImGui::GetIO().DisplaySize;
+	const ImVec2 l_end = l_screen - ImVec2(p_width + l_margin, l_height + l_margin);
+	const bool l_isRight = p_max.x + l_gap <= l_end.x;
+	const bool l_isBeside = l_isRight || p_min.x - l_gap - p_width >= l_margin;
+	ImVec2 l_position(l_isRight ? p_max.x + l_gap : p_min.x - l_gap - p_width, l_middle - 48.0f);
+	if (!l_isBeside)
+	{
+		l_position = ImVec2(p_min.x, p_max.y + l_margin <= l_end.y ? p_max.y + l_margin : p_min.y - l_margin - l_height);
+	}
+	l_position = ImVec2(std::round(std::max(std::min(l_position.x, l_end.x), l_margin)), std::round(std::max(std::min(l_position.y, l_end.y), l_margin)));
+	ImGui::SetNextWindowPos(l_position);
+	ImGui::SetNextWindowSize(ImVec2(p_width, 0.0f));
+
+	const ImGuiWindowFlags l_flags = ImGuiWindowFlags_NoTitleBar | ImGuiWindowFlags_NoResize | ImGuiWindowFlags_NoMove | ImGuiWindowFlags_NoSavedSettings
+		| ImGuiWindowFlags_NoScrollbar | ImGuiWindowFlags_NoScrollWithMouse;
+	ImGui::PushStyleColor(ImGuiCol_WindowBg, PANEL);
+	const bool l_isOpen = p_isPopup ? ImGui::BeginPopup(p_ID, l_flags) : ImGui::Begin(p_ID, nullptr, l_flags);
+	ImGui::PopStyleColor();
+	if (!l_isOpen)
+	{
+		if (!p_isPopup)
+		{
+			ImGui::End();
+		}
+		return false;
+	}
+	l_height = ImGui::GetWindowHeight();
+	pushAppearance();
+	if (l_isBeside && l_middle > l_position.y + CARD_ROUNDING + 9.0f && l_middle < l_position.y + l_height - CARD_ROUNDING - 9.0f)
+	{
+		const float l_side = l_isRight ? l_position.x + 1.0f : l_position.x + p_width - 1.0f;
+		ImDrawList* l_drawList = ImGui::GetWindowDrawList();
+		l_drawList->PushClipRectFullScreen();
+		l_drawList->AddTriangleFilled(ImVec2(l_side, l_middle - 9.0f), ImVec2(l_side, l_middle + 9.0f), ImVec2(l_side + (l_isRight ? -10.0f : 10.0f), l_middle), ImGui::GetColorU32(PANEL));
+		l_drawList->PopClipRect();
+	}
+	return true;
+}
+
+void theme::endCard()
+{
+	ImGui::PopStyleVar();
+	if (ImGui::GetCurrentWindow()->Flags & ImGuiWindowFlags_Popup)
+	{
+		ImGui::EndPopup();
+	}
+	else
+	{
+		ImGui::End();
+	}
+}
+
 // DRAWING
 
 void theme::drawShadow(ImDrawList* p_drawList, const ImVec2& p_min, const ImVec2& p_max, float p_rounding, float p_size, float p_opacity)
@@ -537,6 +690,97 @@ void theme::drawShadow(ImDrawList* p_drawList, const ImVec2& p_min, const ImVec2
 		p_drawList->AddRect(p_min - l_grow + ImVec2(0.0f, l_distance * 0.35f), p_max + l_grow + ImVec2(0.0f, l_distance * 0.35f),
 			fade(IM_COL32(8, 5, 20, 255), p_opacity * l_strength * l_strength), p_rounding + l_distance, 0, 1.5f);
 	}
+}
+
+void theme::maskCorners(ImDrawList* p_drawList, const ImVec2& p_min, const ImVec2& p_max, float p_rounding, ImU32 p_color)
+{
+	const int l_steps = 8;
+	const ImU32 l_color = ImGui::GetColorU32(p_color);
+	const ImDrawListFlags l_flags = p_drawList->Flags;
+	for (int i = 0; i < 4; i++)
+	{
+		const bool l_isRight = i == 1 || i == 2, l_isBottom = i > 1;
+		const ImVec2 l_corner(l_isRight ? p_max.x : p_min.x, l_isBottom ? p_max.y : p_min.y);
+		const ImVec2 l_middle(l_corner.x + (l_isRight ? -p_rounding : p_rounding), l_corner.y + (l_isBottom ? -p_rounding : p_rounding));
+		const float l_start = IM_PI * (1.0f + 0.5f * i);
+		const auto l_getPoint = [&](int p_step) {
+			const float l_angle = l_start + 0.5f * IM_PI * p_step / l_steps;
+			return l_middle + ImVec2(std::cos(l_angle), std::sin(l_angle)) * p_rounding;
+		};
+		// Smooth edges would leave gaps between the triangles. The line on top makes the curve smooth again.
+		p_drawList->Flags &= ~ImDrawListFlags_AntiAliasedFill;
+		for (int j = 0; j < l_steps; j++)
+		{
+			p_drawList->AddTriangleFilled(l_corner, l_getPoint(j), l_getPoint(j + 1), l_color);
+		}
+		p_drawList->Flags = l_flags;
+		p_drawList->PathArcTo(l_middle, p_rounding + 0.25f, l_start, l_start + 0.5f * IM_PI, l_steps);
+		p_drawList->PathStroke(l_color, 0, 1.5f);
+	}
+}
+
+// Two balls that melt into each other, because that is what the app is about.
+void theme::drawLogo(ImDrawList* p_drawList, const ImVec2& p_middle, float p_radius)
+{
+	struct Ball
+	{
+		ImVec2 m_middle;
+		float m_radius;
+		ImU32 m_color;
+	};
+	static const Ball s_balls[2] = { { ImVec2(-0.27f, 0.21f), 0.66f, PINK }, { ImVec2(0.46f, -0.44f), 0.40f, YELLOW } };
+	static const int POINTS = 64;
+	static ImVec2 s_outline[POINTS];
+	static ImU32 s_colors[POINTS];
+	static bool s_isReady = false;
+	if (!s_isReady)
+	{
+		// Goes outwards from the middle until the distance to both of them together is 0.
+		for (int i = 0; i < POINTS; i++)
+		{
+			const float l_angle = 2.0f * IM_PI * i / POINTS;
+			const ImVec2 l_direction(std::cos(l_angle), std::sin(l_angle));
+			float l_part = 0.0f;
+			for (float l_reach = 0.0f; l_reach < 2.0f; l_reach += 0.002f)
+			{
+				float l_distances[2];
+				for (int j = 0; j < 2; j++)
+				{
+					const ImVec2 l_offset = l_direction * l_reach - s_balls[j].m_middle;
+					l_distances[j] = std::sqrt(ImLengthSqr(l_offset)) - s_balls[j].m_radius;
+				}
+				const float l_blend = 0.38f;
+				l_part = ImSaturate(0.5f + 0.5f * (l_distances[0] - l_distances[1]) / l_blend);
+				if (ImLerp(l_distances[0], l_distances[1], l_part) - l_blend * l_part * (1.0f - l_part) > 0.0f)
+				{
+					break;
+				}
+				s_outline[i] = l_direction * l_reach;
+			}
+			s_colors[i] = mix(s_balls[0].m_color, s_balls[1].m_color, l_part);
+		}
+		s_isReady = true;
+	}
+
+	// A fan around the middle. The points outside of it are transparent, which makes the edge smooth.
+	const ImVec2 l_uv = p_drawList->_Data->TexUvWhitePixel;
+	const ImDrawIdx l_first = (ImDrawIdx)p_drawList->_VtxCurrentIdx;
+	p_drawList->PrimReserve(POINTS * 9, POINTS * 2 + 1);
+	p_drawList->PrimWriteVtx(p_middle, l_uv, ImGui::GetColorU32(mix(PINK, YELLOW, 0.35f)));
+	for (int i = 0; i < POINTS; i++)
+	{
+		const ImVec2 l_point = s_outline[i] * p_radius;
+		const ImVec2 l_out = l_point * (0.6f * ImInvLength(l_point, 1.0f));
+		p_drawList->PrimWriteVtx(p_middle + l_point - l_out, l_uv, ImGui::GetColorU32(s_colors[i]));
+		p_drawList->PrimWriteVtx(p_middle + l_point + l_out, l_uv, ImGui::GetColorU32(fade(s_colors[i], 0.0f)));
+		const int l_here = 1 + 2 * i, l_next = 1 + 2 * ((i + 1) % POINTS);
+		for (int l_index : { 0, l_here, l_next, l_here, l_here + 1, l_next + 1, l_here, l_next + 1, l_next })
+		{
+			p_drawList->PrimWriteIdx((ImDrawIdx)(l_first + l_index));
+		}
+	}
+	p_drawList->AddCircleFilled(p_middle + ImVec2(-0.50f, -0.02f) * p_radius, 0.13f * p_radius, ImGui::GetColorU32(fade(IM_COL32_WHITE, 0.85f)));
+	p_drawList->AddCircleFilled(p_middle + ImVec2(0.36f, -0.58f) * p_radius, 0.08f * p_radius, ImGui::GetColorU32(fade(IM_COL32_WHITE, 0.85f)));
 }
 
 void theme::drawBall(ImDrawList* p_drawList, const ImVec2& p_middle, float p_radius, const Material& p_material)

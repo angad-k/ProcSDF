@@ -30,8 +30,9 @@ struct NodeType
 	std::vector<Parameter> m_parameters;
 	// More words that people may look for.
 	std::string m_keywords;
-	// Whether a transform also changes the distance. Its function then gets the scale and limit of transforms.fs.
-	bool m_changesDistance = false;
+	// In how many places a transform may look for the shape that goes in, for instance for every copy that it makes.
+	// 0 when it only moves the position. The others can also change the distance. See transforms.fs.
+	int m_lookups = 0;
 	// Whether its function comes from a GLSL file that someone opened.
 	bool m_isCustom = false;
 	// Whether nodes have a text. Their function then gets its place in the TextAtlas before the parameters.

@@ -2,6 +2,7 @@
 #include <map>
 #include <set>
 #include <string>
+#include "ImGUI/imgui.h"
 #include "Common/gl.h"
 #include "Common/parameter.h"
 
@@ -41,4 +42,6 @@ public:
 	void bind(GLuint p_program) const;
 	// Where a text is, for the shader.
 	Uniform getPlace(const std::string& p_uniformName, const std::string& p_text) const;
+	// How much room a text needs to both sides and up and down, when its capital letters are 1 high.
+	static ImVec2 getReach(const std::string& p_text);
 };

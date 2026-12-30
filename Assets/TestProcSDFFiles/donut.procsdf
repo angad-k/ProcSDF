@@ -1,0 +1,1158 @@
+{
+	"version": 3,
+	"loop": 10,
+	"camera": {
+		"origin": [
+			0,
+			3.0405,
+			5.8261
+		],
+		"yaw": 0,
+		"pitch": 20,
+		"distance": 6.2
+	},
+	"settings": {
+		"sky": {
+			"top": [
+				0.541,
+				0.827,
+				0.902
+			],
+			"bottom": [
+				1,
+				0.945,
+				0.957
+			]
+		},
+		"sun": {
+			"color": [
+				1,
+				0.949,
+				0.871
+			],
+			"direction": -40,
+			"height": 50,
+			"strength": 1.2,
+			"size": 4
+		},
+		"ground": {
+			"show": 1,
+			"height": 0,
+			"color": [
+				0.749,
+				0.914,
+				0.925
+			],
+			"shine": 0.2
+		},
+		"camera": {
+			"focal": 2
+		}
+	},
+	"nodes": [
+		{
+			"id": 0,
+			"type": "Sphere",
+			"values": {
+				"radius": 0.34
+			}
+		},
+		{
+			"id": 1,
+			"type": "Translation",
+			"inputs": [
+				0
+			],
+			"values": {
+				"offset": [
+					1.237,
+					0.05,
+					0.883
+				]
+			}
+		},
+		{
+			"id": 2,
+			"type": "Sphere",
+			"values": {
+				"radius": 0.32
+			}
+		},
+		{
+			"id": 3,
+			"type": "Translation",
+			"inputs": [
+				2
+			],
+			"values": {
+				"offset": [
+					1.407,
+					0.1,
+					0.389
+				]
+			}
+		},
+		{
+			"id": 4,
+			"type": "Sphere",
+			"values": {
+				"radius": 0.3
+			}
+		},
+		{
+			"id": 5,
+			"type": "Translation",
+			"inputs": [
+				4
+			],
+			"values": {
+				"offset": [
+					0.885,
+					0.12,
+					1.211
+				]
+			}
+		},
+		{
+			"id": 6,
+			"type": "Union",
+			"inputs": [
+				1,
+				3
+			]
+		},
+		{
+			"id": 7,
+			"type": "Union",
+			"inputs": [
+				6,
+				5
+			]
+		},
+		{
+			"id": 8,
+			"type": "Torus",
+			"values": {
+				"radius": 1,
+				"tube": 0.46
+			}
+		},
+		{
+			"id": 9,
+			"type": "Subtraction",
+			"inputs": [
+				8,
+				7
+			],
+			"values": {
+				"blend": 0.03
+			}
+		},
+		{
+			"id": 10,
+			"type": "Rotation_Y",
+			"inputs": [
+				9
+			],
+			"values": {
+				"angle": {
+					"value": 0,
+					"motion": "spin",
+					"from": 0,
+					"to": 360,
+					"repeats": 1,
+					"offset": 0
+				}
+			}
+		},
+		{
+			"id": 11,
+			"type": "Rotation_X",
+			"inputs": [
+				10
+			],
+			"values": {
+				"angle": 24
+			}
+		},
+		{
+			"id": 12,
+			"type": "Translation",
+			"inputs": [
+				11
+			],
+			"values": {
+				"offset": [
+					0,
+					{
+						"value": 1.05,
+						"motion": "swing",
+						"from": 0.98,
+						"to": 1.12,
+						"repeats": 1,
+						"offset": 0
+					},
+					0
+				]
+			}
+		},
+		{
+			"id": 13,
+			"type": "Object node",
+			"inputs": [
+				12
+			],
+			"material": 0
+		},
+		{
+			"id": 14,
+			"type": "Torus",
+			"values": {
+				"radius": 1,
+				"tube": 0.5
+			}
+		},
+		{
+			"id": 15,
+			"type": "Box",
+			"values": {
+				"size": [
+					4,
+					1.2,
+					4
+				]
+			}
+		},
+		{
+			"id": 16,
+			"type": "Translation",
+			"inputs": [
+				15
+			],
+			"values": {
+				"offset": [
+					0,
+					0.72,
+					0
+				]
+			}
+		},
+		{
+			"id": 17,
+			"type": "Intersection",
+			"inputs": [
+				14,
+				16
+			],
+			"values": {
+				"blend": 0.06
+			}
+		},
+		{
+			"id": 18,
+			"type": "Capsule",
+			"values": {
+				"start": [
+					1.352,
+					0.2,
+					0.274
+				],
+				"end": [
+					1.441,
+					-0.02,
+					0.292
+				],
+				"radius": 0.09
+			}
+		},
+		{
+			"id": 19,
+			"type": "Capsule",
+			"values": {
+				"start": [
+					0.302,
+					0.2,
+					1.346
+				],
+				"end": [
+					0.322,
+					-0.12,
+					1.434
+				],
+				"radius": 0.09
+			}
+		},
+		{
+			"id": 20,
+			"type": "Capsule",
+			"values": {
+				"start": [
+					-0.812,
+					0.2,
+					1.116
+				],
+				"end": [
+					-0.865,
+					0.02,
+					1.188
+				],
+				"radius": 0.09
+			}
+		},
+		{
+			"id": 21,
+			"type": "Capsule",
+			"values": {
+				"start": [
+					-1.38,
+					0.2,
+					-0.012
+				],
+				"end": [
+					-1.47,
+					-0.16,
+					-0.012
+				],
+				"radius": 0.09
+			}
+		},
+		{
+			"id": 22,
+			"type": "Capsule",
+			"values": {
+				"start": [
+					-0.553,
+					0.2,
+					-1.264
+				],
+				"end": [
+					-0.589,
+					0,
+					-1.347
+				],
+				"radius": 0.09
+			}
+		},
+		{
+			"id": 23,
+			"type": "Capsule",
+			"values": {
+				"start": [
+					0.821,
+					0.2,
+					-1.109
+				],
+				"end": [
+					0.875,
+					-0.1,
+					-1.181
+				],
+				"radius": 0.09
+			}
+		},
+		{
+			"id": 24,
+			"type": "Union",
+			"inputs": [
+				17,
+				18
+			],
+			"values": {
+				"blend": 0.12
+			}
+		},
+		{
+			"id": 25,
+			"type": "Union",
+			"inputs": [
+				24,
+				19
+			],
+			"values": {
+				"blend": 0.12
+			}
+		},
+		{
+			"id": 26,
+			"type": "Union",
+			"inputs": [
+				25,
+				20
+			],
+			"values": {
+				"blend": 0.12
+			}
+		},
+		{
+			"id": 27,
+			"type": "Union",
+			"inputs": [
+				26,
+				21
+			],
+			"values": {
+				"blend": 0.12
+			}
+		},
+		{
+			"id": 28,
+			"type": "Union",
+			"inputs": [
+				27,
+				22
+			],
+			"values": {
+				"blend": 0.12
+			}
+		},
+		{
+			"id": 29,
+			"type": "Union",
+			"inputs": [
+				28,
+				23
+			],
+			"values": {
+				"blend": 0.12
+			}
+		},
+		{
+			"id": 30,
+			"type": "Subtraction",
+			"inputs": [
+				29,
+				7
+			],
+			"values": {
+				"blend": 0.02
+			}
+		},
+		{
+			"id": 31,
+			"type": "Rotation_Y",
+			"inputs": [
+				30
+			],
+			"values": {
+				"angle": {
+					"value": 0,
+					"motion": "spin",
+					"from": 0,
+					"to": 360,
+					"repeats": 1,
+					"offset": 0
+				}
+			}
+		},
+		{
+			"id": 32,
+			"type": "Rotation_X",
+			"inputs": [
+				31
+			],
+			"values": {
+				"angle": 24
+			}
+		},
+		{
+			"id": 33,
+			"type": "Translation",
+			"inputs": [
+				32
+			],
+			"values": {
+				"offset": [
+					0,
+					{
+						"value": 1.05,
+						"motion": "swing",
+						"from": 0.98,
+						"to": 1.12,
+						"repeats": 1,
+						"offset": 0
+					},
+					0
+				]
+			}
+		},
+		{
+			"id": 34,
+			"type": "Object node",
+			"inputs": [
+				33
+			],
+			"material": 1
+		},
+		{
+			"id": 35,
+			"type": "Capsule",
+			"values": {
+				"start": [
+					0.944,
+					0.51,
+					-0.046
+				],
+				"end": [
+					1.054,
+					0.51,
+					-0.046
+				],
+				"radius": 0.028
+			}
+		},
+		{
+			"id": 36,
+			"type": "Capsule",
+			"values": {
+				"start": [
+					-1.186,
+					0.452,
+					-0.195
+				],
+				"end": [
+					-1.26,
+					0.452,
+					-0.113
+				],
+				"radius": 0.028
+			}
+		},
+		{
+			"id": 37,
+			"type": "Capsule",
+			"values": {
+				"start": [
+					0.737,
+					0.451,
+					0.279
+				],
+				"end": [
+					0.725,
+					0.451,
+					0.169
+				],
+				"radius": 0.028
+			}
+		},
+		{
+			"id": 38,
+			"type": "Capsule",
+			"values": {
+				"start": [
+					-0.942,
+					0.51,
+					-0.485
+				],
+				"end": [
+					-0.852,
+					0.51,
+					-0.421
+				],
+				"radius": 0.028
+			}
+		},
+		{
+			"id": 39,
+			"type": "Union",
+			"inputs": [
+				35,
+				36
+			]
+		},
+		{
+			"id": 40,
+			"type": "Union",
+			"inputs": [
+				39,
+				37
+			]
+		},
+		{
+			"id": 41,
+			"type": "Union",
+			"inputs": [
+				40,
+				38
+			]
+		},
+		{
+			"id": 42,
+			"type": "Rotation_Y",
+			"inputs": [
+				41
+			],
+			"values": {
+				"angle": {
+					"value": 0,
+					"motion": "spin",
+					"from": 0,
+					"to": 360,
+					"repeats": 1,
+					"offset": 0
+				}
+			}
+		},
+		{
+			"id": 43,
+			"type": "Rotation_X",
+			"inputs": [
+				42
+			],
+			"values": {
+				"angle": 24
+			}
+		},
+		{
+			"id": 44,
+			"type": "Translation",
+			"inputs": [
+				43
+			],
+			"values": {
+				"offset": [
+					0,
+					{
+						"value": 1.05,
+						"motion": "swing",
+						"from": 0.98,
+						"to": 1.12,
+						"repeats": 1,
+						"offset": 0
+					},
+					0
+				]
+			}
+		},
+		{
+			"id": 45,
+			"type": "Object node",
+			"inputs": [
+				44
+			],
+			"material": 2
+		},
+		{
+			"id": 46,
+			"type": "Capsule",
+			"values": {
+				"start": [
+					-0.861,
+					0.454,
+					0.818
+				],
+				"end": [
+					-0.875,
+					0.454,
+					0.928
+				],
+				"radius": 0.028
+			}
+		},
+		{
+			"id": 47,
+			"type": "Capsule",
+			"values": {
+				"start": [
+					0.658,
+					0.45,
+					-0.399
+				],
+				"end": [
+					0.586,
+					0.45,
+					-0.483
+				],
+				"radius": 0.028
+			}
+		},
+		{
+			"id": 48,
+			"type": "Capsule",
+			"values": {
+				"start": [
+					-0.965,
+					0.51,
+					0.434
+				],
+				"end": [
+					-0.855,
+					0.51,
+					0.436
+				],
+				"radius": 0.028
+			}
+		},
+		{
+			"id": 49,
+			"type": "Capsule",
+			"values": {
+				"start": [
+					1.219,
+					0.455,
+					-0.373
+				],
+				"end": [
+					1.145,
+					0.455,
+					-0.293
+				],
+				"radius": 0.028
+			}
+		},
+		{
+			"id": 50,
+			"type": "Union",
+			"inputs": [
+				46,
+				47
+			]
+		},
+		{
+			"id": 51,
+			"type": "Union",
+			"inputs": [
+				50,
+				48
+			]
+		},
+		{
+			"id": 52,
+			"type": "Union",
+			"inputs": [
+				51,
+				49
+			]
+		},
+		{
+			"id": 53,
+			"type": "Rotation_Y",
+			"inputs": [
+				52
+			],
+			"values": {
+				"angle": {
+					"value": 0,
+					"motion": "spin",
+					"from": 0,
+					"to": 360,
+					"repeats": 1,
+					"offset": 0
+				}
+			}
+		},
+		{
+			"id": 54,
+			"type": "Rotation_X",
+			"inputs": [
+				53
+			],
+			"values": {
+				"angle": 24
+			}
+		},
+		{
+			"id": 55,
+			"type": "Translation",
+			"inputs": [
+				54
+			],
+			"values": {
+				"offset": [
+					0,
+					{
+						"value": 1.05,
+						"motion": "swing",
+						"from": 0.98,
+						"to": 1.12,
+						"repeats": 1,
+						"offset": 0
+					},
+					0
+				]
+			}
+		},
+		{
+			"id": 56,
+			"type": "Object node",
+			"inputs": [
+				55
+			],
+			"material": 3
+		},
+		{
+			"id": 57,
+			"type": "Capsule",
+			"values": {
+				"start": [
+					0.083,
+					0.449,
+					-0.746
+				],
+				"end": [
+					-0.023,
+					0.449,
+					-0.774
+				],
+				"radius": 0.028
+			}
+		},
+		{
+			"id": 58,
+			"type": "Capsule",
+			"values": {
+				"start": [
+					-0.258,
+					0.51,
+					1.021
+				],
+				"end": [
+					-0.166,
+					0.51,
+					0.961
+				],
+				"radius": 0.028
+			}
+		},
+		{
+			"id": 59,
+			"type": "Capsule",
+			"values": {
+				"start": [
+					0.465,
+					0.456,
+					-1.191
+				],
+				"end": [
+					0.449,
+					0.456,
+					-1.083
+				],
+				"radius": 0.028
+			}
+		},
+		{
+			"id": 60,
+			"type": "Capsule",
+			"values": {
+				"start": [
+					-0.364,
+					0.448,
+					0.687
+				],
+				"end": [
+					-0.434,
+					0.448,
+					0.603
+				],
+				"radius": 0.028
+			}
+		},
+		{
+			"id": 61,
+			"type": "Union",
+			"inputs": [
+				57,
+				58
+			]
+		},
+		{
+			"id": 62,
+			"type": "Union",
+			"inputs": [
+				61,
+				59
+			]
+		},
+		{
+			"id": 63,
+			"type": "Union",
+			"inputs": [
+				62,
+				60
+			]
+		},
+		{
+			"id": 64,
+			"type": "Rotation_Y",
+			"inputs": [
+				63
+			],
+			"values": {
+				"angle": {
+					"value": 0,
+					"motion": "spin",
+					"from": 0,
+					"to": 360,
+					"repeats": 1,
+					"offset": 0
+				}
+			}
+		},
+		{
+			"id": 65,
+			"type": "Rotation_X",
+			"inputs": [
+				64
+			],
+			"values": {
+				"angle": 24
+			}
+		},
+		{
+			"id": 66,
+			"type": "Translation",
+			"inputs": [
+				65
+			],
+			"values": {
+				"offset": [
+					0,
+					{
+						"value": 1.05,
+						"motion": "swing",
+						"from": 0.98,
+						"to": 1.12,
+						"repeats": 1,
+						"offset": 0
+					},
+					0
+				]
+			}
+		},
+		{
+			"id": 67,
+			"type": "Object node",
+			"inputs": [
+				66
+			],
+			"material": 4
+		},
+		{
+			"id": 68,
+			"type": "Capsule",
+			"values": {
+				"start": [
+					0.637,
+					0.51,
+					0.828
+				],
+				"end": [
+					0.679,
+					0.51,
+					0.726
+				],
+				"radius": 0.028
+			}
+		},
+		{
+			"id": 69,
+			"type": "Capsule",
+			"values": {
+				"start": [
+					-0.644,
+					0.457,
+					-1.104
+				],
+				"end": [
+					-0.596,
+					0.457,
+					-1.006
+				],
+				"radius": 0.028
+			}
+		},
+		{
+			"id": 70,
+			"type": "Capsule",
+			"values": {
+				"start": [
+					0.32,
+					0.447,
+					0.723
+				],
+				"end": [
+					0.214,
+					0.447,
+					0.693
+				],
+				"radius": 0.028
+			}
+		},
+		{
+			"id": 71,
+			"type": "Capsule",
+			"values": {
+				"start": [
+					-0.238,
+					0.509,
+					-0.974
+				],
+				"end": [
+					-0.146,
+					0.509,
+					-1.034
+				],
+				"radius": 0.028
+			}
+		},
+		{
+			"id": 72,
+			"type": "Union",
+			"inputs": [
+				68,
+				69
+			]
+		},
+		{
+			"id": 73,
+			"type": "Union",
+			"inputs": [
+				72,
+				70
+			]
+		},
+		{
+			"id": 74,
+			"type": "Union",
+			"inputs": [
+				73,
+				71
+			]
+		},
+		{
+			"id": 75,
+			"type": "Rotation_Y",
+			"inputs": [
+				74
+			],
+			"values": {
+				"angle": {
+					"value": 0,
+					"motion": "spin",
+					"from": 0,
+					"to": 360,
+					"repeats": 1,
+					"offset": 0
+				}
+			}
+		},
+		{
+			"id": 76,
+			"type": "Rotation_X",
+			"inputs": [
+				75
+			],
+			"values": {
+				"angle": 24
+			}
+		},
+		{
+			"id": 77,
+			"type": "Translation",
+			"inputs": [
+				76
+			],
+			"values": {
+				"offset": [
+					0,
+					{
+						"value": 1.05,
+						"motion": "swing",
+						"from": 0.98,
+						"to": 1.12,
+						"repeats": 1,
+						"offset": 0
+					},
+					0
+				]
+			}
+		},
+		{
+			"id": 78,
+			"type": "Object node",
+			"inputs": [
+				77
+			],
+			"material": 5
+		}
+	],
+	"materials": [
+		{
+			"id": 0,
+			"type": "Diffuse",
+			"name": "Dough",
+			"values": {
+				"color": [
+					0.898,
+					0.647,
+					0.353
+				]
+			}
+		},
+		{
+			"id": 1,
+			"type": "Shiny",
+			"name": "Icing",
+			"values": {
+				"color": [
+					1,
+					0.435,
+					0.659
+				],
+				"roughness": 0.14
+			}
+		},
+		{
+			"id": 2,
+			"type": "Shiny",
+			"name": "Sprinkles 1",
+			"values": {
+				"color": [
+					1,
+					1,
+					1
+				],
+				"roughness": 0.2
+			}
+		},
+		{
+			"id": 3,
+			"type": "Shiny",
+			"name": "Sprinkles 2",
+			"values": {
+				"color": [
+					1,
+					0.824,
+					0.247
+				],
+				"roughness": 0.2
+			}
+		},
+		{
+			"id": 4,
+			"type": "Shiny",
+			"name": "Sprinkles 3",
+			"values": {
+				"color": [
+					0.247,
+					0.757,
+					0.839
+				],
+				"roughness": 0.2
+			}
+		},
+		{
+			"id": 5,
+			"type": "Shiny",
+			"name": "Sprinkles 4",
+			"values": {
+				"color": [
+					0.478,
+					0.302,
+					1
+				],
+				"roughness": 0.2
+			}
+		}
+	]
+}

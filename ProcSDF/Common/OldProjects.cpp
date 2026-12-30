@@ -5,6 +5,7 @@
 #include <string>
 #include <vector>
 #include "Common/custom.h"
+#include "Scene/Settings.h"
 
 // What the parameters are called now, in the order in which old projects have them: vectors first, then numbers.
 static const std::map<std::string, std::vector<std::string>> NODE_KEYS = {
@@ -69,7 +70,22 @@ static Json::Value upgradeValues(const Json::Value& p_old, const std::vector<std
 	return l_values;
 }
 
-static void upgradeSettings(const Json::Value& p_old, int p_version, Json::Value& p_project)
+static float getDefault(const std::string& p_group, const std::string& p_key)
+{
+	for (const SettingGroup& l_group : getDefaultSettings())
+	{
+		for (const Parameter& l_parameter : l_group.m_parameters)
+		{
+			if (l_group.m_key == p_group && l_parameter.m_key == p_key)
+			{
+				return l_parameter.m_numbers[0].m_value;
+			}
+		}
+	}
+	return 0.0f;
+}
+
+static void upgradeSettings(const Json::Value& p_old, Json::Value& p_project)
 {
 	const Json::Value& l_world = p_old["worldSettings"];
 	Json::Value& l_camera = p_project["camera"];
@@ -93,12 +109,15 @@ static void upgradeSettings(const Json::Value& p_old, int p_version, Json::Value
 	{
 		throw std::runtime_error("the render settings are incomplete");
 	}
-	Json::Value& l_quality = l_settings["quality"];
-	l_quality["bounces"] = l_values[0];
-	// All samples used to be drawn at once, so files have few of them to keep it fast. Now they add up over time.
-	l_quality["samples"] = p_version < 2 ? std::max(l_values[1].asInt(), 200) : l_values[1].asInt();
-	l_quality["steps"] = l_values[2];
-	l_quality["distance"] = l_values[3];
+	// Light goes other ways now and needs more of these than files have. They were also kept low to make it fast.
+	const char* const l_qualityKeys[] = { "bounces", "samples", "steps", "distance" };
+	for (int i = 0; i < 4; i++)
+	{
+		if (l_values[i].asInt() > getDefault("quality", l_qualityKeys[i]))
+		{
+			l_settings["quality"][l_qualityKeys[i]] = l_values[i];
+		}
+	}
 	// The first one used to switch the others on.
 	const char* const l_debugKeys[] = { "bounces", "distance", "steps" };
 	for (int i = 0; i < 3; i++)
@@ -258,7 +277,7 @@ static void upgradeMaterials(const Json::Value& p_old, int p_version, Json::Valu
 Json::Value upgradeProject(const Json::Value& p_old, int p_version)
 {
 	Json::Value l_project;
-	upgradeSettings(p_old, p_version, l_project);
+	upgradeSettings(p_old, l_project);
 	upgradeNodes(p_old["nodeGraphSettings"], l_project);
 	upgradeMaterials(p_old["materialSettings"], p_version, l_project);
 	return l_project;

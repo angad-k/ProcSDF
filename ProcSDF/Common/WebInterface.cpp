@@ -8,12 +8,14 @@
 #include "Common/os.h"
 #include "Common/ProjectSaver.h"
 #include "Common/ShareLink.h"
+#include "Common/Timeline.h"
 #include "GUI/GUI.h"
 #include "GUI/Inspector.h"
 #include "GUI/ItemFinder.h"
 #include "Rendering/Renderer.h"
 #include "Rendering/ShaderGenerator.h"
 #include "Scene/Scene.h"
+#include "Scene/Surprise.h"
 
 EM_JS(void, askForFile, (const char* p_extension), {
 	Module['askForFile'](UTF8ToString(p_extension));
@@ -23,6 +25,9 @@ EM_JS(void, downloadFile, (const char* p_name, const unsigned char* p_content, i
 });
 EM_JS(void, showShareDialog, (const char* p_packedScene), {
 	Module['showShareDialog'](UTF8ToString(p_packedScene));
+});
+EM_JS(void, openTab, (const char* p_address), {
+	window.open(UTF8ToString(p_address), '_blank', 'noopener');
 });
 EM_JS(void, hideLoadingScreen, (), {
 	Module['hideLoadingScreen']();
@@ -54,6 +59,11 @@ bool OS::saveFile(const std::string& p_suggestedName, const std::string& p_exten
 void OS::shareScene(const std::string& p_packedScene)
 {
 	showShareDialog(p_packedScene.c_str());
+}
+
+void OS::openLink(const std::string& p_address)
+{
+	openTab(p_address.c_str());
 }
 
 void OS::onReady()
@@ -172,6 +182,12 @@ EMSCRIPTEN_KEEPALIVE int procsdf_open_example(int p_index)
 	return ProjectSaver::load(ShareLink::unpack(getExamples().at(p_index).m_packedScene));
 }
 
+EMSCRIPTEN_KEEPALIVE void procsdf_surprise()
+{
+	GUI::getSingleton()->keepAwake();
+	Surprise::makeScene();
+}
+
 // Phones only show the picture and have buttons and gestures of their own.
 EMSCRIPTEN_KEEPALIVE void procsdf_set_scene_only(int p_isSceneOnly)
 {
@@ -215,6 +231,9 @@ EMSCRIPTEN_KEEPALIVE const char* procsdf_status()
 	l_status["isCompiling"] = l_renderer->isCompiling();
 	l_status["progress"] = l_renderer->getProgress();
 	l_status["samples"] = l_renderer->getSampleCount();
+	l_status["moment"] = Timeline::getMoment();
+	l_status["isPlaying"] = Timeline::isPlaying();
+	l_status["isMoving"] = Timeline::isPlaying() && Scene::getSingleton()->hasMotion();
 	l_status["error"] = l_renderer->getShaderError();
 	l_status["warning"] = l_generator->getWarning();
 	l_status["notification"] = l_gui->getNotification();

@@ -26,6 +26,9 @@ public:
 	// Hands a packed scene (see ShareLink) to the user as a link.
 	static void shareScene(const std::string& p_packedScene);
 
+	// Opens a page in a new tab, or in the browser that people normally use.
+	static void openLink(const std::string& p_address);
+
 	// Called once, when there is a first picture or an error to show.
 	static void onReady();
 

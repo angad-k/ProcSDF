@@ -1,5 +1,6 @@
 #pragma once
 #include <functional>
+#include <list>
 #include <string>
 #include <unordered_map>
 #include <vector>
@@ -20,8 +21,8 @@ struct Export
 	std::function<bool()> m_isReady;
 };
 
-// Draws the scene one sample per pixel at a time and averages them, so that the picture appears at once and
-// then gets smoother until it has all its samples.
+// Draws the scene. While something moves that is a simpler picture without any noise. As soon as nothing does, it follows
+// light through the scene, one sample per pixel at a time, and the average of those takes over bit by bit.
 class Renderer
 {
 private:
@@ -39,10 +40,24 @@ private:
 		float m_values[9] = {};
 	};
 
+	// A shader that is ready to draw with.
+	struct Program
+	{
+		std::string m_shader;
+		GLuint m_ID = 0;
+		// What its uniforms are set to.
+		std::unordered_map<std::string, KnownUniform> m_uniforms;
+	};
+	// How many pixels of something the GPU can draw per frame.
+	struct Budget
+	{
+		double m_pixels = 100000.0;
+	};
+
 	GLuint m_VAO = 0;
-	GLuint m_program = 0;
 	GLuint m_displayProgram = 0;
-	std::unordered_map<std::string, KnownUniform> m_uniforms;
+	// The one that draws, and then the ones before it. Whoever undoes a change needs one of those again.
+	std::list<Program> m_programs;
 
 	// The one that was asked for last, whether it compiled or not.
 	std::string m_shader;
@@ -58,25 +73,33 @@ private:
 	bool m_isOutdated = true;
 	bool m_isReady = false;
 
-	// Averages of the samples so far, in the most precise format that the GPU can blend, and what is shown of them.
+	// The picture without noise, and another one to draw the next version of it.
+	Target m_preview;
+	Target m_nextPreview;
+	// Averages of the samples so far, in the most precise format that the GPU can blend.
 	Target m_average;
+	// What goes on the screen.
 	Target m_display;
+	// A single pixel, for finding out what is somewhere.
+	Target m_picked;
 	GLenum m_averageFormat = GL_RGBA8;
 	GLenum m_averageType = GL_UNSIGNED_BYTE;
 	int m_averageLimit = 8;
 	int m_width = 0;
 	int m_height = 0;
 
-	// While something moves, only this part of the width and height is drawn if the GPU can't do more.
+	// The preview only has this part of the width and height if the GPU can't do more while something moves.
 	float m_scale = 1.0f;
 	int m_sample = 0;
+	// How much of the next sample or of a sharper preview is there.
 	int m_row = 0;
 	bool m_mustRestart = true;
 	double m_lastChange = 0.0;
 
-	// Pixels to draw per frame.
-	double m_budget = 0.0;
-	bool m_usedBudget = false;
+	Budget m_previewBudget;
+	Budget m_sampleBudget;
+	// What the last frame had to do, if anything.
+	Budget* m_usedBudget = nullptr;
 	double m_lastFrame = 0.0;
 	double m_idleFrameTime = 1.0 / 60.0;
 	int m_framesToWait = 0;
@@ -98,7 +121,11 @@ private:
 	void finishCompiling();
 	void uploadUniforms();
 	void setUniform(const std::string& p_name, const float* p_values, int p_size);
+	void allocate(const Target& p_target, int p_width, int p_height, GLenum p_internalFormat, GLenum p_type, GLint p_filter);
 	void resize(int p_width, int p_height);
+	void drawRows(const Target& p_target, float p_scale, int p_rows);
+	void drawPreview();
+	void sharpenPreview();
 	void drawSamples(int p_target);
 	void updateDisplay();
 	void reportReady();
@@ -147,6 +174,10 @@ public:
 	}
 	// Whether the picture changes when draw is called again.
 	bool isBusy() const;
+
+	// The ID of the node whose object can be seen at a place in the picture, from 0 to 1 and from the top left corner.
+	// -1 for the ground and the sky, and while the picture isn't of the current scene.
+	int findObject(float p_x, float p_y);
 
 	// False when the GPU can't draw at this size. The picture on the screen shows what is being exported.
 	bool startExport(const Export& p_export);

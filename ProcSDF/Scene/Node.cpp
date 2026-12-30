@@ -1,6 +1,7 @@
 #include "Scene/Node.h"
 #include "Rendering/ShaderGenerator.h"
 #include "Rendering/TextAtlas.h"
+#include "Scene/Extent.h"
 
 std::string Node::getVariableName() const
 {
@@ -19,6 +20,10 @@ std::string Node::getTextUniformName() const
 
 std::vector<Uniform> Node::getUniforms() const
 {
+	if (m_type->m_lookups > 0)
+	{
+		return getLookupUniforms(this);
+	}
 	std::vector<Uniform> l_uniforms;
 	if (m_type->m_hasText)
 	{

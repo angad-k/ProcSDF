@@ -235,13 +235,13 @@ export async function openPage(site, { flags = [], browserName = 'chrome', pictu
   };
 
   page.status = async () => JSON.parse(await page.run(() => procsdf.UTF8ToString(procsdf._procsdf_status())));
-  // One sample is enough to see that the shaders work.
+  // One sample is enough to see that the shaders work. There are none while a scene moves, only quick pictures.
   page.waitForPicture = async (samples = 1) => {
     // What was just done takes a frame to have an effect.
     await sleep(50);
     const status = await page.waitFor('the picture', async () => {
       const now = await page.status();
-      return (now.error || (!now.isCompiling && now.samples >= samples)) && now;
+      return (now.error || (!now.isCompiling && (now.isMoving || now.samples >= samples))) && now;
     });
     assert.equal(status.error || status.warning || status.notification, '');
   };
@@ -261,14 +261,17 @@ export async function openPage(site, { flags = [], browserName = 'chrome', pictu
     procsdf._free(pointer);
     return places;
   }, label));
-  // One of them, as { x, y, width, height }. Waits until it is there.
+  // One of them, as { x, y, width, height }. Waits until it is there and doesn't move anymore.
   page.findArea = async (label, index = 0) => {
+    let last;
     for (let i = 0; i < 100; i++) {
       const area = (await page.findAll(label)).at(index);
-      if (area) {
+      if (area && JSON.stringify(area) === last) {
         return area;
       }
-      await sleep(50);
+      last = JSON.stringify(area);
+      await page.run(() => new Promise(done => requestAnimationFrame(() => requestAnimationFrame(done))));
+      await sleep(30);
     }
     return assert.fail(`Can't see ${label}. There is: ${(await page.run(() => procsdf.UTF8ToString(procsdf._procsdf_list_items()))).split('\n').join(' | ')}`);
   };
@@ -312,7 +315,10 @@ export async function openPage(site, { flags = [], browserName = 'chrome', pictu
     await sleep(80);
   };
   page.scroll = async (target, distance, { modifiers } = {}) => {
-    await browser.scroll(...await locate(target), distance, getBits(modifiers));
+    const place = await locate(target), bits = getBits(modifiers);
+    await browser.move(...place, bits);
+    await sleep(60);
+    await browser.scroll(...place, distance, bits);
     await sleep(60);
   };
   // For instance 'Control+z', 'Delete' or 'Tab'.
