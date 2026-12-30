@@ -91,7 +91,7 @@ export default {
   },
 
   async 'everything fits on every screen'(page) {
-    for (const [width, height] of [[320, 568], [390, 844], [667, 375], [932, 430], [820, 1180], [1180, 820]]) {
+    for (const [width, height] of [[320, 568], [390, 400], [390, 844], [667, 375], [932, 430], [820, 1180], [1180, 820]]) {
       await page.resize(width, height, PHONE);
       await page.sleep(300);
       const { hidden, canvas, stage } = await page.run(() => {

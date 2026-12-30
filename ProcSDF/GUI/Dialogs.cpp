@@ -200,7 +200,7 @@ static void drawExamples()
 	}
 
 	// The space around the cards shouldn't make the gallery narrower than the title.
-	const float l_width = ImGui::GetContentRegionAvail().x + 2.0f * CARD_MARGIN.x, l_space = ImGui::GetIO().DisplaySize.y - 160.0f;
+	const float l_width = ImGui::GetContentRegionAvail().x + 2.0f * CARD_MARGIN.x, l_space = ImGui::GetIO().DisplaySize.y - 130.0f;
 	const int l_columns = std::max((int)(l_width / 200.0f), 1);
 	const int l_rows = ((int)l_examples.size() + l_columns - 1) / l_columns;
 	const auto l_getSize = [&](float p_width) {

@@ -23,8 +23,8 @@ export default {
     const { x, y, width, height } = await page.findArea('Picture');
     // The ring covers the middle of the planet.
     const abovePlanetsMiddle = [x + width / 2, y + height / 2 - Math.min(width, height) * 0.14];
-    // The corners of the picture have things in them.
-    const [planet, sky] = await page.getColors(abovePlanetsMiddle, [x + width * 0.2, y + 20]);
+    // At the top there are buttons in the corners, but nothing between them.
+    const [planet, sky] = await page.getColors(abovePlanetsMiddle, [x + width / 2, y + 20]);
     assert(planet[1] > planet[0] + 30 && planet[1] > planet[2] + 30, `The planet should be green and is ${planet}`);
     assert(sky[0] > sky[2] + 30 && sky[1] > sky[2] + 30, `The sky should be yellow and is ${sky}`);
   },

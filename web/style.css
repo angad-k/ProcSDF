@@ -108,6 +108,7 @@ button:active,
 
 .round {
   --edge: transparent;
+  flex: none;
   width: 42px;
   padding: 0;
   border-radius: 50%;
@@ -487,6 +488,30 @@ footer p {
   color: var(--quiet);
   font-size: 14px;
   text-align: center;
+  text-wrap: balance;
+}
+
+@media (max-width: 359px) {
+  #stage header {
+    gap: 6px;
+  }
+
+  #viewer-share {
+    padding: 8px 12px;
+  }
+}
+
+/* A low window, for instance above another app, needs the room for the picture. */
+@media (orientation: portrait) and (max-height: 480px) {
+  #viewer-scenes button {
+    width: auto;
+    padding: 8px 14px;
+  }
+
+  #viewer-scenes img,
+  footer p {
+    display: none;
+  }
 }
 
 /* On its side a phone has more room next to the picture than below it. */
