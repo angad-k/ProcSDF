@@ -123,6 +123,27 @@ export default {
     await page.waitForPicture();
   },
 
+  async 'keys for a dialog do not reach the editor'(page) {
+    await page.click('New');
+    await page.click('node 0');
+    await page.click('Share');
+    await page.waitFor('the dialog', () => page.run(() => document.getElementById('share').open));
+    const before = await page.save();
+    // Some browsers don't say that the canvas has lost the focus.
+    await page.run(() => document.getElementById('canvas').dispatchEvent(new FocusEvent('focus')));
+    await page.press('Backspace');
+    await page.press('Delete');
+    await page.press('Control+d');
+    assert.equal(await page.save(), before);
+    await page.press('Escape');
+    await page.waitFor('the dialog to close', () => page.run(() => !document.getElementById('share').open));
+    // Escape would have taken the selection away.
+    await page.findArea('Duplicate');
+    await page.click('node 0');
+    await page.press('Delete');
+    assert.notEqual(await page.save(), before);
+  },
+
   // Anyone can make a link, so whatever is in it, the worst that may happen is a message.
   async 'damaged projects do no harm'(page) {
     await page.openFile('all_nodes.procsdf', allNodes);
