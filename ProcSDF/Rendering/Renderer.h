@@ -1,32 +1,28 @@
 #pragma once
+#include <functional>
+#include <list>
 #include <string>
 #include <unordered_map>
 #include <vector>
 #include "Common/gl.h"
-#include "Rendering/Camera.h"
 
-// What a project remembers about how its scene is drawn.
-struct RenderSettings
+// Something that gets drawn at a size of its own: a picture, or the frames of a video.
+struct Export
 {
-	Camera m_camera;
-	float m_horizonTopColor[3] = { 1.0f, 1.0f, 1.0f };
-	float m_horizonBottomColor[3] = { 0.5f, 0.7f, 1.0f };
-
-	// In the order of VALUE_LABELS.
-	enum { MAX_DEPTH, SAMPLES, STEPS, MAX_TRACE_DISTANCE, VALUE_COUNT };
-	int m_values[VALUE_COUNT] = { 16, 200, 16, 1000 };
-	static const char* const VALUE_LABELS[VALUE_COUNT];
-	static const int VALUE_LIMITS[VALUE_COUNT];
-
-	// In the order of DEBUG_LABELS. The first one switches the others on and doesn't have a color.
-	enum { DEBUG_COUNT = 4 };
-	bool m_debugValues[DEBUG_COUNT] = { false, false, false, false };
-	float m_debugColors[DEBUG_COUNT - 1][3] = { { 1.0f, 0.0f, 0.0f }, { 0.0f, 1.0f, 0.0f }, { 0.0f, 0.0f, 1.0f } };
-	static const char* const DEBUG_LABELS[DEBUG_COUNT];
+	int m_width = 0;
+	int m_height = 0;
+	// For every frame. 0 is as many as the scene asks for.
+	int m_samples = 0;
+	// Which moments of the loop to draw, one for every frame.
+	std::vector<float> m_moments;
+	// Gets the pixels of a frame as red, green, blue and alpha, starting at the top left.
+	std::function<void(int p_frame, const std::vector<unsigned char>& p_pixels)> m_onFrame;
+	// Whether whoever gets the frames is ready for the next one. Empty when it always is.
+	std::function<bool()> m_isReady;
 };
 
-// Draws the scene one sample per pixel at a time and averages them, so that the picture appears at once and
-// then gets smoother until it has all its samples.
+// Draws the scene. While something moves that is a simpler picture without any noise. As soon as nothing does, it follows
+// light through the scene, one sample per pixel at a time, and the average of those takes over bit by bit.
 class Renderer
 {
 private:
@@ -44,10 +40,27 @@ private:
 		float m_values[9] = {};
 	};
 
+	// A shader that is ready to draw with.
+	struct Program
+	{
+		std::string m_shader;
+		GLuint m_ID = 0;
+		// What its uniforms are set to.
+		std::unordered_map<std::string, KnownUniform> m_uniforms;
+	};
+	// How many pixels of something the GPU can draw per frame.
+	struct Budget
+	{
+		double m_pixels = 100000.0;
+	};
+
 	GLuint m_VAO = 0;
-	GLuint m_program = 0;
 	GLuint m_displayProgram = 0;
-	std::unordered_map<std::string, KnownUniform> m_uniforms;
+	// The one that draws, and then the ones before it. Whoever undoes a change needs one of those again.
+	std::list<Program> m_programs;
+
+	// The one that was asked for last, whether it compiled or not.
+	std::string m_shader;
 
 	// The shader that the driver is still working on.
 	GLuint m_nextProgram = 0;
@@ -56,36 +69,48 @@ private:
 	std::vector<GLuint> m_abandonedPrograms;
 	bool m_canPollCompilation = false;
 	std::string m_shaderError;
-	// Set while the picture belongs to a project that is no longer open.
+	// Set while the picture belongs to a scene that is no longer open.
 	bool m_isOutdated = true;
 	bool m_isReady = false;
 
-	// Averages of the samples so far, in the most precise format that the GPU can blend, and what is shown of them.
+	// The picture without noise, and another one to draw the next version of it.
+	Target m_preview;
+	Target m_nextPreview;
+	// Averages of the samples so far, in the most precise format that the GPU can blend.
 	Target m_average;
+	// What goes on the screen.
 	Target m_display;
+	// A single pixel, for finding out what is somewhere.
+	Target m_picked;
 	GLenum m_averageFormat = GL_RGBA8;
 	GLenum m_averageType = GL_UNSIGNED_BYTE;
 	int m_averageLimit = 8;
 	int m_width = 0;
 	int m_height = 0;
 
-	// While something moves, only this part of the width and height is drawn if the GPU can't do more.
+	// The preview only has this part of the width and height if the GPU can't do more while something moves.
 	float m_scale = 1.0f;
 	int m_sample = 0;
+	// How much of the next sample or of a sharper preview is there.
 	int m_row = 0;
 	bool m_mustRestart = true;
 	double m_lastChange = 0.0;
 
-	// Pixels to draw per frame.
-	double m_budget = 0.0;
-	bool m_usedBudget = false;
+	Budget m_previewBudget;
+	Budget m_sampleBudget;
+	// What the last frame had to do, if anything.
+	Budget* m_usedBudget = nullptr;
 	double m_lastFrame = 0.0;
 	double m_idleFrameTime = 1.0 / 60.0;
 	int m_framesToWait = 0;
+	// How many frames in a row took several times too long.
+	int m_slowFrames = 0;
 
 	bool m_isExporting = false;
-	int m_exportWidth = 0;
-	int m_exportHeight = 0;
+	Export m_export;
+	size_t m_exportFrame = 0;
+	// Changes have to wait until the next frame, or a frame would never be finished.
+	bool m_mustUploadFrame = false;
 
 	static bool hasExtension(const std::string& p_name);
 	static GLuint createProgram(const std::string& p_vertexSource, const std::string& p_fragmentSource);
@@ -98,18 +123,20 @@ private:
 	void finishCompiling();
 	void uploadUniforms();
 	void setUniform(const std::string& p_name, const float* p_values, int p_size);
-	void setUniformInt(const std::string& p_name, int p_value);
+	void allocate(const Target& p_target, int p_width, int p_height, GLenum p_internalFormat, GLenum p_type, GLint p_filter);
 	void resize(int p_width, int p_height);
+	void drawRows(const Target& p_target, float p_scale, int p_rows);
+	void drawPreview();
+	void sharpenPreview();
 	void drawSamples(int p_target);
 	void updateDisplay();
 	void reportReady();
 	void clearDisplay();
-	void finishExport();
+	void finishExportFrame();
 	int getTargetSamples() const;
 
 	Renderer();
 public:
-	RenderSettings m_settings;
 	bool m_renderContinuously = true;
 
 	static Renderer* getSingleton() {
@@ -120,6 +147,8 @@ public:
 		return s_renderer;
 	}
 
+	// Compiles a fragment shader and then draws with it. Does nothing when it is the same one as before.
+	void setShader(const std::string& p_shader);
 	// Draws as much of the picture as fits in one frame.
 	void draw(int p_width, int p_height);
 	GLuint getRenderTexture() const
@@ -127,8 +156,8 @@ public:
 		return m_display.m_texture;
 	}
 
-	// Stops showing the current picture, because it belongs to another project than the settings.
-	void startNewScene(const RenderSettings& p_settings);
+	// Stops showing the current picture, because it belongs to a scene that is no longer open.
+	void startNewScene();
 
 	bool isCompiling() const
 	{
@@ -148,11 +177,21 @@ public:
 	// Whether the picture changes when draw is called again.
 	bool isBusy() const;
 
-	void startExport(int p_width, int p_height);
+	// The ID of the node whose object can be seen at a place in the picture, from 0 to 1 and from the top left corner.
+	// -1 for the ground and the sky, and while the picture isn't of the current scene.
+	int findObject(float p_x, float p_y);
+
+	// False when the GPU can't draw at this size. The picture on the screen shows what is being exported.
+	bool startExport(const Export& p_export);
+	// Saves a picture of this moment as a PNG.
+	void exportPicture(int p_width, int p_height);
+	void cancelExport();
 	bool isExporting() const
 	{
 		return m_isExporting;
 	}
+	// How many of the frames are there, from 0 to 1.
+	float getExportProgress() const;
 
 	// The size of the picture that is being drawn.
 	int getWidth() const

@@ -1,36 +1,42 @@
 #include "Rendering/Renderer.h"
 #include <algorithm>
+#include <array>
 #include <cmath>
+#include <cstdint>
+#include <random>
 #include <GLFW/glfw3.h>
 #include <LodePNG/lodepng.h>
-#include "Common/constant.h"
 #include "Common/logger.h"
 #include "Common/os.h"
+#include "Common/Timeline.h"
 #include "GUI/GUI.h"
-#include "GUI/NodeGraph.h"
-#include "Rendering/Materials/Material.h"
 #include "Rendering/ShaderGenerator.h"
+#include "Scene/Extent.h"
+#include "Scene/Scene.h"
 
 #ifndef GL_COMPLETION_STATUS_KHR
 #define GL_COMPLETION_STATUS_KHR 0x91B1
 #endif
 
-const char* const RenderSettings::VALUE_LABELS[VALUE_COUNT] = { "Max Depth", "Samples", "Number of steps", "Maximum Trace Distance" };
-const int RenderSettings::VALUE_LIMITS[VALUE_COUNT] = { 100, 10000, 1000, 100000 };
-const char* const RenderSettings::DEBUG_LABELS[DEBUG_COUNT] = { "DEBUG", "DEBUG_DEPTH", "DEBUG_MAX_TRACE", "DEBUG_STEPS_END" };
-
-static const std::string VERTEX_SHADER = std::string(shader_generation::VERSION) +
+static const std::string VERTEX_SHADER = GLSL_VERSION +
 #include "Rendering/Shaders/vertex.vs"
 "";
 
-static const std::string DISPLAY_SHADER = std::string(shader_generation::VERSION) +
+static const std::string DISPLAY_SHADER = GLSL_VERSION +
+#include "Rendering/Shaders/colors.fs"
 #include "Rendering/Shaders/display.fs"
 "";
 
+Renderer* Renderer::s_renderer = nullptr;
+
 // How long nothing has to change before the picture gets its full resolution.
 static const double SETTLE_TIME = 0.15;
-static const double MINIMUM_BUDGET = 10000.0;
+static const double MINIMUM_BUDGET = 1500.0;
 static const double STARTING_BUDGET = 100000.0;
+// How many shaders to keep.
+static const size_t PROGRAM_LIMIT = 12;
+// After this many samples nothing is left of the preview.
+static const float FADE_SAMPLES = 64.0f;
 
 Renderer::Renderer()
 {
@@ -81,11 +87,12 @@ Renderer::Renderer()
 		m_averageLimit = 200;
 	}
 
-	for (Target* l_target : { &m_average, &m_display })
+	for (Target* l_target : { &m_preview, &m_nextPreview, &m_average, &m_display, &m_picked })
 	{
 		glGenTextures(1, &l_target->m_texture);
 		glGenFramebuffers(1, &l_target->m_framebuffer);
 	}
+	allocate(m_picked, 1, 1, GL_RGBA8, GL_UNSIGNED_BYTE, GL_NEAREST);
 
 	m_displayProgram = createProgram(VERTEX_SHADER, DISPLAY_SHADER);
 }
@@ -169,13 +176,32 @@ bool Renderer::isCompiled(GLuint p_program) const
 	return l_isDone == GL_TRUE;
 }
 
+void Renderer::setShader(const std::string& p_shader)
+{
+	if (p_shader != m_shader)
+	{
+		m_shader = p_shader;
+		startCompiling();
+	}
+}
+
 void Renderer::startCompiling()
 {
 	if (m_nextProgram != 0)
 	{
 		m_abandonedPrograms.push_back(m_nextProgram);
+		m_nextProgram = 0;
 	}
-	m_nextProgram = createProgram(VERTEX_SHADER, ShaderGenerator::getSingleton()->getShader());
+	const auto l_known = std::find_if(m_programs.begin(), m_programs.end(), [&](const Program& p_program) { return p_program.m_shader == m_shader; });
+	if (l_known != m_programs.end())
+	{
+		m_programs.splice(m_programs.begin(), m_programs, l_known);
+		m_shaderError.clear();
+		m_isOutdated = false;
+		m_mustRestart = true;
+		return;
+	}
+	m_nextProgram = createProgram(VERTEX_SHADER, m_shader);
 	m_framesCompiling = 0;
 }
 
@@ -209,10 +235,17 @@ void Renderer::finishCompiling()
 	{
 		m_shaderError.clear();
 		deleteShaders(m_nextProgram);
-		glDeleteProgram(m_program);
-		m_program = m_nextProgram;
-		m_uniforms.clear();
-		m_budget = STARTING_BUDGET;
+		m_programs.emplace_front();
+		m_programs.front().m_shader = m_shader;
+		m_programs.front().m_ID = m_nextProgram;
+		if (m_programs.size() > PROGRAM_LIMIT)
+		{
+			glDeleteProgram(m_programs.back().m_ID);
+			m_programs.pop_back();
+		}
+		// It may be a lot more work than the last one.
+		m_previewBudget.m_pixels = std::min(m_previewBudget.m_pixels, STARTING_BUDGET);
+		m_sampleBudget.m_pixels = std::min(m_sampleBudget.m_pixels, STARTING_BUDGET);
 		m_isOutdated = false;
 	}
 	else
@@ -228,11 +261,50 @@ void Renderer::finishCompiling()
 	m_mustRestart = true;
 }
 
-void Renderer::startNewScene(const RenderSettings& p_settings)
+void Renderer::startNewScene()
 {
-	m_settings = p_settings;
 	m_isOutdated = true;
-	m_isExporting = false;
+	m_mustRestart = true;
+	m_sample = 0;
+	cancelExport();
+}
+
+// Random numbers for one sample, the same for all pixels. Those of all samples together are spread evenly, which gets
+// noise down much faster than plain random numbers (Sobol numbers, shuffled and scrambled as described by Brent Burley).
+static std::array<float, 128> getRandomPairs(int p_sample)
+{
+	const auto l_reverse = [](uint32_t x) {
+		x = (x << 16) | (x >> 16);
+		x = ((x & 0x00FF00FFu) << 8) | ((x >> 8) & 0x00FF00FFu);
+		x = ((x & 0x0F0F0F0Fu) << 4) | ((x >> 4) & 0x0F0F0F0Fu);
+		x = ((x & 0x33333333u) << 2) | ((x >> 2) & 0x33333333u);
+		return ((x & 0x55555555u) << 1) | ((x >> 1) & 0x55555555u);
+	};
+	// Every bit only depends on the ones above it, so numbers that are spread evenly stay like that.
+	const auto l_scramble = [&](uint32_t x, uint32_t p_seed) {
+		x = l_reverse(x) + p_seed;
+		x ^= x * 0x6C50B47Cu;
+		x ^= x * 0xB82F1E52u;
+		x ^= x * 0xC7AFE638u;
+		return l_reverse(x ^ (x * 0x8D22F6E6u));
+	};
+	const auto l_toFraction = [](uint32_t x) { return (float)(x >> 8) / 16777216.0f; };
+
+	std::array<float, 128> l_pairs;
+	std::minstd_rand l_seeds(1);
+	for (size_t i = 0; i < l_pairs.size(); i += 2)
+	{
+		const uint32_t x = l_scramble((uint32_t)p_sample, (uint32_t)l_seeds());
+		uint32_t y = x;
+		y ^= (y >> 16) & 0x0000FFFFu;
+		y ^= (y >> 8) & 0x00FF00FFu;
+		y ^= (y >> 4) & 0x0F0F0F0Fu;
+		y ^= (y >> 2) & 0x33333333u;
+		y ^= (y >> 1) & 0x55555555u;
+		l_pairs[i] = l_toFraction(l_scramble(l_reverse(x), (uint32_t)l_seeds()));
+		l_pairs[i + 1] = l_toFraction(l_scramble(l_reverse(y), (uint32_t)l_seeds()));
+	}
+	return l_pairs;
 }
 
 // Finds out how much can be drawn per frame without the interface becoming sluggish. The time between frames is the
@@ -248,15 +320,19 @@ void Renderer::updateBudget(double p_now)
 		{
 			m_idleFrameTime += (l_frameTime - m_idleFrameTime) * 0.1;
 		}
+		return;
 	}
-	else if (l_frameTime > 1.4 * m_idleFrameTime && l_frameTime > 1.0 / 55.0)
+	double& l_pixels = m_usedBudget->m_pixels;
+	if (l_frameTime > 1.4 * m_idleFrameTime && l_frameTime > 1.0 / 55.0)
 	{
-		if (m_budget <= MINIMUM_BUDGET)
+		if (l_pixels <= MINIMUM_BUDGET)
 		{
 			// Drawing less doesn't help, so something else makes the frames this slow.
 			m_idleFrameTime = std::min(l_frameTime, 0.1);
 		}
-		m_budget *= 0.7;
+		// Machines without a graphics card need to get to a fraction of the first guess before anything works well.
+		m_slowFrames = l_frameTime > 5.0 * m_idleFrameTime ? m_slowFrames + 1 : 0;
+		l_pixels *= m_slowFrames > 1 ? 0.3 : 0.7;
 		m_framesToWait = 6;
 	}
 	else if (m_framesToWait > 0)
@@ -265,31 +341,35 @@ void Renderer::updateBudget(double p_now)
 	}
 	else
 	{
-		m_budget *= 1.1;
+		l_pixels *= 1.1;
 	}
-	m_budget = std::min(std::max(m_budget, MINIMUM_BUDGET), 16.0 * std::max(m_width * m_height, 1));
-	m_usedBudget = false;
+	l_pixels = std::min(std::max(l_pixels, MINIMUM_BUDGET), 16.0 * std::max(m_width * m_height, 1));
+	m_usedBudget = nullptr;
 }
 
 int Renderer::getTargetSamples() const
 {
-	return std::min(std::max(m_settings.m_values[RenderSettings::SAMPLES], 1), m_averageLimit);
+	if (m_isExporting && m_export.m_samples > 0)
+	{
+		return std::min(m_export.m_samples, m_averageLimit);
+	}
+	return std::min(std::max((int)Scene::getSingleton()->getSettingNumber("quality", "samples"), 1), m_averageLimit);
 }
 
 float Renderer::getProgress() const
 {
-	const float l_samples = m_sample + (m_height > 0 ? (float)m_row / m_height : 0.0f);
+	const float l_samples = m_sample + (m_height > 0 && m_scale >= 1.0f ? (float)m_row / m_height : 0.0f);
 	return std::min(l_samples / getTargetSamples(), 1.0f);
 }
 
 bool Renderer::isBusy() const
 {
-	if (isCompiling() || m_isOutdated || m_isExporting || ShaderGenerator::getSingleton()->isShaderModified())
+	if (isCompiling() || m_isOutdated || m_isExporting)
 	{
 		// There is nothing to wait for when the new scene can't be drawn.
-		return isCompiling() || m_isExporting || ShaderGenerator::getSingleton()->isShaderModified();
+		return isCompiling() || m_isExporting;
 	}
-	return m_program != 0 && m_renderContinuously && m_sample < getTargetSamples();
+	return !m_programs.empty() && m_renderContinuously && m_sample < getTargetSamples();
 }
 
 void Renderer::draw(int p_width, int p_height)
@@ -297,17 +377,12 @@ void Renderer::draw(int p_width, int p_height)
 	const double l_now = glfwGetTime();
 	updateBudget(l_now);
 
-	if (ShaderGenerator::getSingleton()->isShaderModified())
-	{
-		startCompiling();
-		ShaderGenerator::getSingleton()->setShaderModificationHandled();
-	}
 	finishCompiling();
 
 	if (m_isOutdated && m_nextProgram == 0)
 	{
 		// No new shader is coming. That is fine if the new scene needs the same one as the last scene.
-		if (m_program != 0 && m_shaderError.empty() && ShaderGenerator::getSingleton()->getError().empty())
+		if (!m_programs.empty() && m_shaderError.empty())
 		{
 			m_isOutdated = false;
 			m_mustRestart = true;
@@ -318,20 +393,30 @@ void Renderer::draw(int p_width, int p_height)
 		}
 	}
 
-	if (m_program == 0 || m_isOutdated || p_width < 1 || p_height < 1 || !(m_renderContinuously || m_isExporting))
+	if (m_programs.empty() || m_isOutdated || p_width < 1 || p_height < 1 || !(m_renderContinuously || m_isExporting))
 	{
 		return;
 	}
 
-	glUseProgram(m_program);
+	glUseProgram(m_programs.front().m_ID);
 	glBindVertexArray(m_VAO);
 	glDisable(GL_DEPTH_TEST);
 	glDisable(GL_CULL_FACE);
 
 	if (m_isExporting)
 	{
-		// Changes have to wait, or the export would never finish.
-		resize(m_exportWidth, m_exportHeight);
+		if (m_export.m_isReady && !m_export.m_isReady())
+		{
+			return;
+		}
+		if (m_mustUploadFrame)
+		{
+			const OtherMoment l_moment(m_export.m_moments[m_exportFrame]);
+			uploadUniforms();
+			m_mustUploadFrame = false;
+			m_mustRestart = true;
+		}
+		resize(m_export.m_width, m_export.m_height);
 	}
 	else
 	{
@@ -342,108 +427,144 @@ void Renderer::draw(int p_width, int p_height)
 	const bool l_hasChanged = m_mustRestart;
 	if (l_hasChanged)
 	{
+		m_mustRestart = false;
 		m_lastChange = l_now;
-	}
-	const bool l_isMoving = !m_isExporting && l_now - m_lastChange < SETTLE_TIME;
-	const float l_affordable = (float)std::sqrt(m_budget / (m_width * m_height));
-	const float l_scale = l_isMoving ? std::min(std::max(std::floor(l_affordable * 8.0f) / 8.0f, 0.25f), 1.0f) : 1.0f;
-	// Keep the resolution while the samples add up, except to go back to the full one.
-	if (l_hasChanged || (!l_isMoving && m_scale != 1.0f))
-	{
-		m_scale = l_scale;
 		m_sample = 0;
 		m_row = 0;
-		m_mustRestart = false;
 	}
 
 	const int l_target = getTargetSamples();
-	if (m_sample < l_target)
+	if (l_hasChanged && !m_isExporting)
+	{
+		drawPreview();
+	}
+	else if (m_scale < 1.0f && !m_isExporting)
+	{
+		if (l_now - m_lastChange > SETTLE_TIME)
+		{
+			sharpenPreview();
+		}
+	}
+	else if (m_sample < l_target)
 	{
 		drawSamples(l_target);
-		if (m_sample > 0)
-		{
-			updateDisplay();
-		}
 	}
 	if (m_isExporting && m_sample >= l_target)
 	{
-		finishExport();
+		finishExportFrame();
 	}
 
 	glBindVertexArray(0);
 	glBindFramebuffer(GL_FRAMEBUFFER, 0);
 }
 
+// Carries on with a picture where m_row is, and leaves m_row where it stops.
+void Renderer::drawRows(const Target& p_target, float p_scale, int p_rows)
+{
+	const int l_width = std::max((int)(m_width * p_scale), 1);
+	const int l_height = std::max((int)(m_height * p_scale), 1);
+	const GLuint l_program = m_programs.front().m_ID;
+	const bool l_isPreview = &p_target != &m_average;
+	glUniform1i(glGetUniformLocation(l_program, "u_is_preview"), l_isPreview);
+	glUniform1i(glGetUniformLocation(l_program, "u_is_developed"), l_isPreview || m_averageType == GL_UNSIGNED_BYTE);
+	glUniform1i(glGetUniformLocation(l_program, "u_sample"), l_isPreview ? 0 : m_sample);
+	glUniform2f(glGetUniformLocation(l_program, "u_viewport_size"), (float)l_width, (float)l_height);
+	glUniform2fv(glGetUniformLocation(l_program, "u_random_pairs"), 64, getRandomPairs(m_sample).data());
+
+	const int l_rows = std::min(std::max(p_rows, 1), l_height - m_row);
+	glBindFramebuffer(GL_FRAMEBUFFER, p_target.m_framebuffer);
+	glViewport(0, 0, l_width, l_height);
+	glEnable(GL_SCISSOR_TEST);
+	glScissor(0, m_row, l_width, l_rows);
+	glDrawElements(GL_TRIANGLES, 6, GL_UNSIGNED_INT, 0);
+	glDisable(GL_SCISSOR_TEST);
+	m_row += l_rows;
+}
+
+// Draws all of the preview at once, as big as the GPU can do that in one frame.
+void Renderer::drawPreview()
+{
+	const float l_affordable = (float)std::sqrt(m_previewBudget.m_pixels / (m_width * m_height));
+	m_scale = std::min(std::max(std::floor(l_affordable * 16.0f) / 16.0f, 0.0625f), 1.0f);
+	drawRows(m_preview, m_scale, m_height);
+	m_row = 0;
+	m_usedBudget = &m_previewBudget;
+	updateDisplay();
+}
+
+// Draws the preview again in its full size, a few rows per frame.
+void Renderer::sharpenPreview()
+{
+	drawRows(m_nextPreview, 1.0f, (int)(m_previewBudget.m_pixels / m_width));
+	m_usedBudget = &m_previewBudget;
+	if (m_row == m_height)
+	{
+		std::swap(m_preview, m_nextPreview);
+		m_scale = 1.0f;
+		m_row = 0;
+		updateDisplay();
+	}
+}
+
 // Adds as many rows as the budget allows to the average. Every pass over all rows is one more sample.
 void Renderer::drawSamples(int p_target)
 {
-	const int l_width = std::max((int)(m_width * m_scale), 1);
-	const int l_height = std::max((int)(m_height * m_scale), 1);
-	const GLint l_sampleLocation = glGetUniformLocation(m_program, "u_sample");
-	const bool l_mustFinishPass = m_sample == 0 && m_scale < 1.0f;
-
-	glBindFramebuffer(GL_FRAMEBUFFER, m_average.m_framebuffer);
-	glViewport(0, 0, l_width, l_height);
-	glUniform2f(glGetUniformLocation(m_program, "u_viewport_size"), (float)l_width, (float)l_height);
-	glEnable(GL_SCISSOR_TEST);
-
-	double l_budget = m_budget;
-	while (m_sample < p_target && (l_budget > 0.0 || (l_mustFinishPass && m_sample == 0)))
+	double l_budget = m_sampleBudget.m_pixels;
+	while (m_sample < p_target && l_budget > 0.0)
 	{
-		int l_rows = l_height - m_row;
-		if (!l_mustFinishPass)
-		{
-			l_rows = std::min(l_rows, std::max((int)(l_budget / l_width), 1));
-		}
-
 		// The first sample replaces what is there, the second one counts for a half, the third for a third.
-		if (m_sample == 0)
-		{
-			glDisable(GL_BLEND);
-		}
-		else
+		if (m_sample > 0)
 		{
 			glEnable(GL_BLEND);
 			glBlendEquation(GL_FUNC_ADD);
 			glBlendFunc(GL_CONSTANT_ALPHA, GL_ONE_MINUS_CONSTANT_ALPHA);
 			glBlendColor(0.0f, 0.0f, 0.0f, 1.0f / (m_sample + 1));
 		}
-		glUniform1i(l_sampleLocation, m_sample);
-		glScissor(0, m_row, l_width, l_rows);
-		glDrawElements(GL_TRIANGLES, 6, GL_UNSIGNED_INT, 0);
+		const int l_firstRow = m_row;
+		drawRows(m_average, 1.0f, (int)(l_budget / m_width));
+		glDisable(GL_BLEND);
 
-		l_budget -= (double)l_rows * l_width;
-		m_row += l_rows;
-		if (m_row == l_height)
+		l_budget -= (double)(m_row - l_firstRow) * m_width;
+		if (m_row == m_height)
 		{
 			m_row = 0;
 			m_sample++;
 		}
 	}
-	m_usedBudget = true;
-
-	glDisable(GL_BLEND);
-	glDisable(GL_SCISSOR_TEST);
+	m_usedBudget = &m_sampleBudget;
+	if (m_sample > 0)
+	{
+		updateDisplay();
+	}
 }
 
-// Copies the average to the texture that goes on the screen.
+// Puts together what goes on the screen.
 void Renderer::updateDisplay()
 {
 	glUseProgram(m_displayProgram);
-	glActiveTexture(GL_TEXTURE0);
-	glBindTexture(GL_TEXTURE_2D, m_average.m_texture);
-	glUniform1i(glGetUniformLocation(m_displayProgram, "u_average"), 0);
-	glUniform2f(glGetUniformLocation(m_displayProgram, "u_display_size"), (float)m_width, (float)m_height);
-	glUniform2i(glGetUniformLocation(m_displayProgram, "u_average_size"),
-		std::max((int)(m_width * m_scale), 1), std::max((int)(m_height * m_scale), 1));
+	const auto l_getLocation = [&](const char* p_name) { return glGetUniformLocation(m_displayProgram, p_name); };
+	glUniform1i(l_getLocation("u_preview"), 0);
+	glUniform1i(l_getLocation("u_average"), 1);
+	glUniform2f(l_getLocation("u_preview_size"), (float)std::max((int)(m_width * m_scale), 1), (float)std::max((int)(m_height * m_scale), 1));
+	glUniform2f(l_getLocation("u_display_size"), (float)m_width, (float)m_height);
+	glUniform1i(l_getLocation("u_is_average_developed"), m_averageType == GL_UNSIGNED_BYTE);
+	glUniform1f(l_getLocation("u_exposure"), Scene::getSingleton()->getSettingNumber("camera", "exposure"));
+	// Few samples are noisy. This lets in more of them just as fast as their noise goes down.
+	glUniform1f(l_getLocation("u_average_share"), m_isExporting ? 1.0f : std::min(std::sqrt(m_sample / FADE_SAMPLES), 1.0f));
 
+	glActiveTexture(GL_TEXTURE1);
+	glBindTexture(GL_TEXTURE_2D, m_average.m_texture);
+	glActiveTexture(GL_TEXTURE0);
+	glBindTexture(GL_TEXTURE_2D, m_preview.m_texture);
 	glBindFramebuffer(GL_FRAMEBUFFER, m_display.m_framebuffer);
 	glViewport(0, 0, m_width, m_height);
 	glDrawElements(GL_TRIANGLES, 6, GL_UNSIGNED_INT, 0);
 	glBindTexture(GL_TEXTURE_2D, 0);
+	glActiveTexture(GL_TEXTURE1);
+	glBindTexture(GL_TEXTURE_2D, 0);
+	glActiveTexture(GL_TEXTURE0);
 	reportReady();
 }
-
 // There is something to see now: the first picture, or a message about why there is none.
 void Renderer::reportReady()
 {
@@ -462,6 +583,23 @@ void Renderer::clearDisplay()
 	glBindFramebuffer(GL_FRAMEBUFFER, 0);
 }
 
+void Renderer::allocate(const Target& p_target, int p_width, int p_height, GLenum p_internalFormat, GLenum p_type, GLint p_filter)
+{
+	glBindTexture(GL_TEXTURE_2D, p_target.m_texture);
+	glTexImage2D(GL_TEXTURE_2D, 0, p_internalFormat, p_width, p_height, 0, GL_RGBA, p_type, nullptr);
+	glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MIN_FILTER, p_filter);
+	glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MAG_FILTER, p_filter);
+	glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_S, GL_CLAMP_TO_EDGE);
+	glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_T, GL_CLAMP_TO_EDGE);
+	glBindTexture(GL_TEXTURE_2D, 0);
+	glBindFramebuffer(GL_FRAMEBUFFER, p_target.m_framebuffer);
+	glFramebufferTexture2D(GL_FRAMEBUFFER, GL_COLOR_ATTACHMENT0, GL_TEXTURE_2D, p_target.m_texture, 0);
+	if (glCheckFramebufferStatus(GL_FRAMEBUFFER) != GL_FRAMEBUFFER_COMPLETE)
+	{
+		ERR("Framebuffer is not complete!");
+	}
+}
+
 void Renderer::resize(int p_width, int p_height)
 {
 	if (p_width == m_width && p_height == m_height)
@@ -472,74 +610,85 @@ void Renderer::resize(int p_width, int p_height)
 	m_height = p_height;
 	m_mustRestart = true;
 
-	const auto l_allocate = [&](const Target& p_target, GLenum p_internalFormat, GLenum p_type, GLint p_filter) {
-		glBindTexture(GL_TEXTURE_2D, p_target.m_texture);
-		glTexImage2D(GL_TEXTURE_2D, 0, p_internalFormat, p_width, p_height, 0, GL_RGBA, p_type, nullptr);
-		glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MIN_FILTER, p_filter);
-		glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MAG_FILTER, p_filter);
-		glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_S, GL_CLAMP_TO_EDGE);
-		glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_T, GL_CLAMP_TO_EDGE);
-		glBindTexture(GL_TEXTURE_2D, 0);
-		glBindFramebuffer(GL_FRAMEBUFFER, p_target.m_framebuffer);
-		glFramebufferTexture2D(GL_FRAMEBUFFER, GL_COLOR_ATTACHMENT0, GL_TEXTURE_2D, p_target.m_texture, 0);
-		if (glCheckFramebufferStatus(GL_FRAMEBUFFER) != GL_FRAMEBUFFER_COMPLETE)
-		{
-			ERR("Framebuffer is not complete!");
-		}
-	};
-	l_allocate(m_average, m_averageFormat, m_averageType, GL_NEAREST);
-	l_allocate(m_display, GL_RGBA8, GL_UNSIGNED_BYTE, GL_LINEAR);
+	allocate(m_preview, p_width, p_height, GL_RGBA8, GL_UNSIGNED_BYTE, GL_LINEAR);
+	allocate(m_nextPreview, p_width, p_height, GL_RGBA8, GL_UNSIGNED_BYTE, GL_LINEAR);
+	allocate(m_average, p_width, p_height, m_averageFormat, m_averageType, GL_NEAREST);
+	allocate(m_display, p_width, p_height, GL_RGBA8, GL_UNSIGNED_BYTE, GL_LINEAR);
 	clearDisplay();
+}
+
+int Renderer::findObject(float p_x, float p_y)
+{
+	// The generator only knows the numbers in its newest shader.
+	if (m_programs.empty() || isCompiling() || !m_shaderError.empty() || m_isOutdated || m_isExporting || m_width < 1)
+	{
+		return -1;
+	}
+	const GLuint l_program = m_programs.front().m_ID;
+	const auto l_getLocation = [&](const char* p_name) { return glGetUniformLocation(l_program, p_name); };
+	glUseProgram(l_program);
+	glUniform1i(l_getLocation("u_is_preview"), 1);
+	glUniform1i(l_getLocation("u_is_developed"), 0);
+	glUniform1i(l_getLocation("u_sample"), 0);
+	glUniform2f(l_getLocation("u_viewport_size"), (float)m_width, (float)m_height);
+	glUniform3f(l_getLocation("u_picked_pixel"), p_x * m_width, (1.0f - p_y) * m_height, 1.0f);
+
+	glBindVertexArray(m_VAO);
+	glDisable(GL_DEPTH_TEST);
+	glDisable(GL_CULL_FACE);
+	glDisable(GL_BLEND);
+	glBindFramebuffer(GL_FRAMEBUFFER, m_picked.m_framebuffer);
+	glViewport(0, 0, 1, 1);
+	glDrawElements(GL_TRIANGLES, 6, GL_UNSIGNED_INT, 0);
+	unsigned char l_color[4] = {};
+	glReadPixels(0, 0, 1, 1, GL_RGBA, GL_UNSIGNED_BYTE, l_color);
+
+	glUniform3f(l_getLocation("u_picked_pixel"), 0.0f, 0.0f, 0.0f);
+	glBindVertexArray(0);
+	glBindFramebuffer(GL_FRAMEBUFFER, 0);
+	return ShaderGenerator::getSingleton()->getObjectNode(l_color[0] + 256 * l_color[1]);
 }
 
 void Renderer::uploadUniforms()
 {
-	const NodeGraph* l_nodeGraph = NodeGraph::getSingleton();
-	for (const Node* l_node : l_nodeGraph->m_nodes)
-	{
-		for (const Uniform& l_uniform : l_node->getUniforms())
+	const Scene* l_scene = Scene::getSingleton();
+	const auto l_upload = [&](const std::vector<Uniform>& p_uniforms) {
+		for (const Uniform& l_uniform : p_uniforms)
 		{
 			setUniform(l_uniform.m_name, l_uniform.m_values, l_uniform.m_size);
 		}
+	};
+	const ExtentMemory l_memory;
+	for (const Node* l_node : l_scene->m_nodes)
+	{
+		l_upload(l_node->getUniforms());
 	}
-	for (const Material* l_material : l_nodeGraph->getMaterials())
+	for (const Material* l_material : l_scene->m_materials)
 	{
-		for (const Uniform& l_uniform : l_material->getUniforms())
-		{
-			setUniform(l_uniform.m_name, l_uniform.m_values, l_uniform.m_size);
-		}
+		l_upload(l_material->getUniforms());
+	}
+	for (const SettingGroup& l_group : l_scene->m_settings)
+	{
+		l_upload(l_group.getUniforms());
 	}
 
+	Camera l_camera = l_scene->m_camera;
+	l_camera.orbit(-l_scene->getSettingNumber("camera", "turn") / 180.0f, 0.0f);
 	float l_rotation[9];
-	m_settings.m_camera.getRotation(l_rotation);
+	l_camera.getRotation(l_rotation);
 	setUniform("u_camera_rotation", l_rotation, 9);
-	setUniform("u_camera_origin", m_settings.m_camera.m_origin, 3);
-	setUniform("u_focal_length", &m_settings.m_camera.m_focalLength, 1);
-	setUniform("u_r_horizon_top_color", m_settings.m_horizonTopColor, 3);
-	setUniform("u_r_horizon_bottom_color", m_settings.m_horizonBottomColor, 3);
-
-	for (int i = 0; i < RenderSettings::VALUE_COUNT; i++)
-	{
-		setUniformInt(ShaderGenerator::toIdentifier(std::string("u_r_") + RenderSettings::VALUE_LABELS[i]), m_settings.m_values[i]);
-	}
-	for (int i = 0; i < RenderSettings::DEBUG_COUNT; i++)
-	{
-		setUniformInt(RenderSettings::DEBUG_LABELS[i], m_settings.m_debugValues[i]);
-		if (i > 0)
-		{
-			setUniform(std::string(RenderSettings::DEBUG_LABELS[i]) + "_COL", m_settings.m_debugColors[i - 1], 3);
-		}
-	}
+	setUniform("u_camera_origin", l_camera.m_origin, 3);
 }
 
 // Only passes on values that changed, because the average has to start again for those.
 void Renderer::setUniform(const std::string& p_name, const float* p_values, int p_size)
 {
-	const auto l_entry = m_uniforms.emplace(p_name, KnownUniform());
+	Program& l_program = m_programs.front();
+	const auto l_entry = l_program.m_uniforms.emplace(p_name, KnownUniform());
 	KnownUniform& l_known = l_entry.first->second;
 	if (l_entry.second)
 	{
-		l_known.m_location = glGetUniformLocation(m_program, p_name.c_str());
+		l_known.m_location = glGetUniformLocation(l_program.m_ID, p_name.c_str());
 	}
 	else if (std::equal(p_values, p_values + p_size, l_known.m_values))
 	{
@@ -562,45 +711,41 @@ void Renderer::setUniform(const std::string& p_name, const float* p_values, int 
 	}
 }
 
-void Renderer::setUniformInt(const std::string& p_name, int p_value)
-{
-	const auto l_entry = m_uniforms.emplace(p_name, KnownUniform());
-	KnownUniform& l_known = l_entry.first->second;
-	if (l_entry.second)
-	{
-		l_known.m_location = glGetUniformLocation(m_program, p_name.c_str());
-	}
-	else if (l_known.m_values[0] == (float)p_value)
-	{
-		return;
-	}
-	l_known.m_values[0] = (float)p_value;
-	if (l_known.m_location >= 0)
-	{
-		m_mustRestart = true;
-		glUniform1i(l_known.m_location, p_value);
-	}
-}
-
-void Renderer::startExport(int p_width, int p_height)
+bool Renderer::startExport(const Export& p_export)
 {
 	GLint l_limit = 0;
 	glGetIntegerv(GL_MAX_TEXTURE_SIZE, &l_limit);
 	l_limit = std::min(l_limit, 8192);
-	if (p_width < 1 || p_height < 1 || p_width > l_limit || p_height > l_limit || (double)p_width * p_height > 4096.0 * 4096.0)
+	const int l_width = p_export.m_width, l_height = p_export.m_height;
+	if (l_width < 1 || l_height < 1 || l_width > l_limit || l_height > l_limit || (double)l_width * l_height > 4096.0 * 4096.0)
 	{
 		GUI::getSingleton()->notify("The picture can be up to " + std::to_string(std::min(l_limit, 4096)) + " by 4096 pixels.", true);
-		return;
+		return false;
 	}
-	m_exportWidth = p_width;
-	m_exportHeight = p_height;
-	m_isExporting = true;
-	m_mustRestart = true;
+	m_export = p_export;
+	m_exportFrame = 0;
+	m_isExporting = !m_export.m_moments.empty();
+	m_mustUploadFrame = true;
+	return m_isExporting;
 }
 
-void Renderer::finishExport()
+void Renderer::cancelExport()
 {
-	m_isExporting = false;
+	if (m_isExporting)
+	{
+		m_isExporting = false;
+		m_mustRestart = true;
+	}
+	m_export = Export();
+}
+
+float Renderer::getExportProgress() const
+{
+	return m_isExporting ? (m_exportFrame + getProgress()) / m_export.m_moments.size() : 0.0f;
+}
+
+void Renderer::finishExportFrame()
+{
 	updateDisplay();
 
 	std::vector<unsigned char> l_pixels((size_t)m_width * m_height * 4);
@@ -615,12 +760,34 @@ void Renderer::finishExport()
 		std::swap_ranges(l_pixels.begin() + i * l_rowSize, l_pixels.begin() + (i + 1) * l_rowSize, l_pixels.begin() + (m_height - 1 - i) * l_rowSize);
 	}
 
-	std::vector<unsigned char> l_png;
-	const unsigned l_error = lodepng::encode(l_png, l_pixels, m_width, m_height);
-	if (l_error)
+	const size_t l_frame = m_exportFrame++;
+	const auto l_onFrame = m_export.m_onFrame;
+	if (m_exportFrame < m_export.m_moments.size())
 	{
-		GUI::getSingleton()->notify(std::string("The picture couldn't be saved: ") + lodepng_error_text(l_error), true);
-		return;
+		m_mustUploadFrame = true;
 	}
-	OS::saveFile("render" + file_extension::PNG, file_extension::PNG, l_png);
+	else
+	{
+		cancelExport();
+	}
+	l_onFrame((int)l_frame, l_pixels);
+}
+
+void Renderer::exportPicture(int p_width, int p_height)
+{
+	Export l_export;
+	l_export.m_width = p_width;
+	l_export.m_height = p_height;
+	l_export.m_moments = { Timeline::getMoment() };
+	l_export.m_onFrame = [p_width, p_height](int, const std::vector<unsigned char>& p_pixels) {
+		std::vector<unsigned char> l_png;
+		const unsigned l_error = lodepng::encode(l_png, p_pixels, p_width, p_height);
+		if (l_error)
+		{
+			GUI::getSingleton()->notify(std::string("The picture couldn't be saved: ") + lodepng_error_text(l_error), true);
+			return;
+		}
+		OS::saveFile("render" + file_extension::PNG, file_extension::PNG, l_png);
+	};
+	startExport(l_export);
 }

@@ -1,398 +1,368 @@
 #include "Common/ProjectSaver.h"
 #include <algorithm>
+#include <cmath>
 #include <memory>
 #include <stdexcept>
-#include "Common/constant.h"
+#include "Common/History.h"
 #include "Common/logger.h"
+#include "Common/OldProjects.h"
 #include "Common/os.h"
+#include "Common/Timeline.h"
 #include "GUI/GUI.h"
 #include "GUI/NodeEditor.h"
-#include "GUI/NodeGraph.h"
-#include "GUI/Nodes/CustomNode.h"
-#include "GUI/Nodes/NodeTypes.h"
-#include "GUI/Nodes/ObjectNode.h"
-#include "Rendering/Materials/CustomMaterial.h"
-#include "Rendering/Materials/Dielectric.h"
-#include "Rendering/Materials/Diffuse.h"
-#include "Rendering/Materials/Light.h"
-#include "Rendering/Materials/Metal.h"
-
-namespace world_settings = save_project::world_settings;
-namespace render_settings = save_project::render_settings;
-namespace node_graph_settings = save_project::node_graph_settings;
-namespace material_settings = save_project::material_settings;
+#include "Rendering/Renderer.h"
+#include "Scene/Scene.h"
 
 // Nodes that are wired in a row take some of the stack each, and browsers don't have much of it.
 static const Json::ArrayIndex NODE_LIMIT = 2000;
+static const Json::ArrayIndex MATERIAL_LIMIT = 500;
+static const int REPEAT_LIMIT = 32;
 
 Camera ProjectSaver::s_savedCamera;
-std::string ProjectSaver::s_savedScene;
 
-static Json::Value toJson(const float* p_values, int p_count)
+// Saving
+
+static Json::Value saveNumber(const Number& p_number)
 {
-	Json::Value l_array(Json::arrayValue);
-	for (int i = 0; i < p_count; i++)
+	if (!p_number.isMoving())
 	{
-		l_array.append(p_values[i]);
+		return p_number.m_value;
 	}
-	return l_array;
+	const Motion& l_motion = p_number.m_motion;
+	Json::Value l_saved;
+	l_saved["value"] = p_number.m_value;
+	l_saved["motion"] = Motion::getName(l_motion.m_kind);
+	l_saved["from"] = l_motion.m_from;
+	l_saved["to"] = l_motion.m_to;
+	if (l_motion.m_repeats != 1)
+	{
+		l_saved["repeats"] = l_motion.m_repeats;
+	}
+	if (l_motion.m_offset != 0.0f)
+	{
+		l_saved["offset"] = l_motion.m_offset;
+	}
+	return l_saved;
 }
 
-static void fromJson(const Json::Value& p_array, float* p_values, int p_count)
+// Adds the parameters that aren't like the ones of something new.
+static void saveParameters(Json::Value& p_owner, const std::string& p_key, const std::vector<Parameter>& p_parameters, const std::vector<Parameter>& p_defaults)
 {
-	if (!p_array.isArray() || (int)p_array.size() != p_count)
+	for (size_t i = 0; i < p_parameters.size(); i++)
 	{
-		throw std::runtime_error("a list has the wrong length");
-	}
-	for (int i = 0; i < p_count; i++)
-	{
-		p_values[i] = p_array[i].asFloat();
-	}
-}
-
-static Json::Value saveParameters(const std::vector<FloatParameter>& p_floats)
-{
-	Json::Value l_array(Json::arrayValue);
-	for (const FloatParameter& l_float : p_floats)
-	{
-		l_array.append(l_float.m_value);
-	}
-	return l_array;
-}
-
-static Json::Value saveParameters(const std::vector<Float3Parameter>& p_float3s)
-{
-	Json::Value l_array(Json::arrayValue);
-	for (const Float3Parameter& l_float3 : p_float3s)
-	{
-		l_array.append(toJson(l_float3.m_value, 3));
-	}
-	return l_array;
-}
-
-static void loadParameters(const Json::Value& p_floats, const Json::Value& p_float3s,
-	std::vector<FloatParameter>& p_floatParameters, std::vector<Float3Parameter>& p_float3Parameters)
-{
-	if (p_floats.size() != p_floatParameters.size() || p_float3s.size() != p_float3Parameters.size())
-	{
-		throw std::runtime_error("something has the wrong number of parameters");
-	}
-	for (Json::ArrayIndex i = 0; i < p_floats.size(); i++)
-	{
-		p_floatParameters[i].m_value = p_floats[i].asFloat();
-	}
-	for (Json::ArrayIndex i = 0; i < p_float3s.size(); i++)
-	{
-		fromJson(p_float3s[i], p_float3Parameters[i].m_value, 3);
+		const Parameter& l_parameter = p_parameters[i];
+		if (l_parameter.hasSameValue(p_defaults[i]))
+		{
+			continue;
+		}
+		Json::Value& l_saved = p_owner[p_key][l_parameter.m_key];
+		if (l_parameter.m_numbers.size() == 1)
+		{
+			l_saved = saveNumber(l_parameter.m_numbers[0]);
+			continue;
+		}
+		for (const Number& l_number : l_parameter.m_numbers)
+		{
+			l_saved.append(saveNumber(l_number));
+		}
 	}
 }
 
-static std::vector<int> loadIDs(const Json::Value& p_array)
-{
-	std::vector<int> l_IDs;
-	for (const Json::Value& l_ID : p_array)
-	{
-		l_IDs.push_back(l_ID.asInt());
-	}
-	return l_IDs;
-}
-
-std::string ProjectSaver::save(bool p_isCompact)
+Json::Value ProjectSaver::toJson(const Scene& p_scene)
 {
 	Json::Value l_project;
-	l_project[save_project::VERSION] = save_project::CURRENT_VERSION;
-	saveSettings(l_project);
-	saveNodeGraph(l_project[node_graph_settings::NODE_GRAPH_SETTINGS]);
-	saveMaterials(l_project[material_settings::MATERIAL_SETTINGS]);
+	l_project["version"] = CURRENT_VERSION;
+	if (Timeline::getLength() != Timeline::DEFAULT_LENGTH)
+	{
+		l_project["loop"] = Timeline::getLength();
+	}
+	for (size_t i = 0; i < p_scene.m_settings.size(); i++)
+	{
+		const SettingGroup& l_group = p_scene.m_settings[i];
+		Json::Value l_saved;
+		saveParameters(l_saved, l_group.m_key, l_group.m_parameters, getDefaultSettings()[i].m_parameters);
+		if (!l_saved.isNull())
+		{
+			l_project["settings"][l_group.m_key] = l_saved[l_group.m_key];
+		}
+	}
 
+	l_project["nodes"] = Json::Value(Json::arrayValue);
+	for (const Node* l_node : p_scene.m_nodes)
+	{
+		Json::Value l_saved;
+		l_saved["id"] = l_node->m_ID;
+		l_saved["type"] = l_node->m_type->m_name;
+		if (l_node->m_type->m_isCustom)
+		{
+			l_saved["custom"] = true;
+		}
+		l_saved["at"].append((int)std::lround(l_node->m_position.x));
+		l_saved["at"].append((int)std::lround(l_node->m_position.y));
+		if (std::any_of(l_node->m_inputs.begin(), l_node->m_inputs.end(), [](const Node* p_input) { return p_input != nullptr; }))
+		{
+			for (const Node* l_input : l_node->m_inputs)
+			{
+				l_saved["inputs"].append(l_input ? Json::Value(l_input->m_ID) : Json::Value());
+			}
+		}
+		if (l_node->is(NodeKind::OBJECT))
+		{
+			l_saved["material"] = l_node->m_materialID;
+		}
+		saveParameters(l_saved, "values", l_node->m_parameters, l_node->m_type->m_parameters);
+		l_project["nodes"].append(l_saved);
+	}
+
+	for (const Material* l_material : p_scene.m_materials)
+	{
+		Json::Value l_saved;
+		l_saved["id"] = l_material->m_ID;
+		l_saved["type"] = l_material->m_type->m_name;
+		if (l_material->is(MaterialKind::CUSTOM))
+		{
+			l_saved["custom"] = true;
+		}
+		l_saved["name"] = l_material->m_name;
+		saveParameters(l_saved, "values", l_material->m_parameters, l_material->m_type->m_parameters);
+		l_project["materials"].append(l_saved);
+	}
+
+	// Only the code that something uses, because it is most of a link.
+	for (const auto& l_custom : p_scene.m_customNodes)
+	{
+		if (std::any_of(p_scene.m_nodes.begin(), p_scene.m_nodes.end(), [&](const Node* p_node) {
+			return p_node->m_type->m_isCustom && p_node->m_type->m_name == l_custom.first;
+		}))
+		{
+			l_project["customNodes"].append(l_custom.second);
+		}
+	}
+	for (const auto& l_custom : p_scene.m_customMaterials)
+	{
+		if (std::any_of(p_scene.m_materials.begin(), p_scene.m_materials.end(), [&](const Material* p_material) {
+			return p_material->is(MaterialKind::CUSTOM) && p_material->m_type->m_name == l_custom.first;
+		}))
+		{
+			l_project["customMaterials"].append(l_custom.second);
+		}
+	}
+	return l_project;
+}
+
+std::string ProjectSaver::write(const Json::Value& p_project, bool p_isCompact)
+{
 	Json::StreamWriterBuilder l_writer;
 	l_writer["indentation"] = p_isCompact ? "" : "   ";
 	// All that a float has. More would turn 1.6 into 1.6000000238418579.
 	l_writer["precision"] = 7;
-	return Json::writeString(l_writer, l_project);
+	return Json::writeString(l_writer, p_project);
 }
 
-void ProjectSaver::saveSettings(Json::Value& p_project)
+std::string ProjectSaver::save(bool p_isCompact)
 {
-	const RenderSettings& l_settings = Renderer::getSingleton()->m_settings;
-
-	Json::Value& l_world = p_project[world_settings::WORLD_SETTINGS];
-	l_world[world_settings::CAMERA_ORIGIN] = toJson(l_settings.m_camera.m_origin, 3);
-	l_world[world_settings::CAMERA_YAW] = l_settings.m_camera.m_yaw;
-	l_world[world_settings::CAMERA_PITCH] = l_settings.m_camera.m_pitch;
-	l_world[world_settings::CAMERA_DISTANCE] = l_settings.m_camera.m_distance;
-	l_world[world_settings::CAMERA_FOCAL_LENGTH] = l_settings.m_camera.m_focalLength;
-	l_world[world_settings::TOP_COLOR] = toJson(l_settings.m_horizonTopColor, 3);
-	l_world[world_settings::BOTTOM_COLOR] = toJson(l_settings.m_horizonBottomColor, 3);
-
-	Json::Value& l_render = p_project[render_settings::RENDER_SETTINGS];
-	for (int l_value : l_settings.m_values)
+	const Scene& l_scene = *Scene::getSingleton();
+	Json::Value l_project = toJson(l_scene);
+	Json::Value& l_camera = l_project["camera"];
+	for (float l_value : l_scene.m_camera.m_origin)
 	{
-		l_render[render_settings::RENDER_VALUES].append(l_value);
+		l_camera["origin"].append(l_value);
 	}
-	for (bool l_value : l_settings.m_debugValues)
-	{
-		l_render[render_settings::RENDER_DEBUG_VALUES].append(l_value);
-	}
-	for (const float* l_color : l_settings.m_debugColors)
-	{
-		l_render[render_settings::RENDER_DEBUG_COLORS].append(toJson(l_color, 3));
-	}
+	l_camera["yaw"] = l_scene.m_camera.m_yaw;
+	l_camera["pitch"] = l_scene.m_camera.m_pitch;
+	l_camera["distance"] = l_scene.m_camera.m_distance;
+	return write(l_project, p_isCompact);
 }
 
-RenderSettings ProjectSaver::loadSettings(const Json::Value& p_project, int p_version)
+// Loading
+
+static float loadFloat(const Json::Value& p_saved, float p_min = -1e9f, float p_max = 1e9f)
 {
-	RenderSettings l_settings;
-
-	const Json::Value& l_world = p_project[world_settings::WORLD_SETTINGS];
-	fromJson(l_world[world_settings::CAMERA_ORIGIN], l_settings.m_camera.m_origin, 3);
-	l_settings.m_camera.m_focalLength = l_world[world_settings::CAMERA_FOCAL_LENGTH].asFloat();
-	fromJson(l_world[world_settings::TOP_COLOR], l_settings.m_horizonTopColor, 3);
-	fromJson(l_world[world_settings::BOTTOM_COLOR], l_settings.m_horizonBottomColor, 3);
-	if (l_world.isMember(world_settings::CAMERA_DISTANCE))
-	{
-		l_settings.m_camera.m_yaw = l_world[world_settings::CAMERA_YAW].asFloat();
-		l_settings.m_camera.m_pitch = l_world[world_settings::CAMERA_PITCH].asFloat();
-		l_settings.m_camera.m_distance = l_world[world_settings::CAMERA_DISTANCE].asFloat();
-	}
-	else
-	{
-		// From before the camera could turn.
-		l_settings.m_camera.aimAtCenter();
-	}
-
-	const Json::Value& l_render = p_project[render_settings::RENDER_SETTINGS];
-	const Json::Value& l_values = l_render[render_settings::RENDER_VALUES];
-	const Json::Value& l_debugValues = l_render[render_settings::RENDER_DEBUG_VALUES];
-	const Json::Value& l_debugColors = l_render[render_settings::RENDER_DEBUG_COLORS];
-	if (l_values.size() != RenderSettings::VALUE_COUNT || l_debugValues.size() != RenderSettings::DEBUG_COUNT || l_debugColors.size() != RenderSettings::DEBUG_COUNT - 1)
-	{
-		throw std::runtime_error("the render settings are incomplete");
-	}
-	for (int i = 0; i < RenderSettings::VALUE_COUNT; i++)
-	{
-		// Without limits a file could keep the GPU busy forever.
-		l_settings.m_values[i] = std::min(std::max(l_values[i].asInt(), 1), RenderSettings::VALUE_LIMITS[i]);
-	}
-	if (p_version < 2)
-	{
-		// All samples used to be drawn at once, so files have few of them to keep it fast. Now they add up over time.
-		int& l_samples = l_settings.m_values[RenderSettings::SAMPLES];
-		l_samples = std::max(l_samples, RenderSettings().m_values[RenderSettings::SAMPLES]);
-	}
-	for (int i = 0; i < RenderSettings::DEBUG_COUNT; i++)
-	{
-		l_settings.m_debugValues[i] = l_debugValues[i].asBool();
-		if (i > 0)
-		{
-			fromJson(l_debugColors[i - 1], l_settings.m_debugColors[i - 1], 3);
-		}
-	}
-	return l_settings;
+	const double l_value = p_saved.asDouble();
+	return std::isnan(l_value) ? 0.0f : (float)std::min(std::max(l_value, (double)p_min), (double)p_max);
 }
 
-void ProjectSaver::saveNodeGraph(Json::Value& p_nodeGraph)
+static void loadNumber(const Json::Value& p_saved, const Parameter& p_parameter, Number& p_number)
 {
-	const NodeGraph* l_nodeGraph = NodeGraph::getSingleton();
-	for (const Node* l_node : l_nodeGraph->m_nodes)
+	// People have made nice things with values that the interface wouldn't allow, so only counts have to stay within
+	// their limits. Otherwise a file could keep the graphics card busy forever.
+	const bool l_isLimited = p_parameter.hasLimits() && p_parameter.m_type == Parameter::Type::WHOLE;
+	const float l_min = l_isLimited ? p_parameter.m_min : -1e9f;
+	const float l_max = l_isLimited ? p_parameter.m_max : 1e9f;
+	if (!p_saved.isObject())
 	{
-		p_nodeGraph[node_graph_settings::NODE_ID].append(l_node->m_ID);
-
-		Json::Value& l_saved = p_nodeGraph[std::to_string(l_node->m_ID)];
-		l_saved[node_graph_settings::NODE_NAME] = l_node->m_nodeName;
-		l_saved[node_graph_settings::POSITION].append((int)l_node->m_position.x);
-		l_saved[node_graph_settings::POSITION].append((int)l_node->m_position.y);
-		for (int l_ID : l_node->m_inputIDs)
-		{
-			l_saved[node_graph_settings::INPUT_IDS].append(l_ID);
-		}
-		for (int l_ID : l_node->m_outputIDs)
-		{
-			l_saved[node_graph_settings::OUTPUT_IDS].append(l_ID);
-		}
-		if (!l_node->m_floats.empty())
-		{
-			l_saved[node_graph_settings::INPUT_FLOAT] = saveParameters(l_node->m_floats);
-		}
-		if (!l_node->m_float3s.empty())
-		{
-			l_saved[node_graph_settings::INPUT_FLOAT3] = saveParameters(l_node->m_float3s);
-		}
-		if (l_node->checkIfCustom())
-		{
-			const std::string l_fileName = l_node->m_nodeName + file_extension::GLSL;
-			l_saved[node_graph_settings::FILE_NAME] = l_fileName;
-			p_nodeGraph[node_graph_settings::CUSTOM_FILE_CONTENT][l_fileName] = l_nodeGraph->m_customNodes.at(l_node->m_nodeName);
-		}
-		if (l_node->checkIfObject())
-		{
-			l_saved[node_graph_settings::MATERIAL_ID] = std::to_string(((const ObjectNode*)l_node)->getMaterialID());
-		}
+		p_number.m_value = loadFloat(p_saved, l_min, l_max);
+		return;
 	}
+	Motion& l_motion = p_number.m_motion;
+	p_number.m_value = loadFloat(p_saved["value"], l_min, l_max);
+	l_motion.m_kind = Motion::findKind(p_saved["motion"].asString());
+	l_motion.m_from = loadFloat(p_saved["from"], l_min, l_max);
+	l_motion.m_to = loadFloat(p_saved["to"], l_min, l_max);
+	l_motion.m_repeats = std::min(std::max(p_saved.get("repeats", 1).asInt(), 1), REPEAT_LIMIT);
+	l_motion.m_offset = loadFloat(p_saved["offset"], 0.0f, 1.0f);
+}
 
-	p_nodeGraph[node_graph_settings::NODE_LINK] = Json::Value(Json::arrayValue);
-	for (const std::pair<int, int>& l_link : l_nodeGraph->m_links)
+static void loadParameters(const Json::Value& p_saved, std::vector<Parameter>& p_parameters)
+{
+	if (p_saved.isNull())
 	{
-		Json::Value l_saved;
-		l_saved.append(l_link.first);
-		l_saved.append(l_link.second);
-		p_nodeGraph[node_graph_settings::NODE_LINK].append(l_saved);
+		return;
+	}
+	for (const std::string& l_key : p_saved.getMemberNames())
+	{
+		const Json::Value& l_value = p_saved[l_key];
+		Parameter* l_parameter = findParameter(p_parameters, l_key);
+		if (!l_parameter)
+		{
+			// Maybe from a later version. The rest of the scene is still worth opening.
+			continue;
+		}
+		if (l_parameter->m_numbers.size() == 1)
+		{
+			loadNumber(l_value, *l_parameter, l_parameter->m_numbers[0]);
+			continue;
+		}
+		if (!l_value.isArray() || l_value.size() != l_parameter->m_numbers.size())
+		{
+			throw std::runtime_error("a list has the wrong length");
+		}
+		for (Json::ArrayIndex i = 0; i < l_value.size(); i++)
+		{
+			loadNumber(l_value[i], *l_parameter, l_parameter->m_numbers[i]);
+		}
 	}
 }
 
-void ProjectSaver::loadNodeGraph(const Json::Value& p_saved, NodeGraph& p_nodeGraph)
+static void loadNodes(const Json::Value& p_saved, Scene& p_scene)
 {
-	if (p_saved[node_graph_settings::NODE_ID].size() > NODE_LIMIT)
+	if (p_saved.size() > NODE_LIMIT)
 	{
 		throw std::runtime_error("it has more than " + std::to_string(NODE_LIMIT) + " nodes");
 	}
-
 	bool l_hasPositions = true;
-	for (const Json::Value& l_ID : p_saved[node_graph_settings::NODE_ID])
+	for (const Json::Value& l_saved : p_saved)
 	{
-		const Json::Value& l_saved = p_saved[l_ID.asString()];
-		const std::string l_name = l_saved[node_graph_settings::NODE_NAME].asString();
-
-		Node* l_node = nullptr;
-		if (l_saved.isMember(node_graph_settings::FILE_NAME))
+		const std::string l_name = l_saved["type"].asString();
+		NodeTypePointer l_type;
+		if (l_saved["custom"].asBool())
 		{
-			const std::string l_code = p_saved[node_graph_settings::CUSTOM_FILE_CONTENT][l_saved[node_graph_settings::FILE_NAME].asString()].asString();
-			if (p_nodeGraph.addCustomNode(l_code).empty())
-			{
-				throw std::runtime_error("the code of " + l_name + " is missing");
-			}
-			l_node = new CustomNode(l_code);
+			const auto l_code = p_scene.m_customNodes.find(l_name);
+			l_type = l_code == p_scene.m_customNodes.end() ? nullptr : makeCustomNodeType(l_code->second);
 		}
 		else
 		{
-			l_node = createNode(l_name);
-			if (!l_node)
-			{
-				throw std::runtime_error("this version doesn't have the node " + l_name);
-			}
+			l_type = findNodeType(l_name);
 		}
-		p_nodeGraph.addNode(l_node, l_ID.asInt(), loadIDs(l_saved[node_graph_settings::INPUT_IDS]), loadIDs(l_saved[node_graph_settings::OUTPUT_IDS]));
-
-		loadParameters(l_saved[node_graph_settings::INPUT_FLOAT], l_saved[node_graph_settings::INPUT_FLOAT3], l_node->m_floats, l_node->m_float3s);
-		if (l_node->checkIfObject())
+		if (!l_type)
 		{
-			((ObjectNode*)l_node)->setMaterialID(std::stoi(l_saved[node_graph_settings::MATERIAL_ID].asString()));
+			throw std::runtime_error("this version doesn't have the node " + l_name);
 		}
-		if (l_saved.isMember(node_graph_settings::POSITION))
+		Node* l_node = p_scene.addNode(l_type, l_saved["id"].asInt());
+		loadParameters(l_saved["values"], l_node->m_parameters);
+		l_node->m_materialID = l_saved["material"].asInt();
+		if (l_saved.isMember("at"))
 		{
-			float l_position[2];
-			fromJson(l_saved[node_graph_settings::POSITION], l_position, 2);
-			l_node->m_position = ImVec2(l_position[0], l_position[1]);
+			l_node->m_position = ImVec2(loadFloat(l_saved["at"][0], -1e6f, 1e6f), loadFloat(l_saved["at"][1], -1e6f, 1e6f));
 		}
 		else
 		{
 			l_hasPositions = false;
 		}
 	}
-	if (!p_nodeGraph.m_finalNode)
+	for (const Json::Value& l_saved : p_saved)
 	{
-		throw std::runtime_error("the final node is missing");
-	}
-
-	for (const Json::Value& l_link : p_saved[node_graph_settings::NODE_LINK])
-	{
-		p_nodeGraph.addLink(l_link[0].asInt(), l_link[1].asInt());
+		Node* l_node = p_scene.getNode(l_saved["id"].asInt());
+		int l_input = 0;
+		for (const Json::Value& l_source : l_saved["inputs"])
+		{
+			// Wires that make no sense get left out.
+			p_scene.connect(l_source.isNull() ? nullptr : p_scene.getNode(l_source.asInt()), l_node, l_input++);
+		}
 	}
 	if (!l_hasPositions)
 	{
-		p_nodeGraph.arrangeNodes();
+		p_scene.arrangeNodes();
 	}
 }
 
-void ProjectSaver::saveMaterials(Json::Value& p_materials)
+static void loadMaterials(const Json::Value& p_saved, Scene& p_scene)
 {
-	const NodeGraph* l_nodeGraph = NodeGraph::getSingleton();
-	for (const Material* l_material : l_nodeGraph->getMaterials())
+	if (p_saved.size() > MATERIAL_LIMIT)
 	{
-		p_materials[material_settings::MATERIAL_ID].append(l_material->getID());
-
-		Json::Value& l_saved = p_materials[std::to_string(l_material->getID())];
-		l_saved[material_settings::MATERIAL_TYPE] = l_material->m_materialType;
-		l_saved[material_settings::NAME] = l_material->getName();
-		l_saved[material_settings::COLOR] = toJson(l_material->getColor(), 3);
-		if (!l_material->m_floats.empty())
-		{
-			l_saved[material_settings::INPUT_FLOAT] = saveParameters(l_material->m_floats);
-		}
-		if (!l_material->m_float3s.empty())
-		{
-			l_saved[material_settings::INPUT_FLOAT3] = saveParameters(l_material->m_float3s);
-		}
-		if (l_material->m_materialType == material_type::CUSTOM)
-		{
-			const std::string& l_customName = ((const CustomMaterial*)l_material)->getCustomName();
-			const std::string l_fileName = l_customName + file_extension::GLSL;
-			l_saved[material_settings::CUSTOM_NAME] = l_customName;
-			l_saved[material_settings::FILE_NAME] = l_fileName;
-			p_materials[material_settings::CUSTOM_FILE_CONTENT][l_fileName] = l_nodeGraph->m_customMaterials.at(l_customName);
-		}
+		throw std::runtime_error("it has more than " + std::to_string(MATERIAL_LIMIT) + " materials");
 	}
-}
-
-void ProjectSaver::loadMaterials(const Json::Value& p_saved, NodeGraph& p_nodeGraph, int p_version)
-{
-	for (const Json::Value& l_ID : p_saved[material_settings::MATERIAL_ID])
+	for (const Json::Value& l_saved : p_saved)
 	{
-		const Json::Value& l_saved = p_saved[l_ID.asString()];
-		const std::string l_type = l_saved[material_settings::MATERIAL_TYPE].asString();
-
-		std::unique_ptr<Material> l_material;
-		if (l_type == material_type::DIFFUSE)
+		const std::string l_name = l_saved["type"].asString();
+		MaterialTypePointer l_type;
+		if (l_saved["custom"].asBool())
 		{
-			l_material.reset(new Diffuse());
-		}
-		else if (l_type == material_type::METAL)
-		{
-			l_material.reset(new Metal());
-		}
-		else if (l_type == material_type::DIELECTRIC)
-		{
-			l_material.reset(new Dielectric());
-		}
-		else if (l_type == material_type::LIGHT)
-		{
-			l_material.reset(new Light());
-		}
-		else if (l_type == material_type::CUSTOM)
-		{
-			const std::string l_code = p_saved[material_settings::CUSTOM_FILE_CONTENT][l_saved[material_settings::FILE_NAME].asString()].asString();
-			if (p_nodeGraph.addCustomMaterial(l_code).empty())
-			{
-				throw std::runtime_error("the code of a custom material is missing");
-			}
-			l_material.reset(new CustomMaterial(l_code));
+			const auto l_code = p_scene.m_customMaterials.find(l_name);
+			l_type = l_code == p_scene.m_customMaterials.end() ? nullptr : makeCustomMaterialType(l_code->second);
 		}
 		else
 		{
-			throw std::runtime_error("this version doesn't have the material " + l_type);
+			l_type = findMaterialType(l_name);
 		}
-
-		float l_color[3];
-		fromJson(l_saved[material_settings::COLOR], l_color, 3);
-		l_material->setColor(l_color);
-		loadParameters(l_saved[material_settings::INPUT_FLOAT], l_saved[material_settings::INPUT_FLOAT3], l_material->m_floats, l_material->m_float3s);
-		if (p_version < 2 && l_type == material_type::LIGHT)
+		if (!l_type)
 		{
-			// The energy didn't do anything yet, and was usually left at 0.
-			l_material->m_floats[0].m_value = 1.0f;
+			throw std::runtime_error("this version doesn't have the material " + l_name);
 		}
-
-		Material* l_added = l_material.release();
-		p_nodeGraph.addMaterial(l_added, l_ID.asInt());
-		if (l_saved.isMember(material_settings::NAME))
+		Material* l_material = p_scene.addMaterial(l_type, l_saved["id"].asInt());
+		loadParameters(l_saved["values"], l_material->m_parameters);
+		if (l_saved.isMember("name"))
 		{
-			l_added->setName(l_saved[material_settings::NAME].asString());
+			l_material->m_name = l_saved["name"].asString();
 		}
 	}
-	if (p_nodeGraph.getMaterials().empty())
+	if (p_scene.m_materials.empty())
 	{
 		throw std::runtime_error("there are no materials");
 	}
+}
+
+static void loadCamera(const Json::Value& p_saved, Camera& p_camera)
+{
+	if (p_saved["origin"].size() != 3)
+	{
+		throw std::runtime_error("nobody knows where the camera is");
+	}
+	for (Json::ArrayIndex i = 0; i < 3; i++)
+	{
+		p_camera.m_origin[i] = loadFloat(p_saved["origin"][i]);
+	}
+	if (p_saved.isMember("distance"))
+	{
+		p_camera.m_yaw = loadFloat(p_saved["yaw"], -360.0f, 360.0f);
+		p_camera.m_pitch = loadFloat(p_saved["pitch"], -89.0f, 89.0f);
+		p_camera.m_distance = loadFloat(p_saved["distance"], 0.05f, 1e6f);
+	}
+	else
+	{
+		// From before the camera could turn.
+		p_camera.aimAtCenter();
+	}
+}
+
+Scene* ProjectSaver::fromJson(const Json::Value& p_project)
+{
+	std::unique_ptr<Scene> l_scene(new Scene());
+	for (const Json::Value& l_code : p_project["customNodes"])
+	{
+		l_scene->addCustomNode(l_code.asString());
+	}
+	for (const Json::Value& l_code : p_project["customMaterials"])
+	{
+		l_scene->addCustomMaterial(l_code.asString());
+	}
+	for (SettingGroup& l_group : l_scene->m_settings)
+	{
+		loadParameters(p_project["settings"][l_group.m_key], l_group.m_parameters);
+	}
+	loadNodes(p_project["nodes"], *l_scene);
+	loadMaterials(p_project["materials"], *l_scene);
+	return l_scene.release();
 }
 
 Json::Value ProjectSaver::parse(const std::string& p_text)
@@ -404,7 +374,12 @@ Json::Value ProjectSaver::parse(const std::string& p_text)
 	{
 		throw std::runtime_error("it isn't a ProcSDF project");
 	}
-	return l_project;
+	const int l_version = l_project.get("version", 1).asInt();
+	if (l_version > CURRENT_VERSION)
+	{
+		throw std::runtime_error("it was made with a newer version of ProcSDF");
+	}
+	return l_version < 3 ? upgradeProject(l_project, l_version) : l_project;
 }
 
 bool ProjectSaver::load(const std::string& p_text)
@@ -412,19 +387,13 @@ bool ProjectSaver::load(const std::string& p_text)
 	try
 	{
 		const Json::Value l_project = parse(p_text);
-		const int l_version = l_project.get(save_project::VERSION, 1).asInt();
-		const RenderSettings l_settings = loadSettings(l_project, l_version);
-		std::unique_ptr<NodeGraph> l_nodeGraph(new NodeGraph());
-		loadNodeGraph(l_project[node_graph_settings::NODE_GRAPH_SETTINGS], *l_nodeGraph);
-		loadMaterials(l_project[material_settings::MATERIAL_SETTINGS], *l_nodeGraph, l_version);
+		std::unique_ptr<Scene> l_scene(fromJson(l_project));
+		loadCamera(l_project["camera"], l_scene->m_camera);
+		const float l_length = loadFloat(l_project.get("loop", Timeline::DEFAULT_LENGTH));
 
 		// Nothing can go wrong anymore, so this is the moment to let go of the current scene.
-		GUI::getSingleton()->clearNotification();
-		NodeGraph::replaceSingleton(l_nodeGraph.release());
-		NodeEditor::getSingleton()->reset();
-		Renderer::getSingleton()->startNewScene(l_settings);
-		NodeGraph::getSingleton()->recompileNodeGraph();
-		rememberScene();
+		Timeline::setLength(l_length);
+		openScene(l_scene.release());
 		return true;
 	}
 	catch (const std::exception& l_error)
@@ -435,13 +404,23 @@ bool ProjectSaver::load(const std::string& p_text)
 	}
 }
 
+void ProjectSaver::openScene(Scene* p_scene)
+{
+	Timeline::setMoment(0.0f);
+	Scene::replaceSingleton(p_scene);
+	GUI::getSingleton()->clearNotification();
+	NodeEditor::getSingleton()->reset();
+	Renderer::getSingleton()->startNewScene();
+	History::getSingleton()->addOpenedScene();
+	s_savedCamera = p_scene->m_camera;
+}
+
 bool ProjectSaver::hasCustomCode(const std::string& p_text)
 {
 	try
 	{
 		const Json::Value l_project = parse(p_text);
-		return !l_project[node_graph_settings::NODE_GRAPH_SETTINGS][node_graph_settings::CUSTOM_FILE_CONTENT].empty()
-			|| !l_project[material_settings::MATERIAL_SETTINGS][material_settings::CUSTOM_FILE_CONTENT].empty();
+		return !l_project["customNodes"].empty() || !l_project["customMaterials"].empty();
 	}
 	catch (const std::exception&)
 	{
@@ -451,44 +430,22 @@ bool ProjectSaver::hasCustomCode(const std::string& p_text)
 
 void ProjectSaver::newProject()
 {
-	NodeGraph* l_nodeGraph = new NodeGraph();
-	l_nodeGraph->initialize();
-	NodeGraph::replaceSingleton(l_nodeGraph);
-	NodeEditor::getSingleton()->reset();
-	Renderer::getSingleton()->startNewScene(RenderSettings());
-	NodeGraph::getSingleton()->recompileNodeGraph();
-	rememberScene();
-}
+	Scene* l_scene = new Scene();
+	l_scene->addMaterial(findMaterialType("Diffuse"));
+	Node* l_sphere = l_scene->addNode(findNodeType("Sphere"));
+	Node* l_object = l_scene->addNode(findNodeType("Object node"));
+	l_scene->connect(l_sphere, l_object, 0);
+	l_scene->arrangeNodes();
 
-std::string ProjectSaver::describeScene()
-{
-	Json::Value l_scene;
-	Json::Value& l_nodeGraph = l_scene[node_graph_settings::NODE_GRAPH_SETTINGS];
-	saveNodeGraph(l_nodeGraph);
-	saveMaterials(l_scene[material_settings::MATERIAL_SETTINGS]);
-	for (const Node* l_node : NodeGraph::getSingleton()->m_nodes)
-	{
-		l_nodeGraph[std::to_string(l_node->m_ID)].removeMember(node_graph_settings::POSITION);
-	}
-	return Json::writeString(Json::StreamWriterBuilder(), l_scene);
-}
-
-void ProjectSaver::rememberScene()
-{
-	s_savedCamera = Renderer::getSingleton()->m_settings.m_camera;
-	s_savedScene = describeScene();
-}
-
-bool ProjectSaver::hasUnsavedChanges()
-{
-	return describeScene() != s_savedScene;
+	Timeline::setLength(Timeline::DEFAULT_LENGTH);
+	openScene(l_scene);
 }
 
 void ProjectSaver::saveProject()
 {
 	if (OS::saveFile("scene" + file_extension::PROCSDF, file_extension::PROCSDF, save()))
 	{
-		rememberScene();
+		s_savedCamera = Scene::getSingleton()->m_camera;
 	}
 }
 

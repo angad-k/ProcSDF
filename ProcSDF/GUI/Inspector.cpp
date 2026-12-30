@@ -1,315 +1,442 @@
+#define IMGUI_DEFINE_MATH_OPERATORS
 #include "GUI/Inspector.h"
-#include "Common/constant.h"
-#include "Common/os.h"
-#include "Common/ProjectSaver.h"
+#include <algorithm>
+#include <cfloat>
+#include <cmath>
+#include <cstdio>
+#include "ImGUI/imgui_internal.h"
 #include "GUI/GUI.h"
-#include "GUI/GuiUtilities.h"
+#include "GUI/ItemFinder.h"
+#include "GUI/NodeActions.h"
 #include "GUI/NodeEditor.h"
-#include "GUI/NodeGraph.h"
-#include "GUI/Nodes/CustomNode.h"
-#include "GUI/Nodes/NodeTypes.h"
-#include "Rendering/Materials/CustomMaterial.h"
-#include "Rendering/Materials/Dielectric.h"
-#include "Rendering/Materials/Diffuse.h"
-#include "Rendering/Materials/Light.h"
-#include "Rendering/Materials/Metal.h"
-#include "Rendering/Renderer.h"
+#include "GUI/ParameterEditor.h"
+#include "GUI/Theme.h"
 #include "Rendering/ShaderGenerator.h"
+#include "Scene/Scene.h"
 
-static const float BUTTON_WIDTH = 150.0f;
+static const float PADDING = 16.0f;
+
+Inspector* Inspector::s_inspector = nullptr;
+
+static void drawText(const std::string& p_text, ImU32 p_color = theme::QUIET)
+{
+	ImGui::PushStyleColor(ImGuiCol_Text, p_color);
+	ImGui::PushTextWrapPos(0.0f);
+	ImGui::TextUnformatted(p_text.c_str());
+	ImGui::PopTextWrapPos();
+	ImGui::PopStyleColor();
+}
+
+// An icon on a colored circle with the name of what the panel is about.
+static void drawTitle(const char* p_icon, ImU32 p_color, const std::string& p_name)
+{
+	const float l_size = 44.0f;
+	const ImVec2 l_corner = ImGui::GetCursorScreenPos();
+	const float l_width = ImGui::GetContentRegionAvail().x;
+	ImDrawList* l_drawList = ImGui::GetWindowDrawList();
+	const ImVec2 l_middle = l_corner + ImVec2(l_size, l_size) * 0.5f;
+	l_drawList->AddCircleFilled(l_middle, l_size * 0.5f, ImGui::GetColorU32(p_color));
+	theme::drawTextCentered(l_drawList, l_middle, theme::INK, p_icon, 28.0f);
+	theme::drawText(l_drawList, l_corner + ImVec2(l_size + 12.0f, (l_size - 26.0f) * 0.5f), theme::TEXT, theme::shorten(p_name, l_width - l_size - 12.0f, 26.0f, true), 26.0f, true);
+	ImGui::Dummy(ImVec2(l_width, l_size));
+}
+
+// A few words about something that is missing.
+static void drawHint(const std::string& p_text)
+{
+	const float l_width = ImGui::GetContentRegionAvail().x, l_padding = 12.0f;
+	const ImVec2 l_corner = ImGui::GetCursorScreenPos();
+	const ImVec2 l_textSize = ImGui::CalcTextSize(p_text.c_str(), nullptr, false, l_width - 2.0f * l_padding);
+	ImGui::GetWindowDrawList()->AddRectFilled(l_corner, l_corner + ImVec2(l_width, l_textSize.y + 2.0f * l_padding), ImGui::GetColorU32(theme::mix(theme::PANEL, theme::ORANGE, 0.16f)), theme::FIELD_ROUNDING);
+	ImGui::GetWindowDrawList()->AddText(ImGui::GetFont(), ImGui::GetFontSize(), l_corner + ImVec2(l_padding, l_padding), ImGui::GetColorU32(theme::TEXT), p_text.c_str(), nullptr, l_width - 2.0f * l_padding);
+	ImGui::Dummy(ImVec2(l_width, l_textSize.y + 2.0f * l_padding));
+}
 
 void Inspector::draw()
 {
-	static const std::pair<Tab, const char*> s_tabs[] = {
-		{ Tab::WORLD_SETTINGS, "World Settings" },
-		{ Tab::RENDERING_SETTINGS, "Rendering Settings" },
-		{ Tab::NODEGRAPH_SETTINGS, "Node graph settings" },
-		{ Tab::MATERIAL_SETTINGS, "Material settings" },
+	const std::vector<int> l_selection = NodeEditor::getSingleton()->getSelection();
+	if (l_selection != m_lastSelection)
+	{
+		m_lastSelection = l_selection;
+		ImGui::SetNextWindowScroll(ImVec2(0.0f, 0.0f));
+	}
+
+	ImGui::PushStyleVar(ImGuiStyleVar_WindowPadding, ImVec2(PADDING, PADDING));
+	ImGui::BeginChild("Content", ImVec2(0.0f, 0.0f), false, ImGuiWindowFlags_AlwaysUseWindowPadding);
+	ImGui::PopStyleVar();
+	// Something else fades in.
+	const ImGuiID l_ID = ImHashData(l_selection.data(), l_selection.size() * sizeof(int), ImGui::GetID("content"));
+	ImGui::PushStyleVar(ImGuiStyleVar_Alpha, theme::animate(l_ID, 1.0f, 0.2f, 14.0f));
+	if (l_selection.empty())
+	{
+		drawScene();
+	}
+	else if (l_selection.size() == 1)
+	{
+		ImGui::PushID(l_selection[0]);
+		drawNode(*Scene::getSingleton()->getNode(l_selection[0]));
+		ImGui::PopID();
+	}
+	else
+	{
+		drawSeveral(l_selection);
+	}
+	ImGui::PopStyleVar();
+	ImGui::EndChild();
+}
+
+// THE SCENE
+
+void Inspector::drawScene()
+{
+	drawTitle(ICON_PLANET, theme::PURPLE, "Scene");
+	drawText("How the whole picture looks.");
+	ImGui::Dummy(ImVec2(0.0f, 2.0f));
+	std::vector<SettingGroup>& l_groups = Scene::getSingleton()->m_settings;
+	const auto l_drawAll = [&](bool p_isAdvanced) {
+		for (size_t i = 0; i < l_groups.size(); i++)
+		{
+			if (l_groups[i].m_isAdvanced == p_isAdvanced && drawSection(l_groups[i].m_key, theme::getIcon(l_groups[i]), l_groups[i].m_label, !p_isAdvanced))
+			{
+				drawSettings(l_groups[i], getDefaultSettings()[i]);
+			}
+		}
+	};
+	l_drawAll(false);
+	if (std::any_of(l_groups.begin(), l_groups.end(), [](const SettingGroup& p_group) { return p_group.m_isAdvanced; })
+		&& drawSection("more", ICON_DOTS_THREE, "More", false))
+	{
+		l_drawAll(true);
+	}
+}
+
+// A heading that people can open and close. Returns whether it is open.
+bool Inspector::drawSection(const std::string& p_key, const char* p_icon, const std::string& p_label, bool p_isOpenAtFirst)
+{
+	bool& l_isOpen = m_isOpen.emplace(p_key, p_isOpenAtFirst).first->second;
+	const ImVec2 l_corner = ImGui::GetCursorScreenPos(), l_size(ImGui::GetContentRegionAvail().x, 36.0f);
+	if (ImGui::InvisibleButton(p_label.c_str(), l_size))
+	{
+		l_isOpen = !l_isOpen;
+	}
+	const ImGuiID l_ID = ImGui::GetItemID();
+	const float l_hover = theme::animate(l_ID, ImGui::IsItemHovered() ? 1.0f : 0.0f, 0.0f);
+	const float l_turn = theme::animate(ImHashStr("open", 0, l_ID), l_isOpen ? 1.0f : 0.0f, l_isOpen ? 1.0f : 0.0f);
+	ImDrawList* l_drawList = ImGui::GetWindowDrawList();
+	l_drawList->AddRectFilled(l_corner - ImVec2(8.0f, 0.0f), l_corner + l_size + ImVec2(8.0f, 0.0f), ImGui::GetColorU32(theme::fade(theme::FIELD, l_hover)), theme::FIELD_ROUNDING);
+	const float l_middle = l_corner.y + l_size.y * 0.5f;
+	theme::drawTextCentered(l_drawList, ImVec2(l_corner.x + 11.0f, l_middle), theme::mix(theme::QUIET, theme::YELLOW, l_turn), p_icon, 22.0f);
+	theme::drawText(l_drawList, ImVec2(l_corner.x + 32.0f, l_middle - theme::TEXT_SIZE * 0.5f), theme::TEXT, p_label, theme::TEXT_SIZE, true);
+	// The arrow turns from the right to the bottom.
+	const ImVec2 l_tip(ImCos(0.5f * IM_PI * l_turn), ImSin(0.5f * IM_PI * l_turn)), l_side(-l_tip.y, l_tip.x), l_center(l_corner.x + l_size.x - 10.0f, l_middle);
+	const ImVec2 l_arrow[3] = { l_center - l_tip * 2.5f - l_side * 5.0f, l_center + l_tip * 2.5f, l_center - l_tip * 2.5f + l_side * 5.0f };
+	l_drawList->AddPolyline(l_arrow, 3, ImGui::GetColorU32(theme::QUIET), 0, 2.0f);
+	return l_isOpen;
+}
+
+void Inspector::drawSettings(SettingGroup& p_group, const SettingGroup& p_defaults)
+{
+	ImGui::PushID(p_group.m_key.c_str());
+	if (!p_group.m_description.empty())
+	{
+		theme::pushFont(theme::Font::SMALL);
+		drawText(p_group.m_description);
+		theme::popFont();
+	}
+	ParameterEditor::draw(p_group.m_parameters, p_defaults.m_parameters, !p_group.m_isAdvanced);
+	ImGui::Dummy(ImVec2(0.0f, 6.0f));
+	ImGui::PopID();
+}
+
+// NODES
+
+void Inspector::drawNode(Node& p_node)
+{
+	NodeEditor* l_editor = NodeEditor::getSingleton();
+	drawTitle(theme::getIcon(*p_node.m_type), theme::getColor(*p_node.m_type), p_node.m_type->m_label);
+	drawText(p_node.m_type->m_description);
+	ImGui::Dummy(ImVec2(0.0f, 4.0f));
+
+	const int l_freeInput = NodeActions::findFreeInput(p_node);
+	if (l_freeInput >= 0)
+	{
+		drawHint(p_node.m_inputs.size() == 1 ? "Nothing goes into this yet." : "Nothing goes into \"" + p_node.m_type->m_inputs[l_freeInput] + "\" yet.");
+		if (theme::button(ICON_PLUS "  Add a shape", theme::Look::NORMAL, -FLT_MIN))
+		{
+			l_editor->openAddMenu();
+		}
+		ImGui::Dummy(ImVec2(0.0f, 4.0f));
+	}
+	else if (!NodeActions::findShown().count(p_node.m_ID))
+	{
+		drawHint("This isn't in the picture yet, because no object shows it.");
+		if (theme::button(ICON_EYE "  Show it", theme::Look::NORMAL, -FLT_MIN))
+		{
+			NodeActions::show(p_node.m_ID);
+		}
+		ImGui::Dummy(ImVec2(0.0f, 4.0f));
+	}
+
+	ParameterEditor::draw(p_node.m_parameters, p_node.m_type->m_parameters);
+	if (p_node.is(NodeKind::OBJECT))
+	{
+		theme::heading("Material");
+		drawMaterialPicker({ &p_node });
+		drawMaterial(p_node);
+	}
+
+	ImGui::Dummy(ImVec2(0.0f, 8.0f));
+	drawActions();
+}
+
+// What can be done with everything that is selected.
+void Inspector::drawActions()
+{
+	const float l_width = (ImGui::GetContentRegionAvail().x - ImGui::GetStyle().ItemSpacing.x) * 0.5f;
+	if (theme::button(ICON_STACK "  Duplicate", theme::Look::NORMAL, l_width))
+	{
+		NodeEditor::getSingleton()->duplicateSelection();
+	}
+	theme::tooltip(GUI::getShortcut("D"));
+	ImGui::SameLine();
+	if (theme::button(ICON_TRASH "  Delete", theme::Look::NORMAL, l_width))
+	{
+		NodeEditor::getSingleton()->deleteSelection();
+	}
+	theme::tooltip("Del");
+}
+
+void Inspector::drawSeveral(const std::vector<int>& p_IDs)
+{
+	NodeEditor* l_editor = NodeEditor::getSingleton();
+	std::vector<Node*> l_objects;
+	for (int l_ID : p_IDs)
+	{
+		Node* l_node = Scene::getSingleton()->getNode(l_ID);
+		if (l_node->is(NodeKind::OBJECT))
+		{
+			l_objects.push_back(l_node);
+		}
+	}
+	drawTitle(ICON_SELECTION_ALL, theme::PINK, std::to_string(p_IDs.size()) + " nodes");
+	ImGui::Dummy(ImVec2(0.0f, 2.0f));
+
+	if (p_IDs.size() - l_objects.size() >= 2)
+	{
+		theme::heading("Combine them");
+		const char* const l_names[] = { "Union", "Subtraction", "Intersection" };
+		const float l_gap = ImGui::GetStyle().ItemSpacing.x, l_width = std::floor((ImGui::GetContentRegionAvail().x - 2.0f * l_gap) / 3.0f);
+		for (const char* l_name : l_names)
+		{
+			const NodeTypePointer l_type = findNodeType(l_name);
+			const ImVec2 l_corner = ImGui::GetCursorScreenPos(), l_size(l_width, 70.0f);
+			const bool l_isPressed = ImGui::InvisibleButton(("combine " + l_type->m_label).c_str(), l_size);
+			const float l_hover = theme::animate(ImGui::GetItemID(), ImGui::IsItemHovered() ? 1.0f : 0.0f, 0.0f);
+			ImDrawList* l_drawList = ImGui::GetWindowDrawList();
+			l_drawList->AddRectFilled(l_corner, l_corner + l_size, ImGui::GetColorU32(theme::mix(theme::FIELD, theme::HOVER, l_hover)), theme::FIELD_ROUNDING);
+			theme::drawTextCentered(l_drawList, l_corner + ImVec2(l_width * 0.5f, 26.0f), theme::getColor(*l_type), theme::getIcon(*l_type), 30.0f + 3.0f * l_hover);
+			theme::drawTextCentered(l_drawList, l_corner + ImVec2(l_width * 0.5f, 54.0f), theme::mix(theme::QUIET, theme::TEXT, l_hover), theme::shorten(l_type->m_label, l_width - 4.0f, 16.0f), 16.0f);
+			theme::tooltip(l_type->m_description);
+			ImGui::SameLine();
+			if (l_isPressed)
+			{
+				l_editor->addNode(l_type);
+				ImGui::NewLine();
+				return;
+			}
+		}
+		ImGui::NewLine();
+	}
+	if (!l_objects.empty())
+	{
+		theme::heading("Material");
+		drawMaterialPicker(l_objects);
+	}
+
+	ImGui::Dummy(ImVec2(0.0f, 8.0f));
+	if (theme::button(ICON_GRID_NINE "  Arrange", theme::Look::NORMAL, -FLT_MIN))
+	{
+		l_editor->arrangeSelection();
+	}
+	theme::tooltip("Puts them in order, from left to right.");
+	drawActions();
+}
+
+// MATERIALS
+
+static size_t countObjects(int p_materialID)
+{
+	const std::vector<Node*>& l_nodes = Scene::getSingleton()->m_nodes;
+	return std::count_if(l_nodes.begin(), l_nodes.end(), [&](const Node* p_node) { return p_node->is(NodeKind::OBJECT) && p_node->m_materialID == p_materialID; });
+}
+
+static bool drawMaterialBall(const Material& p_material, bool p_isChosen, float p_size)
+{
+	ImGui::PushID(p_material.m_ID);
+	const ImVec2 l_middle = ImGui::GetCursorScreenPos() + ImVec2(p_size, p_size) * 0.5f;
+	const bool l_isPressed = ImGui::InvisibleButton(("material " + std::to_string(p_material.m_ID)).c_str(), ImVec2(p_size, p_size));
+	const float l_scale = theme::spring(ImGui::GetItemID(), ImGui::IsItemActive() ? 0.88f : ImGui::IsItemHovered() ? 1.1f : 1.0f, 1.0f);
+	const float l_choice = theme::animate(ImHashStr("chosen", 0, ImGui::GetItemID()), p_isChosen ? 1.0f : 0.0f, p_isChosen ? 1.0f : 0.0f);
+	const float l_radius = p_size * 0.5f - 5.0f;
+	if (l_choice > 0.0f)
+	{
+		ImGui::GetWindowDrawList()->AddCircle(l_middle, l_radius + 3.5f, ImGui::GetColorU32(theme::fade(theme::PINK, l_choice)), 0, 2.5f);
+	}
+	theme::drawBall(ImGui::GetWindowDrawList(), l_middle, l_radius * l_scale * (1.0f - 0.06f * l_choice), p_material);
+	theme::tooltip(p_material.m_name);
+	ImGui::PopID();
+	return l_isPressed;
+}
+
+// All materials as balls. The objects get the one that someone clicks on.
+void Inspector::drawMaterialPicker(const std::vector<Node*>& p_objects)
+{
+	Scene* l_scene = Scene::getSingleton();
+	const int l_columns = 6;
+	const float l_size = std::floor(ImGui::GetContentRegionAvail().x / l_columns);
+	const auto l_assign = [&](int p_materialID) {
+		for (Node* l_object : p_objects)
+		{
+			l_object->m_materialID = p_materialID;
+		}
+		l_scene->markChanged();
 	};
 
-	const Tab l_oldTab = m_openedTab;
-	const ImVec2 l_buttonSize = ImVec2((ImGui::GetContentRegionAvail().x - 16.0f) / 4, 20.0f);
-	ImGui::Dummy(ImVec2(0.0f, 0.0f));
-	for (const auto& l_tab : s_tabs)
+	ImGui::PushStyleVar(ImGuiStyleVar_ItemSpacing, ImVec2(0.0f, 0.0f));
+	int l_column = 0;
+	for (const Material* l_material : l_scene->m_materials)
 	{
-		if (l_tab.first != Tab::WORLD_SETTINGS)
+		const bool l_isChosen = std::all_of(p_objects.begin(), p_objects.end(), [&](const Node* p_object) { return p_object->m_materialID == l_material->m_ID; });
+		if (drawMaterialBall(*l_material, l_isChosen, l_size))
+		{
+			l_assign(l_material->m_ID);
+		}
+		if (++l_column % l_columns != 0)
 		{
 			ImGui::SameLine();
 		}
-		const bool l_isOpen = l_tab.first == l_oldTab;
-		if (l_isOpen)
-		{
-			ImGui::BeginDisabled();
-			GUI::getSingleton()->pushMediumFont();
-		}
-		if (ImGui::Button(l_tab.second, l_buttonSize))
-		{
-			m_openedTab = l_tab.first;
-		}
-		if (l_isOpen)
-		{
-			ImGui::PopFont();
-			ImGui::EndDisabled();
-		}
 	}
-	ImGui::Dummy(ImVec2(0.0f, 0.0f));
-
-	switch (m_openedTab)
+	const ImVec2 l_middle = ImGui::GetCursorScreenPos() + ImVec2(l_size, l_size) * 0.5f;
+	const bool l_isPressed = ImGui::InvisibleButton("New material", ImVec2(l_size, l_size));
+	const float l_scale = theme::spring(ImGui::GetItemID(), ImGui::IsItemActive() ? 0.88f : ImGui::IsItemHovered() ? 1.1f : 1.0f, 1.0f);
+	const float l_radius = (l_size * 0.5f - 5.0f) * l_scale;
+	ImGui::GetWindowDrawList()->AddCircleFilled(l_middle, l_radius, ImGui::GetColorU32(ImGui::IsItemHovered() ? theme::HOVER : theme::FIELD));
+	theme::drawTextCentered(ImGui::GetWindowDrawList(), l_middle, theme::TEXT, ICON_PLUS, l_radius * 1.1f);
+	theme::tooltip("New material");
+	ImGui::PopStyleVar();
+	ImGui::Dummy(ImVec2(0.0f, 2.0f));
+	if (l_isPressed)
 	{
-	case Tab::WORLD_SETTINGS:
-		drawWorldSettings();
-		break;
-	case Tab::RENDERING_SETTINGS:
-		drawRenderingSettings();
-		break;
-	case Tab::NODEGRAPH_SETTINGS:
-		drawNodeGraphSettings();
-		break;
-	case Tab::MATERIAL_SETTINGS:
-		drawMaterialSettings();
-		break;
+		l_assign(NodeActions::addMaterial());
 	}
 }
 
-void Inspector::drawWorldSettings()
+// Gives a material another kind. The color and whatever else both kinds have stay the same.
+static void changeKind(Material* p_material, const MaterialTypePointer& p_type)
 {
-	RenderSettings& l_settings = Renderer::getSingleton()->m_settings;
-	ImGui::DragFloat3("Camera Origin", l_settings.m_camera.m_origin, 0.05f);
-	ImGui::DragFloat("Focal Length", &l_settings.m_camera.m_focalLength, 0.01f, 0.1f, 20.0f);
-	if (ImGui::Button("Reset view"))
+	Scene* l_scene = Scene::getSingleton();
+	Material* l_new = new Material(p_type);
+	l_new->m_ID = p_material->m_ID;
+	const std::string l_number = " " + std::to_string(p_material->m_ID + 1);
+	l_new->m_name = p_material->m_name == p_material->m_type->m_label + l_number ? p_type->m_label + l_number : p_material->m_name;
+	for (Parameter& l_parameter : l_new->m_parameters)
 	{
-		l_settings.m_camera = ProjectSaver::getSavedCamera();
+		const Parameter* l_old = findParameter(p_material->m_parameters, l_parameter.m_key);
+		if (l_old && l_old->m_type == l_parameter.m_type)
+		{
+			l_parameter.m_numbers = l_old->m_numbers;
+		}
 	}
-	ImGui::Separator();
-	ImGui::ColorEdit3("Horizon Top Color", l_settings.m_horizonTopColor);
-	ImGui::ColorEdit3("Horizon Bottom Color", l_settings.m_horizonBottomColor);
+	std::replace(l_scene->m_materials.begin(), l_scene->m_materials.end(), p_material, l_new);
+	delete p_material;
+	l_scene->markChanged();
 }
 
-void Inspector::drawRenderingSettings()
+void Inspector::drawMaterial(Node& p_object)
 {
-	Renderer* l_renderer = Renderer::getSingleton();
-	RenderSettings& l_settings = l_renderer->m_settings;
-	if (ImGui::TreeNode("Rendering parameters"))
-	{
-		ImGui::Indent();
-		for (int i = 0; i < RenderSettings::VALUE_COUNT; i++)
-		{
-			ImGui::DragInt(RenderSettings::VALUE_LABELS[i], &l_settings.m_values[i], 1.0f, 1, RenderSettings::VALUE_LIMITS[i], "%d", ImGuiSliderFlags_AlwaysClamp);
-		}
-		ImGui::Checkbox("Render continuously", &l_renderer->m_renderContinuously);
-		ImGui::Unindent();
-		ImGui::TreePop();
-	}
-	if (ImGui::TreeNode("Debug Settings"))
-	{
-		ImGui::Indent();
-		ImGui::Checkbox(RenderSettings::DEBUG_LABELS[0], &l_settings.m_debugValues[0]);
-		ImGui::BeginDisabled(!l_settings.m_debugValues[0]);
-		for (int i = 1; i < RenderSettings::DEBUG_COUNT; i++)
-		{
-			const std::string l_label = RenderSettings::DEBUG_LABELS[i];
-			ImGui::Checkbox(l_label.c_str(), &l_settings.m_debugValues[i]);
-			ImGui::ColorEdit3((l_label + "_COL").c_str(), l_settings.m_debugColors[i - 1]);
-		}
-		ImGui::Checkbox("Print Shader Code", &ShaderGenerator::getSingleton()->m_print_shader);
-		ImGui::EndDisabled();
-		ImGui::Unindent();
-		ImGui::TreePop();
-	}
-	if (ImGui::TreeNode("Image Export"))
-	{
-		ImGui::Indent();
-		ImGui::DragInt2("Render Size", m_renderSize, 1.0f, 1, 8192, "%d", ImGuiSliderFlags_AlwaysClamp);
-		ImGui::BeginDisabled(l_renderer->isExporting());
-		if (ImGui::Button("Export"))
-		{
-			l_renderer->startExport(m_renderSize[0], m_renderSize[1]);
-		}
-		ImGui::EndDisabled();
-		ImGui::Unindent();
-		ImGui::TreePop();
-	}
-}
+	Scene* l_scene = Scene::getSingleton();
+	Material* l_material = l_scene->getMaterial(p_object.m_materialID);
+	ImGui::PushID(l_material->m_ID);
 
-void Inspector::drawMaterialSettings()
-{
-	NodeGraph* l_nodeGraph = NodeGraph::getSingleton();
-	int l_deletedID = -1;
-	for (Material* l_material : l_nodeGraph->getMaterials())
+	const size_t l_users = countObjects(l_material->m_ID);
+	if (l_users > 1)
 	{
-		ImGui::PushID(l_material->getID());
-		if (l_material->draw(l_nodeGraph->getMaterials().size() > 1))
+		drawText(std::to_string(l_users) + " objects have this one.");
+		if (theme::button(ICON_COPY "  Make it separate", theme::Look::NORMAL, -FLT_MIN))
 		{
-			l_deletedID = l_material->getID();
+			Material* l_copy = l_scene->addMaterial(l_material->m_type);
+			l_copy->m_parameters = l_material->m_parameters;
+			p_object.m_materialID = l_copy->m_ID;
+			l_material = l_copy;
 		}
-		ImGui::PopID();
-	}
-	if (l_deletedID >= 0)
-	{
-		l_nodeGraph->deleteMaterial(l_deletedID);
 	}
 
-	if (ImGui::Button("Add Diffuse Material"))
+	char l_name[64];
+	snprintf(l_name, sizeof(l_name), "%s", l_material->m_name.c_str());
+	const bool l_canDelete = l_scene->m_materials.size() > 1;
+	ImGui::SetNextItemWidth(l_canDelete ? -theme::ROW_SIZE - 6.0f : -FLT_MIN);
+	if (ImGui::InputTextWithHint("##Material name", "Name", l_name, sizeof(l_name)))
 	{
-		l_nodeGraph->addMaterial(new Diffuse());
+		l_material->m_name = l_name;
 	}
-	if (ImGui::Button("Add Metal Material"))
+	ItemFinder::add("Material name", ImGui::GetItemRectMin(), ImGui::GetItemRectMax());
+	bool l_mustDelete = false;
+	if (l_canDelete)
 	{
-		l_nodeGraph->addMaterial(new Metal());
+		ImGui::SameLine(0.0f, 6.0f);
+		l_mustDelete = theme::iconButton(ICON_TRASH, "Delete this material");
 	}
-	if (ImGui::Button("Add Dielectric Material"))
+
+	std::vector<MaterialTypePointer> l_types = getMaterialTypes();
+	for (const auto& l_custom : l_scene->m_customMaterials)
 	{
-		l_nodeGraph->addMaterial(new Dielectric());
+		l_types.push_back(makeCustomMaterialType(l_custom.second));
 	}
-	if (ImGui::Button("Add Light(Emissive) Material"))
+	MaterialTypePointer l_newType;
+	const float l_end = ImGui::GetCursorScreenPos().x + ImGui::GetContentRegionAvail().x;
+	ImGui::PushStyleVar(ImGuiStyleVar_ItemSpacing, ImVec2(6.0f, 6.0f));
+	for (size_t i = 0; i < l_types.size(); i++)
 	{
-		l_nodeGraph->addMaterial(new Light());
-	}
-	ImGui::Separator();
-	if (ImGui::Button("Add custom material"))
-	{
-		OS::openFile(file_extension::GLSL, addCustomMaterial);
-	}
-	if (ImGui::TreeNode("Add Custom Materials"))
-	{
-		ImGui::Indent();
-		GUI::getSingleton()->pushMediumFont();
-		for (const auto& l_custom : l_nodeGraph->m_customMaterials)
+		const float l_width = theme::getTextSize(l_types[i]->m_label).x + 44.0f;
+		if (i > 0 && ImGui::GetItemRectMax().x + 6.0f + l_width <= l_end)
 		{
-			if (ImGui::Button(l_custom.first.c_str()))
-			{
-				l_nodeGraph->addMaterial(new CustomMaterial(l_custom.second));
-			}
+			ImGui::SameLine();
 		}
-		ImGui::PopFont();
-		ImGui::Unindent();
-		ImGui::TreePop();
+		const bool l_isOn = l_types[i]->m_name == l_material->m_type->m_name;
+		if (theme::chip(theme::getIcon(l_types[i]->m_kind), l_types[i]->m_label, l_isOn, l_width) && !l_isOn)
+		{
+			l_newType = l_types[i];
+		}
+		theme::tooltip(l_types[i]->m_description);
+	}
+	ImGui::PopStyleVar();
+
+	ImGui::Dummy(ImVec2(0.0f, 2.0f));
+	ParameterEditor::draw(l_material->m_parameters, l_material->m_type->m_parameters);
+	ImGui::PopID();
+	if (l_newType)
+	{
+		changeKind(l_material, l_newType);
+	}
+	else if (l_mustDelete)
+	{
+		l_scene->deleteMaterial(l_material->m_ID);
 	}
 }
 
-void Inspector::addCustomNode(const std::string& p_fileName, const std::string& p_code)
+void Inspector::openCode(const std::string& p_fileName, const std::string& p_code)
 {
-	const std::string l_name = NodeGraph::getSingleton()->addCustomNode(p_code);
-	if (l_name.empty())
+	Scene* l_scene = Scene::getSingleton();
+	if (const NodeTypePointer l_type = l_scene->addCustomNode(p_code))
 	{
-		GUI::getSingleton()->notify(p_fileName + " needs lines like: // type primitive and // name Octahedron", true);
-		return;
+		NodeEditor::getSingleton()->addNode(l_type);
 	}
-	GUI::getSingleton()->notify("Added " + l_name + ". It is under Custom Nodes in the node graph settings.");
-}
-
-void Inspector::addCustomMaterial(const std::string& p_fileName, const std::string& p_code)
-{
-	const std::string l_name = NodeGraph::getSingleton()->addCustomMaterial(p_code);
-	if (l_name.empty())
+	else if (const MaterialTypePointer l_materialType = l_scene->addCustomMaterial(p_code))
 	{
-		GUI::getSingleton()->notify(p_fileName + " needs a line like: // name Checkerboard", true);
-		return;
+		l_scene->addMaterial(l_materialType);
 	}
-	GUI::getSingleton()->notify("Added " + l_name + ". It is under Add Custom Materials in the material settings.");
-}
-
-void Inspector::addNode(Node* p_node)
-{
-	NodeGraph* l_nodeGraph = NodeGraph::getSingleton();
-	p_node->m_position = NodeEditor::getSingleton()->findFreeSpot();
-	l_nodeGraph->addNode(p_node);
-	if (p_node->checkIfObject())
+	else
 	{
-		l_nodeGraph->addLink(p_node->m_outputIDs[0], l_nodeGraph->m_finalNode->m_inputIDs[0]);
-	}
-}
-
-void Inspector::drawNodeButtons(const char* p_group, int p_color, const std::vector<std::pair<const char*, std::string>>& p_buttons)
-{
-	if (!ImGui::TreeNode(p_group))
-	{
-		return;
-	}
-	ImGui::Indent();
-	GUI::getSingleton()->pushMediumFont();
-	ImGui::PushStyleColor(ImGuiCol_Button, p_color);
-	for (size_t i = 0; i < p_buttons.size(); i++)
-	{
-		if (i > 0)
-		{
-			GUI_Utilities::appendToSameLineIfApplicable(BUTTON_WIDTH);
-		}
-		if (ImGui::Button(p_buttons[i].first))
-		{
-			addNode(createNode(p_buttons[i].second));
-		}
-	}
-	ImGui::PopStyleColor();
-	ImGui::PopFont();
-	ImGui::Unindent();
-	ImGui::TreePop();
-}
-
-void Inspector::drawNodeGraphSettings()
-{
-	if (ImGui::Button("Add custom node"))
-	{
-		OS::openFile(file_extension::GLSL, addCustomNode);
-	}
-	ImGui::Separator();
-	if (ImGui::TreeNode("Add nodes"))
-	{
-		ImGui::Indent();
-
-		drawNodeButtons("Primitives", imgui_colors::PRIMITIVE, {
-			{ "Sphere", node_name::SPHERE_NODE },
-			{ "Box", node_name::BOX_NODE },
-			{ "Torus", node_name::TORUS_NODE },
-			{ "Box Frame", node_name::BOX_FRAME_NODE },
-			{ "Round Box", node_name::ROUND_BOX_NODE },
-			{ "Cone", node_name::CONE_NODE },
-			{ "Capsule", node_name::CAPSULE_NODE },
-			{ "Cylinder", node_name::CYLINDER_NODE },
-		});
-		drawNodeButtons("Operations", imgui_colors::OPERATION, {
-			{ "Intersection", node_name::INTERSECTION_NODE },
-			{ "Union", node_name::UNION_NODE },
-			{ "Subtraction", node_name::SUBTRACTION_NODE },
-			{ "Round", node_name::ROUND_NODE },
-			{ "Onion", node_name::ONION_NODE },
-		});
-		drawNodeButtons("Object", imgui_colors::OBJECT, {
-			{ "Object", node_name::OBJECT_NODE },
-		});
-		drawNodeButtons("Transform", imgui_colors::TRANFSFORM, {
-			{ "Translation", node_name::TRANSLATION_NODE },
-			{ "Rotation Around X-Axis", node_name::ROTATIONX_NODE },
-			{ "Rotation Around Y-Axis", node_name::ROTATIONY_NODE },
-			{ "Rotation Around Z-Axis", node_name::ROTATIONZ_NODE },
-			{ "Scale", node_name::SCALING_NODE },
-		});
-
-		if (ImGui::TreeNode("Custom Nodes"))
-		{
-			ImGui::Indent();
-			GUI::getSingleton()->pushMediumFont();
-			ImGui::PushStyleColor(ImGuiCol_Button, imgui_colors::CUSTOM_NODE);
-			bool l_isFirst = true;
-			for (const auto& l_custom : NodeGraph::getSingleton()->m_customNodes)
-			{
-				if (!l_isFirst)
-				{
-					GUI_Utilities::appendToSameLineIfApplicable(BUTTON_WIDTH);
-				}
-				l_isFirst = false;
-				if (ImGui::Button(l_custom.first.c_str()))
-				{
-					addNode(new CustomNode(l_custom.second));
-				}
-			}
-			ImGui::PopStyleColor();
-			ImGui::PopFont();
-			ImGui::Unindent();
-			ImGui::TreePop();
-		}
-
-		ImGui::Unindent();
-		ImGui::TreePop();
+		GUI::getSingleton()->notify(p_fileName + " needs a line like // name Octahedron, and nodes also one like // type primitive", true);
 	}
 }

@@ -9,14 +9,13 @@ public:
 	float m_yaw = 0.0f;
 	float m_pitch = 0.0f;
 	float m_distance = 5.0f;
-	float m_focalLength = 1.0f;
 
 	// How the camera is turned, as the columns of a matrix: to the right, up and backwards.
 	void getRotation(float p_rotation[9]) const;
 
 	// These take a mouse movement as a part of the shorter side of the picture.
 	void orbit(float p_x, float p_y);
-	void pan(float p_x, float p_y);
+	void pan(float p_x, float p_y, float p_focalLength);
 	// Above 1 moves away from the point it looks at, below 1 moves closer.
 	void zoom(float p_factor);
 	// Picks the point on the line of sight that is closest to the middle of the world.

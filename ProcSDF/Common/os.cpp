@@ -18,8 +18,10 @@ bool OS::saveFile(const std::string& p_suggestedName, const std::string& p_exten
 }
 
 #ifndef __EMSCRIPTEN__
+#include <filesystem>
 #include <fstream>
 #include <iterator>
+#include "Common/History.h"
 #include "Common/WindowsInterface.h"
 #include "Common/logger.h"
 #include "GUI/GUI.h"
@@ -42,6 +44,11 @@ void OS::openFile(const std::string& p_extension, FileCallback p_onOpened)
 		std::string((std::istreambuf_iterator<char>(l_file)), std::istreambuf_iterator<char>()));
 }
 
+bool OS::loadPicture(const std::string&)
+{
+	return false;
+}
+
 bool OS::saveFile(const std::string& p_suggestedName, const std::string& p_extension, const std::vector<unsigned char>& p_content)
 {
 	const std::pair<bool, std::string> l_picked = WindowsInterface::saveFile(p_suggestedName, p_extension);
@@ -61,11 +68,46 @@ bool OS::saveFile(const std::string& p_suggestedName, const std::string& p_exten
 	return true;
 }
 
+void OS::openLink(const std::string& p_address)
+{
+	WindowsInterface::openLink(p_address);
+}
+
 void OS::shareScene(const std::string& p_packedScene)
 {
 	ImGui::SetClipboardText(("https://sdf.angadkambli.com/#s=" + p_packedScene).c_str());
 	GUI::getSingleton()->notify("Link copied. It opens this scene in a browser.");
 }
 
-void OS::onReady() {}
+void OS::onReady()
+{
+	History::getSingleton()->onReady();
+}
+
+void OS::remember(const std::string& p_name, const std::string& p_text)
+{
+	std::error_code l_error;
+	const std::filesystem::path l_folder = WindowsInterface::getDataFolder();
+	std::filesystem::create_directories(l_folder, l_error);
+	// Written next to the old one first, so that a crash can't leave half a file.
+	const std::filesystem::path l_path = l_folder / p_name, l_newPath = l_folder / (p_name + ".new");
+	std::ofstream l_file(l_newPath, std::ios::binary | std::ios::trunc);
+	l_file.write(p_text.data(), p_text.size());
+	l_file.close();
+	if (l_file)
+	{
+		std::filesystem::rename(l_newPath, l_path, l_error);
+	}
+}
+
+std::string OS::recall(const std::string& p_name)
+{
+	std::ifstream l_file(WindowsInterface::getDataFolder() / p_name, std::ios::binary);
+	return std::string((std::istreambuf_iterator<char>(l_file)), std::istreambuf_iterator<char>());
+}
+
+bool OS::isSceneComing()
+{
+	return false;
+}
 #endif

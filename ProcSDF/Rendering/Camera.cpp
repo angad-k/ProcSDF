@@ -35,12 +35,12 @@ void Camera::orbit(float p_x, float p_y)
 	}
 }
 
-void Camera::pan(float p_x, float p_y)
+void Camera::pan(float p_x, float p_y, float p_focalLength)
 {
 	float l_rotation[9];
 	getRotation(l_rotation);
 	// The shorter side of the picture is 2 units at the focal length, so this much at the point we look at.
-	const float l_size = 2.0f * m_distance / std::max(m_focalLength, 0.01f);
+	const float l_size = 2.0f * m_distance / std::max(p_focalLength, 0.01f);
 	for (int i = 0; i < 3; i++)
 	{
 		m_origin[i] += (l_rotation[3 + i] * p_y - l_rotation[i] * p_x) * l_size;

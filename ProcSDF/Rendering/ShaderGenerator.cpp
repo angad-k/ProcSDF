@@ -2,32 +2,35 @@
 #include <algorithm>
 #include <cctype>
 #include <cstdlib>
-#include <iostream>
 #include <sstream>
-#include "Common/constant.h"
-#include "GUI/NodeGraph.h"
-#include "GUI/Nodes/ObjectNode.h"
-#include "GUI/Nodes/TransformNodes.h"
-#include "Rendering/Materials/CustomMaterial.h"
+#include "Common/gl.h"
+#include "Common/Timeline.h"
+#include "Scene/Extent.h"
+#include "Scene/Scene.h"
 
-// Puts the values in place of the $ signs, from left to right.
-static std::string fill(const std::string& p_template, const std::vector<std::string>& p_values)
-{
-	std::string l_result;
-	size_t l_next = 0;
-	for (char l_character : p_template)
-	{
-		if (l_character == '$')
-		{
-			l_result += p_values.at(l_next++);
-		}
-		else
-		{
-			l_result += l_character;
-		}
-	}
-	return l_result;
-}
+static const std::string SHADER_COLORS =
+#include "Rendering/Shaders/colors.fs"
+"";
+static const std::string SHADER_HEADER =
+#include "Rendering/Shaders/header.fs"
+"";
+static const std::string SHADER_SHAPES =
+#include "Rendering/Shaders/shapes.fs"
+"";
+static const std::string SHADER_OPERATIONS =
+#include "Rendering/Shaders/operations.fs"
+"";
+static const std::string SHADER_TRANSFORMS =
+#include "Rendering/Shaders/transforms.fs"
+"";
+static const std::string SHADER_LIGHT =
+#include "Rendering/Shaders/light.fs"
+"";
+static const std::string SHADER_FOOTER =
+#include "Rendering/Shaders/footer.fs"
+"";
+
+ShaderGenerator* ShaderGenerator::s_shaderGenerator = nullptr;
 
 std::string ShaderGenerator::toIdentifier(const std::string& p_text)
 {
@@ -47,83 +50,122 @@ std::string ShaderGenerator::toIdentifier(const std::string& p_text)
 	return l_identifier;
 }
 
-void ShaderGenerator::generateAndSetShader()
+void ShaderGenerator::generate()
 {
-	m_error.clear();
 	m_warning.clear();
-	m_nodeStates.clear();
+	m_isDrawable.clear();
 	m_usedNodes.clear();
+	m_incompleteNodes.clear();
 	m_nodeFunctions.clear();
 	m_objects.clear();
+	m_objectIDs.clear();
 	m_customNames.clear();
 
-	for (Node* l_node : NodeGraph::getSingleton()->m_nodes)
+	measureEfforts();
+	const ExtentMemory l_memory;
+	for (const Node* l_node : Scene::getSingleton()->m_nodes)
 	{
-		if (l_node->checkIfObject() && generateNodeFunction(l_node, "object_" + std::to_string(m_objects.size() + 1)))
+		if (l_node->is(NodeKind::OBJECT) && generateNodeFunction(l_node, "object_" + std::to_string(m_objects.size() + 1)))
 		{
-			m_objects.push_back((ObjectNode*)l_node);
+			m_objects.push_back(l_node);
+			m_objectIDs.push_back(l_node->m_ID);
 		}
 	}
-	if (!m_error.empty())
-	{
-		return;
-	}
 
-	const std::string l_shaderHeader =
-	#include "Rendering/Shaders/header.fs"
-	"";
-
-	const std::string l_shaderPrimitive =
-	#include "Rendering/Shaders/primitive.fs"
-	"";
-
-	const std::string l_shaderFooter =
-	#include "Rendering/Shaders/footer.fs"
-	"";
-
-	const std::string l_shader = shader_generation::VERSION
-		+ l_shaderHeader
+	m_sceneCode = GLSL_VERSION
 		+ generateUniformDeclarations()
-		+ l_shaderPrimitive
+		+ generateConstants()
+		+ SHADER_COLORS
+		+ SHADER_HEADER
+		+ SHADER_SHAPES
+		+ SHADER_OPERATIONS
+		+ SHADER_TRANSFORMS
 		+ generateCustomCode()
 		+ m_nodeFunctions
-		+ generateObjectLookups()
-		+ l_shaderFooter;
+		+ generateObjectLookups();
+	m_shader = makeShader(SHADER_LIGHT + SHADER_FOOTER);
+}
 
-	if (m_print_shader)
+// Finds out how much the shader has to do for the nodes, now and at every other moment of the loop.
+void ShaderGenerator::measureEfforts()
+{
+	m_efforts.clear();
+	const auto l_measure = [&] {
+		const ExtentMemory l_memory;
+		for (const Node* l_node : Scene::getSingleton()->m_nodes)
+		{
+			const std::array<int, 3> l_effort = getEffort(l_node);
+			std::array<int, 3>& l_most = m_efforts[l_node];
+			for (int i = 0; i < 3; i++)
+			{
+				l_most[i] = std::max(l_most[i], l_effort[i]);
+			}
+		}
+	};
+	l_measure();
+	if (Scene::getSingleton()->hasMotion())
 	{
-		std::cout << l_shader << std::endl;
+		// This is a prime, so that nothing that repeats can hide between the moments.
+		const int l_moments = 97;
+		for (int i = 0; i < l_moments; i++)
+		{
+			const OtherMoment l_moment((float)i / l_moments);
+			l_measure();
+		}
 	}
+}
 
-	// Values reach the shader through uniforms, so there is often nothing new to compile.
-	if (l_shader != m_shader)
-	{
-		m_shader = l_shader;
-		m_shaderModified = true;
-	}
+bool ShaderGenerator::isOutdated() const
+{
+	const ExtentMemory l_memory;
+	const std::vector<Node*>& l_nodes = Scene::getSingleton()->m_nodes;
+	return std::any_of(l_nodes.begin(), l_nodes.end(), [&](const Node* p_node) {
+		const auto l_known = m_efforts.find(p_node);
+		const std::array<int, 3> l_effort = getEffort(p_node);
+		return l_known == m_efforts.end() || l_effort[0] > l_known->second[0] || l_effort[1] > l_known->second[1] || l_effort[2] > l_known->second[2];
+	});
+}
+
+// In how many places the shader looks for the shape that goes into a transform.
+int ShaderGenerator::countPlaces(const Node* p_node) const
+{
+	const std::array<int, 3>& l_effort = m_efforts.at(p_node);
+	return l_effort[0] * l_effort[1] * l_effort[2];
+}
+
+// Whether all that a transform has to do is to move the position.
+bool ShaderGenerator::isMove(const Node* p_node) const
+{
+	return p_node->is(NodeKind::TRANSFORM) && !p_node->m_type->m_changesDistance && countPlaces(p_node) == 1;
 }
 
 // Writes the function for the distance to what a node makes, after the functions which that one needs.
 // Returns false when nothing comes out of the node. Then there is no function either.
-bool ShaderGenerator::generateNodeFunction(Node* p_node, const std::string& p_functionName)
+bool ShaderGenerator::generateNodeFunction(const Node* p_node, const std::string& p_functionName)
 {
-	const auto l_known = m_nodeStates.find(p_node);
-	if (l_known != m_nodeStates.end())
+	const auto l_known = m_isDrawable.find(p_node);
+	if (l_known != m_isDrawable.end())
 	{
-		if (l_known->second == NodeState::BUSY)
-		{
-			m_error = "The wires go around in a circle at " + p_node->getVariableName() + ".";
-		}
-		return l_known->second == NodeState::DRAWABLE;
+		return l_known->second;
 	}
-	m_nodeStates[p_node] = NodeState::BUSY;
 
 	std::string l_body;
 	std::vector<std::string> l_distances;
-	for (size_t i = 0; i < p_node->m_inputIDs.size(); i++)
+	for (size_t i = 0; i < p_node->m_inputs.size(); i++)
 	{
-		std::vector<Node*> l_transforms;
-		Node* l_source = followWire(p_node->m_inputIDs[i], l_transforms);
+		// Follow the wire back to the shape or operation that it comes from. Most transforms on the way only change where
+		// that gets looked up, starting with the last one that gets applied to it.
+		std::vector<const Node*> l_transforms;
+		const Node* l_source = p_node->m_inputs[i];
+		while (l_source && isMove(l_source))
+		{
+			l_transforms.push_back(l_source);
+			if (!l_source->m_inputs[0])
+			{
+				m_incompleteNodes.insert(l_source->m_ID);
+			}
+			l_source = l_source->m_inputs[0];
+		}
 		if (l_source && generateNodeFunction(l_source, "f_" + l_source->getVariableName()))
 		{
 			l_body += generateInput(i, l_source, l_transforms);
@@ -132,11 +174,13 @@ bool ShaderGenerator::generateNodeFunction(Node* p_node, const std::string& p_fu
 	}
 
 	std::string l_result;
-	if (l_distances.size() < p_node->m_inputIDs.size())
+	if (l_distances.size() < p_node->m_inputs.size())
 	{
+		m_incompleteNodes.insert(p_node->m_ID);
 		if (m_warning.empty())
 		{
-			m_warning = p_node->getVariableName() + (p_node->checkIfObject() ? " isn't drawn, nothing is connected to it." : " is missing an input.");
+			m_warning = p_node->is(NodeKind::OBJECT) ? "An object isn't drawn, because no shape is connected to it."
+				: p_node->m_type->m_label + " needs something in every input.";
 		}
 		// Show the inputs that are there while someone is still busy connecting them.
 		if (!l_distances.empty())
@@ -144,9 +188,20 @@ bool ShaderGenerator::generateNodeFunction(Node* p_node, const std::string& p_fu
 			l_result = l_distances[0];
 		}
 	}
-	else if (p_node->checkIfObject())
+	else if (p_node->is(NodeKind::OBJECT))
 	{
 		l_result = l_distances[0];
+	}
+	else if (p_node->m_type->m_changesDistance || p_node->m_type->m_hasPlaces)
+	{
+		l_body = generateLookups(p_node, l_body);
+		l_result = "closest";
+	}
+	else if (p_node->is(NodeKind::OPERATION) && m_efforts[p_node][0] == 0)
+	{
+		// Nothing melts, and that is a lot shorter.
+		const std::string& l_type = p_node->m_type->m_name;
+		l_result = l_type == "Union" ? "min(distance_0, distance_1)" : l_type == "Subtraction" ? "max(distance_0, -distance_1)" : "max(distance_0, distance_1)";
 	}
 	else
 	{
@@ -155,134 +210,108 @@ bool ShaderGenerator::generateNodeFunction(Node* p_node, const std::string& p_fu
 		{
 			l_arguments += (l_arguments.empty() ? "" : ", ") + l_distance;
 		}
-		if (p_node->checkIfPrimitive())
+		if (p_node->is(NodeKind::SHAPE))
 		{
 			l_arguments += (l_arguments.empty() ? "" : ", ") + std::string("position");
 		}
 		l_result = generateCall(p_node, l_arguments);
 	}
 
+	m_isDrawable[p_node] = !l_result.empty();
 	if (l_result.empty())
 	{
-		m_nodeStates[p_node] = NodeState::EMPTY;
 		return false;
 	}
-	m_nodeFunctions += fill(shader_generation::object_function::FUNCTION_TEMPLATE,
-		{ p_functionName, l_body + fill(shader_generation::object_function::RETURN, { l_result }) });
-	m_nodeStates[p_node] = NodeState::DRAWABLE;
+	m_nodeFunctions += "\nfloat " + p_functionName + "(vec3 position)\n{\n" + l_body + "return " + l_result + ";\n}\n";
 	return true;
 }
 
-// Follows a wire back from an input to the shape or operation that it comes from, or nullptr when there is none.
-// Collects the transforms on the way, starting with the last one that gets applied to the shape.
-Node* ShaderGenerator::followWire(int p_inputID, std::vector<Node*>& p_transforms)
+// Gets the distance to what is wired into an input, as distance_0 for the first one.
+std::string ShaderGenerator::generateInput(size_t p_input, const Node* p_source, const std::vector<const Node*>& p_transforms)
 {
-	const NodeGraph* l_nodeGraph = NodeGraph::getSingleton();
-	Node* l_node = l_nodeGraph->getSourceNode(p_inputID);
-	while (l_node && l_node->checkIfTransform())
-	{
-		if (std::find(p_transforms.begin(), p_transforms.end(), l_node) != p_transforms.end())
-		{
-			m_error = "The wires go around in a circle at " + l_node->getVariableName() + ".";
-			return nullptr;
-		}
-		p_transforms.push_back(l_node);
-		l_node = l_nodeGraph->getSourceNode(l_node->m_inputIDs[0]);
-	}
-	return l_node;
-}
-
-std::string ShaderGenerator::generateInput(size_t p_input, const Node* p_source, const std::vector<Node*>& p_transforms)
-{
-	namespace templates = shader_generation::object_function;
 	const std::string l_index = std::to_string(p_input);
-	const std::string l_function = "f_" + p_source->getVariableName();
-
-	const bool l_isScaled = std::any_of(p_transforms.begin(), p_transforms.end(), [](const Node* p_transform) {
-		return dynamic_cast<const ScaleNode*>(p_transform) != nullptr;
-	});
-	std::string l_code = fill(templates::INPUT_POSITION, { l_index });
-	if (l_isScaled)
-	{
-		l_code += fill(templates::INPUT_SCALE, { l_index });
-	}
+	const std::string l_position = "position_" + l_index;
+	std::string l_code = "vec3 " + l_position + " = position;\n";
 	for (const Node* l_transform : p_transforms)
 	{
-		l_code += generateTransform(p_input, l_transform);
+		l_code += l_position + " = " + generateCall(l_transform, l_position) + ";\n";
 	}
-	return l_code + (l_isScaled
-		? fill(templates::INPUT_DISTANCE_SCALED, { l_index, l_function, l_index, l_index })
-		: fill(templates::INPUT_DISTANCE, { l_index, l_function, l_index }));
+	return l_code + "float distance_" + l_index + " = f_" + p_source->getVariableName() + "(" + l_position + ");\n";
 }
 
-std::string ShaderGenerator::generateTransform(size_t p_input, const Node* p_transform)
+// Some transforms do more than to move the position: they change the distance, or they look for the shape in one place
+// after the other and keep the shortest distance. See transforms.fs.
+std::string ShaderGenerator::generateLookups(const Node* p_node, const std::string& p_input)
 {
-	namespace templates = shader_generation::object_function;
-	const std::string l_index = std::to_string(p_input);
-	const TransformNode* l_builtIn = dynamic_cast<const TransformNode*>(p_transform);
-	if (!l_builtIn)
+	const std::array<int, 3>& l_places = m_efforts[p_node];
+	const int l_count = countPlaces(p_node);
+	const std::string l_start = l_count > 1 ? "start" : "position";
+	std::string l_code = p_node->m_type->m_changesDistance
+		? "shape_lookup lookup = " + generateCall(p_node, l_start) + ";\nposition = lookup.position;\n"
+		: "position = " + generateCall(p_node, l_start) + ";\n";
+	l_code += p_input;
+	const std::string l_distance = p_node->m_type->m_changesDistance ? "get_lookup_distance(lookup, distance_0)" : "distance_0";
+	if (l_count == 1)
 	{
-		return fill(templates::CUSTOM_TRANSFORM, { l_index, generateCall(p_transform, "position_" + l_index) });
+		return l_code + "float closest = " + l_distance + ";\n";
 	}
-
-	m_usedNodes.insert(p_transform);
-	const std::string l_uniform = p_transform->getUniforms()[0].m_name;
-	switch (l_builtIn->m_TransformationType)
+	// Counts along x first, then along y and then along z.
+	std::string l_place;
+	for (int i = 0, l_step = 1; i < 3; l_step *= l_places[i++])
 	{
-	case TransformationType::TRANSLATION:
-		return fill(templates::TRANSLATION, { l_index, l_uniform });
-	case TransformationType::ROTATION_X:
-		return fill(templates::ROTATION, { l_index, "x", l_index, l_uniform });
-	case TransformationType::ROTATION_Y:
-		return fill(templates::ROTATION, { l_index, "y", l_index, l_uniform });
-	case TransformationType::ROTATION_Z:
-		return fill(templates::ROTATION, { l_index, "z", l_index, l_uniform });
-	case TransformationType::SCALE:
-		return fill(templates::SCALING, { l_index, l_uniform, l_index, l_uniform });
+		l_place += (i > 0 ? ", uint(i)/" : "uint(i)/") + std::to_string(l_step) + "u%" + std::to_string(l_places[i]) + "u";
 	}
-	return "";
+	return "vec3 places = vec3(" + std::to_string(l_places[0]) + ", " + std::to_string(l_places[1]) + ", " + std::to_string(l_places[2]) + ");\n"
+		"vec3 start = position;\nfloat closest = 1e20;\n"
+		// Compilers write out all the rounds of a loop if they can tell how many there are, and u_sample is never below 0.
+		"for(int i = min(u_sample, 0); i < " + std::to_string(l_count) + "; i++)\n{\nvec3 place = vec3(" + l_place + ");\n"
+		+ l_code + "closest = min(closest, " + l_distance + ");\n}\n";
 }
 
-// The call of the function that a node is named after: what goes in first, then its parameters.
+// The call of the function that a type of node is named after: what goes in first, then its numbers.
 std::string ShaderGenerator::generateCall(const Node* p_node, std::string p_arguments)
 {
 	m_usedNodes.insert(p_node);
-	for (const Float3Parameter& l_float3 : p_node->m_float3s)
+	if (p_node->m_type->m_hasPlaces)
 	{
-		const std::string l_uniform = p_node->getUniformName(l_float3.m_label);
-		p_arguments += ", " + l_uniform + ".x, " + l_uniform + ".y, " + l_uniform + ".z";
+		p_arguments += countPlaces(p_node) == 1 ? ", vec3(0.0), vec3(1.0)" : ", place, places";
 	}
-	for (const FloatParameter& l_float : p_node->m_floats)
+	for (const Uniform& l_uniform : p_node->getUniforms())
 	{
-		p_arguments += ", " + p_node->getUniformName(l_float.m_label);
+		const std::string& l_name = l_uniform.m_name;
+		// Custom nodes have always got their vectors as three separate numbers.
+		p_arguments += ", " + (p_node->m_type->m_isCustom && l_uniform.m_size == 3 ? l_name + ".x, " + l_name + ".y, " + l_name + ".z" : l_name);
 	}
-	return p_node->m_nodeName + "(" + p_arguments + ")";
+	return p_node->m_type->m_name + "(" + p_arguments + ")";
 }
 
 std::string ShaderGenerator::generateUniformDeclarations()
 {
 	std::vector<Uniform> l_uniforms;
-	for (const Node* l_node : NodeGraph::getSingleton()->m_nodes)
+	const auto l_append = [&](const std::vector<Uniform>& p_uniforms) {
+		l_uniforms.insert(l_uniforms.end(), p_uniforms.begin(), p_uniforms.end());
+	};
+	const Scene* l_scene = Scene::getSingleton();
+	for (const SettingGroup& l_group : l_scene->m_settings)
+	{
+		l_append(l_group.getUniforms());
+	}
+	for (const Node* l_node : l_scene->m_nodes)
 	{
 		if (m_usedNodes.count(l_node))
 		{
-			const std::vector<Uniform> l_nodeUniforms = l_node->getUniforms();
-			l_uniforms.insert(l_uniforms.end(), l_nodeUniforms.begin(), l_nodeUniforms.end());
+			l_append(l_node->getUniforms());
 		}
 	}
-	for (const Material* l_material : NodeGraph::getSingleton()->getMaterials())
+	for (const Material* l_material : l_scene->m_materials)
 	{
-		const std::vector<Uniform> l_materialUniforms = l_material->getUniforms();
-		l_uniforms.insert(l_uniforms.end(), l_materialUniforms.begin(), l_materialUniforms.end());
+		l_append(l_material->getUniforms());
 	}
 
-	std::string l_declarations = "\n";
+	std::string l_declarations;
 	for (const Uniform& l_uniform : l_uniforms)
 	{
-		const std::string& l_template = l_uniform.m_size == 1 ? shader_generation::uniform::UNIFORM_FLOAT
-			: l_uniform.m_size == 2 ? shader_generation::uniform::UNIFORM_VEC2
-			: shader_generation::uniform::UNIFORM_VEC3;
-		l_declarations += fill(l_template, { l_uniform.m_name });
+		l_declarations += (l_uniform.m_size == 1 ? "uniform float " : l_uniform.m_size == 2 ? "uniform vec2 " : "uniform vec3 ") + l_uniform.m_name + ";\n";
 	}
 	return l_declarations;
 }
@@ -290,27 +319,27 @@ std::string ShaderGenerator::generateUniformDeclarations()
 // The code of the custom nodes and materials that are in use, so that a broken one only matters once it is.
 std::string ShaderGenerator::generateCustomCode()
 {
-	const NodeGraph* l_nodeGraph = NodeGraph::getSingleton();
+	const Scene* l_scene = Scene::getSingleton();
 	std::string l_code;
 	const auto l_append = [&](const std::string& p_name, const std::string& p_code) {
 		m_customNames.push_back(p_name);
 		l_code += "\n#line 1 " + std::to_string(m_customNames.size()) + "\n" + p_code + "\n#line 1 0\n";
 	};
 
-	for (const auto& l_custom : l_nodeGraph->m_customNodes)
+	for (const auto& l_custom : l_scene->m_customNodes)
 	{
 		if (std::any_of(m_usedNodes.begin(), m_usedNodes.end(), [&](const Node* p_node) {
-			return p_node->checkIfCustom() && p_node->m_nodeName == l_custom.first;
+			return p_node->m_type->m_isCustom && p_node->m_type->m_name == l_custom.first;
 		}))
 		{
 			l_append(l_custom.first, l_custom.second);
 		}
 	}
-	for (const auto& l_custom : l_nodeGraph->m_customMaterials)
+	for (const auto& l_custom : l_scene->m_customMaterials)
 	{
-		if (std::any_of(m_objects.begin(), m_objects.end(), [&](const ObjectNode* p_object) {
-			const CustomMaterial* l_material = dynamic_cast<const CustomMaterial*>(l_nodeGraph->getMaterial(p_object->getMaterialID()));
-			return l_material && l_material->getCustomName() == l_custom.first;
+		if (std::any_of(m_objects.begin(), m_objects.end(), [&](const Node* p_object) {
+			const Material* l_material = l_scene->getMaterial(p_object->m_materialID);
+			return l_material->is(MaterialKind::CUSTOM) && l_material->m_type->m_name == l_custom.first;
 		}))
 		{
 			l_append(l_custom.first, l_custom.second);
@@ -319,67 +348,115 @@ std::string ShaderGenerator::generateCustomCode()
 	return l_code;
 }
 
-std::string ShaderGenerator::generateScatterCall(const ObjectNode* p_object)
+// The kinds of materials as numbers, and which of them there are. Compilers leave out what the others would need.
+std::string ShaderGenerator::generateConstants()
 {
-	namespace calls = shader_generation::scatter_calls;
-	const Material* l_material = NodeGraph::getSingleton()->getMaterial(p_object->getMaterialID());
-	if (l_material->m_materialType == material_type::METAL)
+	const std::pair<const char*, MaterialKind> l_kinds[] = {
+		{ "MATTE", MaterialKind::MATTE }, { "SHINY", MaterialKind::SHINY }, { "METAL", MaterialKind::METAL },
+		{ "GLASS", MaterialKind::GLASS }, { "LIGHT", MaterialKind::LIGHT }, { "CUSTOM", MaterialKind::CUSTOM },
+	};
+	const auto l_count = [&](MaterialKind p_kind) {
+		return std::count_if(m_objects.begin(), m_objects.end(), [&](const Node* p_object) {
+			return Scene::getSingleton()->getMaterial(p_object->m_materialID)->is(p_kind);
+		});
+	};
+	std::string l_code = "const int GROUND = -1;\n";
+	for (const auto& l_kind : l_kinds)
 	{
-		return fill(calls::METTALIC, { l_material->getArguments(false) });
+		l_code += std::string("const int ") + l_kind.first + " = " + std::to_string((int)l_kind.second) + ";\n"
+			+ "const bool HAS_" + l_kind.first + " = " + (l_count(l_kind.second) > 0 ? "true" : "false") + ";\n";
 	}
-	if (l_material->m_materialType == material_type::DIELECTRIC)
-	{
-		return fill(calls::DIELECTRIC, { l_material->getArguments(false) });
-	}
-	if (l_material->m_materialType == material_type::CUSTOM)
-	{
-		return fill(calls::CUSTOM, { ((const CustomMaterial*)l_material)->getCustomName(), l_material->getArguments(true) });
-	}
-	return l_material->m_materialType == material_type::LIGHT ? calls::LIGHT : calls::DIFFUSE;
+	return l_code + "const int LIGHTS = " + std::to_string(l_count(MaterialKind::LIGHT)) + ";\n";
 }
 
 // A function that finds the answer for an object, given the answers for all of them in order.
-std::string ShaderGenerator::generateLookup(const std::string& p_functionTemplate, const std::string& p_caseTemplate, const std::vector<std::string>& p_answers)
+std::string ShaderGenerator::generateLookup(const std::string& p_signature, const std::string& p_result, const std::vector<std::string>& p_answers, const std::string& p_question)
 {
-	// Compilers copy all the code behind an answer to every place that has it, and a material is a lot of code.
-	// So objects with the same answer share a case, which makes big scenes compile a lot faster.
-	std::map<std::string, std::string> l_labels;
+	// Objects with the same answer share a line, which makes big scenes compile faster. This isn't a switch, because the
+	// compiler of Direct3D gets those wrong when there is only one case.
+	std::map<std::string, std::string> l_conditions;
 	for (size_t i = 0; i < p_answers.size(); i++)
 	{
-		l_labels[p_answers[i]] += fill(shader_generation::CASE_LABEL, { std::to_string(i + 1) });
+		if (!p_answers[i].empty())
+		{
+			std::string& l_condition = l_conditions[p_answers[i]];
+			l_condition += (l_condition.empty() ? "" : " || ") + p_question + " == " + std::to_string(i + 1);
+		}
 	}
-	std::string l_cases;
-	for (const auto& l_label : l_labels)
+	std::string l_lines;
+	for (const auto& l_condition : l_conditions)
 	{
-		l_cases += l_label.second + fill(p_caseTemplate, { l_label.first });
+		l_lines += "if(" + l_condition.second + ") result = " + l_condition.first + ";\n";
 	}
-	// Some compilers don't accept a switch without any cases, which is what an empty scene would have.
-	return fill(p_functionTemplate, { l_cases.empty() ? "" : fill(shader_generation::SWITCH_STATEMENT, { l_cases }) });
+	return "\n" + p_signature + "\n{\n" + p_result + ";\n" + l_lines + "return result;\n}\n";
 }
 
 // The functions that look something up for an object: its color, its material and how far away it is.
 std::string ShaderGenerator::generateObjectLookups()
 {
-	std::vector<std::string> l_colors, l_lights, l_distances, l_scatters;
-	std::string l_comparisons;
+	std::vector<std::string> l_colors, l_materials, l_scatters, l_lamps;
+	std::string l_comparisons, l_surroundings;
 	for (size_t i = 0; i < m_objects.size(); i++)
 	{
 		const std::string l_index = std::to_string(i + 1);
-		const Material* l_material = NodeGraph::getSingleton()->getMaterial(m_objects[i]->getMaterialID());
-		const bool l_isLight = l_material->m_materialType == material_type::LIGHT;
-		const std::string l_color = l_material->getColorName() + (l_isLight ? "*" + l_material->getArguments(false) : "");
-
+		const std::string l_distance = "object_" + l_index + "(position)";
+		const Material* l_material = Scene::getSingleton()->getMaterial(m_objects[i]->m_materialID);
+		const std::string l_color = l_material->getUniformName(l_material->getColor());
+		const auto l_getUniform = [&](const std::string& p_key, const std::string& p_otherwise) {
+			for (const Parameter& l_parameter : l_material->m_parameters)
+			{
+				if (l_parameter.m_key == p_key)
+				{
+					return l_material->getUniformName(l_parameter);
+				}
+			}
+			return p_otherwise;
+		};
+		const bool l_isCustom = l_material->is(MaterialKind::CUSTOM);
+		const std::string l_kind = std::to_string((int)l_material->m_type->m_kind);
 		l_colors.push_back(l_color);
-		l_lights.push_back(l_isLight ? "true" : "false");
-		l_distances.push_back("object_" + l_index + "(position)");
-		l_scatters.push_back(generateScatterCall(m_objects[i]));
-		l_comparisons += fill(shader_generation::closest_object_info::OBJECT_COMPARISON, { l_index, l_index });
+		l_materials.push_back(l_isCustom ? "material_info(" + l_kind + ", " + l_color + ", 0.0, 1.0, 0.0)"
+			: "material_info(" + l_kind + ", " + l_color + ", " + l_getUniform("roughness", "0.0") + ", " + l_getUniform("ior", "1.0") + ", " + l_getUniform("energy", "0.0") + ")");
+		l_scatters.push_back(l_isCustom ? generateScatterCall(l_material) : "");
+
+		l_comparisons += "dist = " + l_distance + ";\nif(dist <= closest.closest_distance) closest = closest_object_info(dist, " + l_index + ");\n";
+		if (l_material->is(MaterialKind::GLASS))
+		{
+			l_surroundings += "dist = " + l_distance + ";\nif(dist < 0.0) around.medium = " + l_index + ";\ndist = abs(dist);\n"
+				+ "if(dist < around.glass_distance) { around.glass_distance = dist; around.glass_index = " + l_index + "; }\n";
+		}
+		else
+		{
+			// Only the code of a custom material can send light into a solid object.
+			l_surroundings += "dist = " + l_distance + (l_isCustom ? "*(inside == " + l_index + " ? -1.0 : 1.0)" : "") + ";\n"
+				+ "if(dist < around.solid_distance) { around.solid_distance = dist; around.solid_index = " + l_index + "; }\n";
+			if (l_material->is(MaterialKind::LIGHT))
+			{
+				l_lamps.push_back(l_index);
+				l_surroundings += "if(lamp == " + std::to_string(l_lamps.size()) + ") around.lamp_distance = dist;\n";
+			}
+		}
 	}
-	return generateLookup(shader_generation::get_color::FUNCTION_TEMPLATE, shader_generation::get_color::CASE_STATEMENT, l_colors)
-		+ generateLookup(shader_generation::is_light::FUNCTION_TEMPLATE, shader_generation::is_light::CASE_STATEMENT, l_lights)
-		+ generateLookup(shader_generation::get_distance_from::FUNCTION_TEMPLATE, shader_generation::get_distance_from::CASE_STATEMENT, l_distances)
-		+ fill(shader_generation::closest_object_info::FUNCTION_TEMPLATE, { l_comparisons })
-		+ generateLookup(shader_generation::target_ray::FUNCTION_TEMPLATE, shader_generation::target_ray::CASE_STATEMENT, l_scatters);
+	return generateLookup("vec3 get_color(int object_index)", "vec3 result = vec3(1.0, 0.0, 0.0)", l_colors)
+		+ generateLookup("material_info get_material(int object_index)", "material_info result = material_info(GROUND, u_ground_color, u_ground_shine, 1.0, 0.0)", l_materials)
+		+ generateLookup("scatter_info get_custom_scatter(int object_index, vec3 position, vec3 normal, vec3 r_in, bool is_front_face)",
+			"scatter_info result = scatter_info(vec3(0.0), false, vec3(0.0))", l_scatters)
+		+ generateLookup("int get_lamp_object(int lamp)", "int result = 0", l_lamps, "lamp")
+		+ "\nclosest_object_info get_closest_object_info(vec3 position)\n{\nclosest_object_info closest = closest_object_info(3e+38, 1);\nfloat dist;\n"
+		+ l_comparisons + "return closest;\n}\n"
+		+ "\nsurroundings_info get_surroundings(vec3 position, int inside, int lamp)\n{\nsurroundings_info around = surroundings_info(3e+38, 1, 3e+38, 1, 0, 3e+38);\nfloat dist;\n"
+		+ l_surroundings + "return around;\n}\n";
+}
+
+// The call of the function that a custom material comes with.
+std::string ShaderGenerator::generateScatterCall(const Material* p_material)
+{
+	std::string l_arguments;
+	for (const Parameter& l_parameter : p_material->m_parameters)
+	{
+		l_arguments += ", " + p_material->getUniformName(l_parameter);
+	}
+	return p_material->m_type->m_name + "_scatter(position, normal, r_in, is_front_face" + l_arguments + ")";
 }
 
 std::string ShaderGenerator::explainShaderLog(const std::string& p_log) const

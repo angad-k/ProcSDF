@@ -1,0 +1,509 @@
+{
+	"version": 3,
+	"loop": 4,
+	"camera": {
+		"origin": [
+			1.7487,
+			1.9185,
+			5.2281
+		],
+		"yaw": 18,
+		"pitch": 11,
+		"distance": 5.6
+	},
+	"settings": {
+		"sky": {
+			"top": [
+				0.349,
+				0.647,
+				0.949
+			],
+			"bottom": [
+				1,
+				0.953,
+				0.886
+			]
+		},
+		"sun": {
+			"color": [
+				1,
+				0.941,
+				0.847
+			],
+			"direction": 62,
+			"height": 46,
+			"strength": 1.2,
+			"size": 4
+		},
+		"ground": {
+			"show": 1,
+			"height": 0.14,
+			"color": [
+				0.247,
+				0.757,
+				0.839
+			],
+			"shine": 0.55
+		},
+		"camera": {
+			"focal": 2
+		}
+	},
+	"nodes": [
+		{
+			"id": 0,
+			"type": "Capsule",
+			"values": {
+				"start": [
+					-0.42,
+					0.42,
+					0
+				],
+				"end": [
+					0.4,
+					0.38,
+					0
+				],
+				"radius": 0.62
+			}
+		},
+		{
+			"id": 1,
+			"type": "Capsule",
+			"values": {
+				"start": [
+					-0.75,
+					0.72,
+					0
+				],
+				"end": [
+					-1.12,
+					1.05,
+					0
+				],
+				"radius": 0.1
+			}
+		},
+		{
+			"id": 2,
+			"type": "Union",
+			"inputs": [
+				0,
+				1
+			],
+			"values": {
+				"blend": 0.5
+			}
+		},
+		{
+			"id": 3,
+			"type": "Sphere",
+			"values": {
+				"radius": 0.52
+			}
+		},
+		{
+			"id": 4,
+			"type": "Translation",
+			"inputs": [
+				3
+			],
+			"values": {
+				"offset": [
+					0.52,
+					1.42,
+					0
+				]
+			}
+		},
+		{
+			"id": 5,
+			"type": "Union",
+			"inputs": [
+				2,
+				4
+			],
+			"values": {
+				"blend": 0.22
+			}
+		},
+		{
+			"id": 6,
+			"type": "Capsule",
+			"values": {
+				"start": [
+					-0.48,
+					0.66,
+					0.6
+				],
+				"end": [
+					0.2,
+					0.52,
+					0.6
+				],
+				"radius": 0.17
+			}
+		},
+		{
+			"id": 7,
+			"type": "Capsule",
+			"values": {
+				"start": [
+					-0.48,
+					0.66,
+					-0.6
+				],
+				"end": [
+					0.2,
+					0.52,
+					-0.6
+				],
+				"radius": 0.17
+			}
+		},
+		{
+			"id": 8,
+			"type": "Union",
+			"inputs": [
+				6,
+				7
+			]
+		},
+		{
+			"id": 9,
+			"type": "Union",
+			"inputs": [
+				5,
+				8
+			],
+			"values": {
+				"blend": 0.1
+			}
+		},
+		{
+			"id": 10,
+			"type": "Rotation_Z",
+			"inputs": [
+				9
+			],
+			"values": {
+				"angle": {
+					"value": 0.5,
+					"motion": "swing",
+					"from": -4,
+					"to": 5,
+					"repeats": 1,
+					"offset": 0.25
+				}
+			}
+		},
+		{
+			"id": 11,
+			"type": "Rotation_Y",
+			"inputs": [
+				10
+			],
+			"values": {
+				"angle": {
+					"value": -23,
+					"motion": "swing",
+					"from": -32,
+					"to": -14,
+					"repeats": 1,
+					"offset": 0.1
+				}
+			}
+		},
+		{
+			"id": 12,
+			"type": "Translation",
+			"inputs": [
+				11
+			],
+			"values": {
+				"offset": [
+					0,
+					{
+						"value": 0.010000000000000002,
+						"motion": "swing",
+						"from": -0.05,
+						"to": 0.07,
+						"repeats": 1,
+						"offset": 0
+					},
+					0
+				]
+			}
+		},
+		{
+			"id": 13,
+			"type": "Object node",
+			"inputs": [
+				12
+			],
+			"material": 0
+		},
+		{
+			"id": 14,
+			"type": "Capsule",
+			"values": {
+				"start": [
+					0.98,
+					1.36,
+					-0.13
+				],
+				"end": [
+					0.98,
+					1.36,
+					0.13
+				],
+				"radius": 0.1
+			}
+		},
+		{
+			"id": 15,
+			"type": "Capsule",
+			"values": {
+				"start": [
+					1.17,
+					1.33,
+					-0.07
+				],
+				"end": [
+					1.17,
+					1.33,
+					0.07
+				],
+				"radius": 0.075
+			}
+		},
+		{
+			"id": 16,
+			"type": "Union",
+			"inputs": [
+				14,
+				15
+			],
+			"values": {
+				"blend": 0.12
+			}
+		},
+		{
+			"id": 17,
+			"type": "Rotation_Z",
+			"inputs": [
+				16
+			],
+			"values": {
+				"angle": {
+					"value": 0.5,
+					"motion": "swing",
+					"from": -4,
+					"to": 5,
+					"repeats": 1,
+					"offset": 0.25
+				}
+			}
+		},
+		{
+			"id": 18,
+			"type": "Rotation_Y",
+			"inputs": [
+				17
+			],
+			"values": {
+				"angle": {
+					"value": -23,
+					"motion": "swing",
+					"from": -32,
+					"to": -14,
+					"repeats": 1,
+					"offset": 0.1
+				}
+			}
+		},
+		{
+			"id": 19,
+			"type": "Translation",
+			"inputs": [
+				18
+			],
+			"values": {
+				"offset": [
+					0,
+					{
+						"value": 0.010000000000000002,
+						"motion": "swing",
+						"from": -0.05,
+						"to": 0.07,
+						"repeats": 1,
+						"offset": 0
+					},
+					0
+				]
+			}
+		},
+		{
+			"id": 20,
+			"type": "Object node",
+			"inputs": [
+				19
+			],
+			"material": 1
+		},
+		{
+			"id": 21,
+			"type": "Sphere",
+			"values": {
+				"radius": 0.075
+			}
+		},
+		{
+			"id": 22,
+			"type": "Translation",
+			"inputs": [
+				21
+			],
+			"values": {
+				"offset": [
+					0.88,
+					1.6,
+					0.26
+				]
+			}
+		},
+		{
+			"id": 23,
+			"type": "Sphere",
+			"values": {
+				"radius": 0.075
+			}
+		},
+		{
+			"id": 24,
+			"type": "Translation",
+			"inputs": [
+				23
+			],
+			"values": {
+				"offset": [
+					0.88,
+					1.6,
+					-0.26
+				]
+			}
+		},
+		{
+			"id": 25,
+			"type": "Union",
+			"inputs": [
+				22,
+				24
+			]
+		},
+		{
+			"id": 26,
+			"type": "Rotation_Z",
+			"inputs": [
+				25
+			],
+			"values": {
+				"angle": {
+					"value": 0.5,
+					"motion": "swing",
+					"from": -4,
+					"to": 5,
+					"repeats": 1,
+					"offset": 0.25
+				}
+			}
+		},
+		{
+			"id": 27,
+			"type": "Rotation_Y",
+			"inputs": [
+				26
+			],
+			"values": {
+				"angle": {
+					"value": -23,
+					"motion": "swing",
+					"from": -32,
+					"to": -14,
+					"repeats": 1,
+					"offset": 0.1
+				}
+			}
+		},
+		{
+			"id": 28,
+			"type": "Translation",
+			"inputs": [
+				27
+			],
+			"values": {
+				"offset": [
+					0,
+					{
+						"value": 0.010000000000000002,
+						"motion": "swing",
+						"from": -0.05,
+						"to": 0.07,
+						"repeats": 1,
+						"offset": 0
+					},
+					0
+				]
+			}
+		},
+		{
+			"id": 29,
+			"type": "Object node",
+			"inputs": [
+				28
+			],
+			"material": 2
+		}
+	],
+	"materials": [
+		{
+			"id": 0,
+			"type": "Shiny",
+			"name": "Yellow rubber",
+			"values": {
+				"color": [
+					1,
+					0.796,
+					0.078
+				],
+				"roughness": 0.22
+			}
+		},
+		{
+			"id": 1,
+			"type": "Shiny",
+			"name": "Orange rubber",
+			"values": {
+				"color": [
+					1,
+					0.416,
+					0.102
+				],
+				"roughness": 0.22
+			}
+		},
+		{
+			"id": 2,
+			"type": "Shiny",
+			"name": "Eyes",
+			"values": {
+				"color": [
+					0.082,
+					0.071,
+					0.122
+				],
+				"roughness": 0.04
+			}
+		}
+	]
+}
