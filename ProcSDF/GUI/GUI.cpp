@@ -14,6 +14,7 @@
 #include "ImGUI/imgui_impl_opengl3.h"
 #include "ImGUI/imnodes.h"
 #include "Common/logger.h"
+#include "GUI/Handles.h"
 #include "GUI/Inspector.h"
 #include "GUI/ItemFinder.h"
 #include "GUI/NodeEditor.h"
@@ -274,7 +275,10 @@ void GUI::drawScene(const ImVec2& p_size)
 
 	const ImGuiIO& l_io = ImGui::GetIO();
 	Camera& l_camera = Scene::getSingleton()->m_camera;
-	if (ImGui::IsItemActive())
+	const std::vector<int> l_selection = NodeEditor::getSingleton()->getSelection();
+	const bool l_hasHandles = !m_isSceneOnly && !l_renderer->isExporting() && l_selection.size() == 1;
+	const bool l_isHandled = l_hasHandles && Handles::getSingleton()->draw(l_selection[0], l_corner, p_size);
+	if (ImGui::IsItemActive() && !l_isHandled)
 	{
 		const float l_side = std::min(p_size.x, p_size.y);
 		const float l_x = l_io.MouseDelta.x / l_side, l_y = l_io.MouseDelta.y / l_side;
