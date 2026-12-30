@@ -1,6 +1,7 @@
 #include "Common/gl.h"
 #include <algorithm>
 #include <GLFW/glfw3.h>
+#include "Common/History.h"
 #include "Common/ProjectSaver.h"
 #include "Common/Timeline.h"
 #include "GUI/GUI.h"
@@ -32,6 +33,7 @@ static void drawFrame()
 
 	GUI* l_gui = GUI::getSingleton();
 	l_gui->setupFrame();
+	History::getSingleton()->update();
 	if (Scene::getSingleton()->takeChange())
 	{
 		ShaderGenerator::getSingleton()->generate();

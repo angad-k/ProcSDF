@@ -9,8 +9,6 @@ private:
 	static GUI* s_gui;
 
 	GLFWwindow* m_window = nullptr;
-	ImFont* m_regularFont = nullptr;
-	ImFont* m_mediumFont = nullptr;
 	// How many pixels the screen has for every one that we lay out.
 	float m_pixelScale = 0.0f;
 
@@ -29,7 +27,6 @@ private:
 	int m_windowHeight = 0;
 
 	bool createWindow();
-	void setupStyle();
 	void updateFonts();
 	void drawLayout();
 	void drawScene(const ImVec2& p_size);
@@ -44,11 +41,6 @@ public:
 			s_gui = new GUI();
 		}
 		return s_gui;
-	}
-
-	void pushMediumFont()
-	{
-		ImGui::PushFont(m_mediumFont);
 	}
 
 	GLFWwindow* getWindow()

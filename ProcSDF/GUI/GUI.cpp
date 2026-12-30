@@ -14,19 +14,13 @@
 #include "ImGUI/imgui_impl_opengl3.h"
 #include "ImGUI/imnodes.h"
 #include "Common/logger.h"
-#include "GUI/Fonts.h"
 #include "GUI/Inspector.h"
 #include "GUI/ItemFinder.h"
 #include "GUI/NodeEditor.h"
+#include "GUI/Theme.h"
 #include "Common/Timeline.h"
 #include "Rendering/Renderer.h"
 #include "Scene/Scene.h"
-
-#define HI(v)   ImVec4(0.502f, 0.075f, 0.256f, v)
-#define MED(v)  ImVec4(0.455f, 0.198f, 0.301f, v)
-#define LOW(v)  ImVec4(0.232f, 0.201f, 0.271f, v)
-#define BG(v)   ImVec4(0.05f, 0.07f, 0.120f, v)
-#define TEXT(v) ImVec4(0.860f, 0.930f, 0.890f, v)
 
 // More pixels than this take longer than they are worth. Phones have the sharpest screens and the slowest GPUs.
 static const float MAXIMUM_PIXELS = 3.0e6f;
@@ -115,7 +109,7 @@ bool GUI::createWindow()
 	// The layout is always the same, so there is nothing to remember in a file.
 	l_io.IniFilename = nullptr;
 
-	setupStyle();
+	theme::applyStyle();
 	ImGui_ImplGlfw_InitForOpenGL(m_window, true);
 	ImGui_ImplOpenGL3_Init(l_glslVersion);
 	return true;
@@ -135,13 +129,7 @@ void GUI::updateFonts()
 	const bool l_isFirstTime = m_pixelScale == 0.0f;
 	m_pixelScale = l_scale;
 
-	ImGuiIO& l_io = ImGui::GetIO();
-	ImFontConfig l_config;
-	l_config.FontDataOwnedByAtlas = false;
-	l_io.Fonts->Clear();
-	m_regularFont = l_io.Fonts->AddFontFromMemoryTTF((void*)fonts::ROBOTO_REGULAR, fonts::ROBOTO_REGULAR_SIZE, 16.0f * l_scale, &l_config);
-	m_mediumFont = l_io.Fonts->AddFontFromMemoryTTF((void*)fonts::ROBOTO_MEDIUM, fonts::ROBOTO_MEDIUM_SIZE, 16.0f * l_scale, &l_config);
-	l_io.FontGlobalScale = 1.0f / l_scale;
+	theme::loadFonts(l_scale);
 	if (!l_isFirstTime)
 	{
 		ImGui_ImplOpenGL3_DestroyFontsTexture();
@@ -167,7 +155,7 @@ bool GUI::needsFrame()
 	int l_width, l_height;
 	glfwGetFramebufferSize(m_window, &l_width, &l_height);
 	if (l_width != m_windowWidth || l_height != m_windowHeight || !ImGui::GetCurrentContext()->InputEventsQueue.empty()
-		|| ImGui::IsAnyItemActive() || !m_notification.empty() || Renderer::getSingleton()->isBusy()
+		|| ImGui::IsAnyItemActive() || theme::isAnimating() || !m_notification.empty() || Renderer::getSingleton()->isBusy()
 		|| (Timeline::isPlaying() && Scene::getSingleton()->hasMotion()))
 	{
 		m_windowWidth = l_width;
@@ -189,6 +177,7 @@ void GUI::setupFrame()
 	ImGui_ImplGlfw_NewFrame();
 	ItemFinder::startFrame();
 	ImGui::NewFrame();
+	theme::startFrame();
 
 	ImGui::SetNextWindowPos(ImVec2(0.0f, 0.0f));
 	ImGui::SetNextWindowSize(ImGui::GetIO().DisplaySize);
@@ -199,7 +188,6 @@ void GUI::setupFrame()
 		ImGui::PushStyleVar(ImGuiStyleVar_WindowBorderSize, 0.0f);
 	}
 	ImGui::Begin("ProcSDF", 0, ImGuiWindowFlags_NoDecoration | ImGuiWindowFlags_NoResize | ImGuiWindowFlags_NoBringToFrontOnFocus);
-	ImGui::PushFont(m_regularFont);
 	if (m_isSceneOnly)
 	{
 		drawScene(ImGui::GetContentRegionAvail());
@@ -208,7 +196,6 @@ void GUI::setupFrame()
 	{
 		drawLayout();
 	}
-	ImGui::PopFont();
 	ImGui::End();
 	ImGui::PopStyleVar(m_isSceneOnly ? 3 : 1);
 }
@@ -312,7 +299,8 @@ void GUI::renderFrame()
 	int l_displayW, l_displayH;
 	glfwGetFramebufferSize(m_window, &l_displayW, &l_displayH);
 	glViewport(0, 0, l_displayW, l_displayH);
-	glClearColor(0.05f, 0.07f, 0.12f, 1.0f);
+	const ImVec4 l_background = ImGui::ColorConvertU32ToFloat4(theme::BACKGROUND);
+	glClearColor(l_background.x, l_background.y, l_background.z, 1.0f);
 	glClear(GL_COLOR_BUFFER_BIT);
 	ImGui_ImplOpenGL3_RenderDrawData(ImGui::GetDrawData());
 
@@ -320,67 +308,4 @@ void GUI::renderFrame()
 #ifndef __EMSCRIPTEN__
 	glfwSwapBuffers(m_window);
 #endif
-}
-
-void GUI::setupStyle()
-{
-	auto& style = ImGui::GetStyle();
-	style.Colors[ImGuiCol_Text] = TEXT(0.78f);
-	style.Colors[ImGuiCol_TextDisabled] = TEXT(0.28f);
-	style.Colors[ImGuiCol_WindowBg] = ImVec4(0.13f, 0.14f, 0.17f, 1.00f);
-	style.Colors[ImGuiCol_ChildBg] = BG(0.9f);
-	style.Colors[ImGuiCol_PopupBg] = BG(0.9f);
-	style.Colors[ImGuiCol_Border] = ImVec4(0.0f, 0.0f, 0.00f, 0.00f);
-	style.Colors[ImGuiCol_BorderShadow] = ImVec4(0.00f, 0.00f, 0.00f, 0.00f);
-	style.Colors[ImGuiCol_FrameBg] = BG(1.00f);
-	style.Colors[ImGuiCol_FrameBgHovered] = MED(0.78f);
-	style.Colors[ImGuiCol_FrameBgActive] = MED(1.00f);
-	style.Colors[ImGuiCol_TitleBg] = LOW(1.00f);
-	style.Colors[ImGuiCol_TitleBgActive] = HI(1.00f);
-	style.Colors[ImGuiCol_TitleBgCollapsed] = BG(0.75f);
-	style.Colors[ImGuiCol_MenuBarBg] = BG(0.47f);
-	style.Colors[ImGuiCol_ScrollbarBg] = BG(1.00f);
-	style.Colors[ImGuiCol_ScrollbarGrab] = ImVec4(0.09f, 0.15f, 0.16f, 1.00f);
-	style.Colors[ImGuiCol_ScrollbarGrabHovered] = MED(0.78f);
-	style.Colors[ImGuiCol_ScrollbarGrabActive] = MED(1.00f);
-	style.Colors[ImGuiCol_CheckMark] = ImVec4(0.71f, 0.22f, 0.27f, 1.00f);
-	style.Colors[ImGuiCol_SliderGrab] = ImVec4(0.47f, 0.77f, 0.83f, 0.14f);
-	style.Colors[ImGuiCol_SliderGrabActive] = ImVec4(0.71f, 0.22f, 0.27f, 1.00f);
-	style.Colors[ImGuiCol_Button] = ImVec4(0.47f, 0.77f, 0.83f, 0.05f);
-	style.Colors[ImGuiCol_ButtonHovered] = HI(1.0f);
-	style.Colors[ImGuiCol_ButtonActive] = MED(1.00f);
-	style.Colors[ImGuiCol_Header] = MED(0.76f);
-	style.Colors[ImGuiCol_HeaderHovered] = MED(0.86f);
-	style.Colors[ImGuiCol_HeaderActive] = HI(1.00f);
-	style.Colors[ImGuiCol_ResizeGrip] = ImVec4(0.47f, 0.77f, 0.83f, 0.04f);
-	style.Colors[ImGuiCol_ResizeGripHovered] = MED(0.78f);
-	style.Colors[ImGuiCol_ResizeGripActive] = MED(1.00f);
-	style.Colors[ImGuiCol_PlotLines] = TEXT(0.63f);
-	style.Colors[ImGuiCol_PlotLinesHovered] = MED(1.00f);
-	style.Colors[ImGuiCol_PlotHistogram] = TEXT(0.63f);
-	style.Colors[ImGuiCol_PlotHistogramHovered] = MED(1.00f);
-	style.Colors[ImGuiCol_TextSelectedBg] = MED(0.43f);
-	style.Colors[ImGuiCol_ModalWindowDimBg] = BG(0.73f);
-
-	style.WindowPadding = ImVec2(6, 4);
-	style.WindowRounding = 0.0f;
-	style.FramePadding = ImVec2(5, 2);
-	style.FrameRounding = 0.0f;
-	style.ItemSpacing = ImVec2(10, 10);
-	style.ItemInnerSpacing = ImVec2(1, 1);
-	style.TouchExtraPadding = ImVec2(0, 0);
-	style.IndentSpacing = 6.0f;
-	style.ScrollbarSize = 12.0f;
-	style.ScrollbarRounding = 16.0f;
-	style.GrabMinSize = 20.0f;
-	style.GrabRounding = 2.0f;
-	style.WindowTitleAlign.x = 0.50f;
-
-	style.WindowRounding = 1;
-	style.ChildRounding = 1;
-	style.FrameRounding = 1;
-	style.PopupRounding = 1;
-
-	style.Colors[ImGuiCol_Border] = ImVec4(0.539f, 0.479f, 0.255f, 0.162f);
-	style.WindowBorderSize = 1.0f;
 }

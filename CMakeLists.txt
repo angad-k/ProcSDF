@@ -13,7 +13,9 @@ set(CMAKE_CXX_EXTENSIONS OFF)
 
 add_executable(ProcSDF
 	ProcSDF/Main.cpp
+	ProcSDF/Common/Clipboard.cpp
 	ProcSDF/Common/Examples.cpp
+	ProcSDF/Common/History.cpp
 	ProcSDF/Common/OldProjects.cpp
 	ProcSDF/Common/os.cpp
 	ProcSDF/Common/parameter.cpp
@@ -28,6 +30,9 @@ add_executable(ProcSDF
 	ProcSDF/GUI/ItemFinder.cpp
 	ProcSDF/GUI/NodeEditor.cpp
 	ProcSDF/GUI/ParameterEditor.cpp
+	ProcSDF/GUI/PlayBar.cpp
+	ProcSDF/GUI/Theme.cpp
+	ProcSDF/GUI/VideoDialog.cpp
 	ProcSDF/Rendering/Camera.cpp
 	ProcSDF/Rendering/Renderer.cpp
 	ProcSDF/Rendering/ShaderGenerator.cpp
@@ -36,6 +41,7 @@ add_executable(ProcSDF
 	ProcSDF/Scene/NodeType.cpp
 	ProcSDF/Scene/Scene.cpp
 	ProcSDF/Scene/Settings.cpp
+	ProcSDF/Scene/Surprise.cpp
 	ProcSDF/Vendor/dist/jsoncpp.cpp
 	ProcSDF/Vendor/Include/ImGUI/imgui.cpp
 	ProcSDF/Vendor/Include/ImGUI/imgui_draw.cpp

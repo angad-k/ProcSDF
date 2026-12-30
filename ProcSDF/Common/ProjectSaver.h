@@ -36,6 +36,9 @@ public:
 	static Json::Value toJson(const Scene& p_scene);
 	// Throws a std::exception when something doesn't make sense. The caller owns the scene.
 	static Scene* fromJson(const Json::Value& p_project);
+	static std::string write(const Json::Value& p_project, bool p_isCompact);
+	// Reads the text of any version. Throws a std::exception when it isn't a project.
+	static Json::Value parse(const std::string& p_text);
 
 	static void newProject();
 	static void saveProject();

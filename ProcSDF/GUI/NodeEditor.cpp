@@ -7,6 +7,7 @@
 #include "Common/ProjectSaver.h"
 #include "Common/ShareLink.h"
 #include "GUI/GUI.h"
+#include "GUI/Theme.h"
 #include "Rendering/Renderer.h"
 #include "Rendering/ShaderGenerator.h"
 #include "Scene/Scene.h"
@@ -105,17 +106,17 @@ void NodeEditor::draw()
 
 void NodeEditor::drawToolbar()
 {
-	if (ImGui::Button("Open"))
+	if (theme::button("Open"))
 	{
 		ProjectSaver::openProject();
 	}
 	ImGui::SameLine();
-	if (ImGui::Button("Save"))
+	if (theme::button("Save"))
 	{
 		ProjectSaver::saveProject();
 	}
 	ImGui::SameLine();
-	if (ImGui::Button("Examples"))
+	if (theme::button("Examples"))
 	{
 		ImGui::OpenPopup("Examples");
 	}
@@ -131,28 +132,28 @@ void NodeEditor::drawToolbar()
 		ImGui::EndPopup();
 	}
 	ImGui::SameLine();
-	if (ImGui::Button("Share"))
+	if (theme::button(ICON_SHARE_NETWORK "  Share", theme::Look::PRIMARY))
 	{
 		OS::shareScene(ShareLink::pack(ProjectSaver::save(true)));
 	}
 	ImGui::SameLine();
-	if (ImGui::Button("Add"))
+	if (theme::button("Add"))
 	{
 		ImGui::OpenPopup("Add");
 	}
-	if (ImGui::BeginPopup("Add"))
+	if (theme::beginMenu("Add", 220.0f))
 	{
 		for (const NodeTypePointer& l_type : getNodeTypes())
 		{
-			if (ImGui::Selectable(l_type->m_label.c_str()))
+			if (theme::menuItem(theme::getIcon(*l_type), l_type->m_label, "", theme::getColor(*l_type)))
 			{
 				addNode(l_type);
 			}
 		}
-		ImGui::EndPopup();
+		theme::endMenu();
 	}
 	ImGui::SameLine();
-	if (ImGui::Button("Delete"))
+	if (theme::button("Delete"))
 	{
 		deleteSelection();
 	}

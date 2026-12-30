@@ -3,6 +3,7 @@
 #include <cmath>
 #include <memory>
 #include <stdexcept>
+#include "Common/History.h"
 #include "Common/logger.h"
 #include "Common/OldProjects.h"
 #include "Common/os.h"
@@ -150,7 +151,7 @@ Json::Value ProjectSaver::toJson(const Scene& p_scene)
 	return l_project;
 }
 
-static std::string write(const Json::Value& p_project, bool p_isCompact)
+std::string ProjectSaver::write(const Json::Value& p_project, bool p_isCompact)
 {
 	Json::StreamWriterBuilder l_writer;
 	l_writer["indentation"] = p_isCompact ? "" : "   ";
@@ -365,7 +366,7 @@ Scene* ProjectSaver::fromJson(const Json::Value& p_project)
 	return l_scene.release();
 }
 
-static Json::Value parse(const std::string& p_text)
+Json::Value ProjectSaver::parse(const std::string& p_text)
 {
 	Json::Value l_project;
 	std::string l_errors;
@@ -375,7 +376,7 @@ static Json::Value parse(const std::string& p_text)
 		throw std::runtime_error("it isn't a ProcSDF project");
 	}
 	const int l_version = l_project.get("version", 1).asInt();
-	if (l_version > ProjectSaver::CURRENT_VERSION)
+	if (l_version > CURRENT_VERSION)
 	{
 		throw std::runtime_error("it was made with a newer version of ProcSDF");
 	}
@@ -398,6 +399,7 @@ bool ProjectSaver::load(const std::string& p_text)
 		GUI::getSingleton()->clearNotification();
 		NodeEditor::getSingleton()->reset();
 		Renderer::getSingleton()->startNewScene();
+		History::getSingleton()->addOpenedScene();
 		rememberScene();
 		return true;
 	}
@@ -436,6 +438,7 @@ void ProjectSaver::newProject()
 	Scene::replaceSingleton(l_scene);
 	NodeEditor::getSingleton()->reset();
 	Renderer::getSingleton()->startNewScene();
+	History::getSingleton()->addOpenedScene();
 	rememberScene();
 }
 
@@ -446,7 +449,7 @@ static std::string describeScene()
 	{
 		l_node.removeMember("at");
 	}
-	return write(l_scene, true);
+	return ProjectSaver::write(l_scene, true);
 }
 
 void ProjectSaver::rememberScene()
