@@ -199,7 +199,7 @@ EMSCRIPTEN_KEEPALIVE const char* procsdf_example_file(int p_index)
 EMSCRIPTEN_KEEPALIVE int procsdf_open_example(int p_index)
 {
 	GUI::getSingleton()->keepAwake();
-	return ProjectSaver::load(ShareLink::unpack(getExamples().at(p_index).m_packedScene));
+	return History::getSingleton()->openExample(p_index);
 }
 
 EMSCRIPTEN_KEEPALIVE void procsdf_surprise()
@@ -268,7 +268,8 @@ EMSCRIPTEN_KEEPALIVE const char* procsdf_status()
 	l_status["isCompiling"] = l_renderer->isCompiling();
 	l_status["progress"] = l_renderer->getProgress();
 	l_status["samples"] = l_renderer->getSampleCount();
-	l_status["moment"] = Timeline::getMoment();
+	l_status["example"] = History::getSingleton()->getExample();
+	l_status["moment"] =Timeline::getMoment();
 	l_status["hasMotion"] = Scene::getSingleton()->hasMotion();
 	l_status["isPlaying"] = Timeline::isPlaying();
 	l_status["isMoving"] = Timeline::isPlaying() && Scene::getSingleton()->hasMotion();

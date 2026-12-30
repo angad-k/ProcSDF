@@ -88,6 +88,7 @@ namespace theme
 	bool isAnimating();
 	// People can tell their computer that they don't want things to move. Then everything is where it belongs right away.
 	void setAnimated(bool p_isAnimated);
+	bool isAnimated();
 
 	enum class Look
 	{

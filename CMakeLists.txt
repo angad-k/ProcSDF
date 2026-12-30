@@ -46,6 +46,7 @@ add_executable(ProcSDF
 	ProcSDF/GUI/PlayBar.cpp
 	ProcSDF/GUI/Theme.cpp
 	ProcSDF/GUI/TopBar.cpp
+	ProcSDF/GUI/Tour.cpp
 	ProcSDF/GUI/VideoDialog.cpp
 	ProcSDF/Rendering/Camera.cpp
 	ProcSDF/Rendering/Lamp.cpp

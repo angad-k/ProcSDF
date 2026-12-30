@@ -39,15 +39,42 @@ export default {
   async 'a shape from the menu gets an object, so that it can be seen'(page) {
     await startNew(page);
     await add(page, 'Torus');
-    assert.deepEqual(await getObjects(page), ['Sphere', 'Torus']);
+    assert.deepEqual(await getObjects(page), ['Sphere', 'Translation(Torus)']);
     await page.waitForPicture();
   },
 
   async 'an operation combines what is there'(page) {
     await page.press('Escape');
     await add(page, 'Union');
-    assert.deepEqual(await getObjects(page), ['Union(Sphere, Torus)']);
+    assert.deepEqual(await getObjects(page), ['Union(Sphere, Translation(Torus))']);
     await page.waitForPicture();
+  },
+
+  async 'new shapes go beside the others'(page) {
+    const getMoves = async () => (await getProject(page)).nodes.filter(({ type }) => type === 'Translation').map(({ values }) => values.offset);
+    await startNew(page);
+    await add(page, 'Box');
+    // The sphere and the box both reach 1 to every side.
+    assert.deepEqual(await getMoves(), [[2.25, 0, 0]]);
+    // The box is still the one that is selected.
+    await page.findArea('Size');
+    await undo(page);
+    assert.deepEqual(await getObjects(page), ['Sphere']);
+    assert.equal((await getProject(page)).nodes.length, 2);
+    await page.press('Control+y');
+    await page.press('Escape');
+    await add(page, 'Torus');
+    const [, [x, y, z]] = await getMoves();
+    assert(x < -2 && y === 0 && z === 0, `The torus is at ${[x, y, z]}`);
+
+    // Beside means to the left or right in the picture, also after turning it.
+    await startNew(page);
+    const { x: left, y: top, width, height } = await page.findArea('Picture');
+    const start = [left + width * 0.1, top + height * 0.2];
+    await page.drag(start, [start[0] + Math.min(width, height) / 2, start[1]]);
+    await add(page, 'Box');
+    const [[turnedX, , turnedZ]] = await getMoves();
+    assert.deepEqual([turnedX, Math.abs(turnedZ)], [0, 2.25]);
   },
 
   async 'typing finds nodes, also by other words'(page) {
@@ -56,7 +83,7 @@ export default {
     await page.findArea('Search');
     await page.type('donut');
     await page.press('Enter');
-    assert.deepEqual(await getObjects(page), ['Sphere', 'Torus']);
+    assert.deepEqual(await getObjects(page), ['Sphere', 'Translation(Torus)']);
     await page.press('Tab');
     await page.findArea('Search');
     await page.type('melt');
@@ -64,12 +91,12 @@ export default {
     await page.press('ArrowUp');
     await page.press('Enter');
     // It goes behind the node that was selected and waits for another one.
-    assert.deepEqual(await getObjects(page), ['Sphere', 'Union(Torus, nothing)']);
+    assert.deepEqual(await getObjects(page), ['Sphere', 'Translation(Union(Torus, nothing))']);
     await page.press('Tab');
     await page.findArea('Search');
     await page.type('cone');
     await page.press('Enter');
-    assert.deepEqual(await getObjects(page), ['Sphere', 'Union(Torus, Cone)']);
+    assert.deepEqual(await getObjects(page), ['Sphere', 'Translation(Union(Torus, Cone))']);
   },
 
   async 'a wire can be dragged from one node to another'(page) {

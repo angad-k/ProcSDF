@@ -24,6 +24,7 @@
 #include "GUI/PlayBar.h"
 #include "GUI/Theme.h"
 #include "GUI/TopBar.h"
+#include "GUI/Tour.h"
 #include "GUI/VideoDialog.h"
 #include "Rendering/Renderer.h"
 #include "Scene/Scene.h"
@@ -369,6 +370,7 @@ void GUI::setupFrame()
 	ImGui::PopStyleVar(2);
 	Dialogs::draw();
 	VideoDialog::draw();
+	Tour::draw();
 }
 
 void GUI::drawEditor()

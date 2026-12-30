@@ -336,6 +336,11 @@ void theme::setAnimated(bool p_isAnimated)
 	s_isAnimated = p_isAnimated;
 }
 
+bool theme::isAnimated()
+{
+	return s_isAnimated;
+}
+
 // WIDGETS
 
 // How far down the front of a button goes when it is pressed.
