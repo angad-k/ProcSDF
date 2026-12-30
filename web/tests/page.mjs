@@ -261,14 +261,17 @@ export async function openPage(site, { flags = [], browserName = 'chrome', pictu
     procsdf._free(pointer);
     return places;
   }, label));
-  // One of them, as { x, y, width, height }. Waits until it is there.
+  // One of them, as { x, y, width, height }. Waits until it is there and doesn't move anymore.
   page.findArea = async (label, index = 0) => {
+    let last;
     for (let i = 0; i < 100; i++) {
       const area = (await page.findAll(label)).at(index);
-      if (area) {
+      if (area && JSON.stringify(area) === last) {
         return area;
       }
-      await sleep(50);
+      last = JSON.stringify(area);
+      await page.run(() => new Promise(done => requestAnimationFrame(() => requestAnimationFrame(done))));
+      await sleep(30);
     }
     return assert.fail(`Can't see ${label}. There is: ${(await page.run(() => procsdf.UTF8ToString(procsdf._procsdf_list_items()))).split('\n').join(' | ')}`);
   };

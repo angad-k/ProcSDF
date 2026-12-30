@@ -78,6 +78,11 @@ std::pair<bool, std::string> WindowsInterface::openFile()
     return std::make_pair<bool, std::string>(true, l_filePath.c_str());
 }
 
+void WindowsInterface::openLink(const std::string& p_address)
+{
+    ShellExecuteA(NULL, "open", p_address.c_str(), NULL, NULL, SW_SHOWNORMAL);
+}
+
 
 // Credits : The Cherno
 // From : https://youtu.be/zn7N7zHgCcs?t=589
@@ -116,10 +121,5 @@ std::filesystem::path WindowsInterface::getDataFolder()
     }
     CoTaskMemFree(l_path);
     return l_folder / "ProcSDF";
-}
-
-void WindowsInterface::openLink(const std::string& p_address)
-{
-    ShellExecuteA(NULL, "open", p_address.c_str(), NULL, NULL, SW_SHOWNORMAL);
 }
 #endif

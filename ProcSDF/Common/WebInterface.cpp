@@ -25,8 +25,8 @@ EM_JS(void, downloadFile, (const char* p_name, const unsigned char* p_content, i
 EM_JS(void, showShareDialog, (const char* p_packedScene), {
 	Module['showShareDialog'](UTF8ToString(p_packedScene));
 });
-EM_JS(void, openPage, (const char* p_address), {
-	Module['openLink'](UTF8ToString(p_address));
+EM_JS(void, openTab, (const char* p_address), {
+	window.open(UTF8ToString(p_address), '_blank', 'noopener');
 });
 EM_JS(void, hideLoadingScreen, (), {
 	Module['hideLoadingScreen']();
@@ -62,7 +62,7 @@ void OS::shareScene(const std::string& p_packedScene)
 
 void OS::openLink(const std::string& p_address)
 {
-	openPage(p_address.c_str());
+	openTab(p_address.c_str());
 }
 
 void OS::onReady()
