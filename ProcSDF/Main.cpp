@@ -1,6 +1,8 @@
 #include "Common/gl.h"
 #include <algorithm>
 #include <GLFW/glfw3.h>
+#include "Common/History.h"
+#include "Common/os.h"
 #include "Common/ProjectSaver.h"
 #include "Common/Timeline.h"
 #include "GUI/GUI.h"
@@ -32,6 +34,7 @@ static void drawFrame()
 
 	GUI* l_gui = GUI::getSingleton();
 	l_gui->setupFrame();
+	History::getSingleton()->update();
 	if (Scene::getSingleton()->takeChange())
 	{
 		ShaderGenerator::getSingleton()->generate();
@@ -46,7 +49,14 @@ int main(int, char**)
 	//GUI needs to be created before renderer since it also sets up OpenGL
 	GUI::getSingleton();
 	Renderer::getSingleton();
-	ProjectSaver::newProject();
+	if (OS::isSceneComing())
+	{
+		ProjectSaver::newProject();
+	}
+	else
+	{
+		History::getSingleton()->openStartScene();
+	}
 
 #ifdef __EMSCRIPTEN__
 	// The browser calls this for every frame, after main is done. Leaving a frame out keeps the last one on the
@@ -63,6 +73,7 @@ int main(int, char**)
 		glfwPollEvents();
 		drawFrame();
 	}
+	History::getSingleton()->autosave();
 	delete GUI::getSingleton();
 #endif
 	return 0;

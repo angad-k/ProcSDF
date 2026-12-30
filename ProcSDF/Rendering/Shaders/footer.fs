@@ -142,6 +142,11 @@ vec3 get_light(in vec3 origin, in vec3 direction)
                     lamp_distance = 0.0;
                     lamp_growth = 0.0;
                 }
+                if(u_picked_pixel.z > 0.5)
+                {
+                    light = vec3(float(object & 255), float(object >> 8), 0.0)/255.0;
+                    break;
+                }
                 if(is_last_step && !is_close && u_debug_steps > 0.5)
                 {
                     light = vec3(0.0, 0.0, 1.0);
@@ -449,7 +454,8 @@ vec3 get_light(in vec3 origin, in vec3 direction)
 void main()
 {
     set_up_light();
-    vec3 light = get_light(u_camera_origin, get_camera_ray(floor(gl_FragCoord.xy) + get_random_pair()));
+    vec2 pixel = mix(floor(gl_FragCoord.xy) + get_random_pair(), u_picked_pixel.xy, bvec2(u_picked_pixel.z > 0.5));
+    vec3 light = get_light(u_camera_origin, get_camera_ray(pixel));
 
     // One sample that isn't a number would spoil the average for good.
     bool is_broken = any(isnan(light));

@@ -25,11 +25,14 @@ private:
 	std::string m_nodeFunctions;
 	// The objects that have something to draw. The shader counts them from 1, in this order.
 	std::vector<const Node*> m_objects;
+	// Their nodes might not exist anymore, but these are still right.
+	std::vector<int> m_objectIDs;
 	// The custom nodes and materials whose code is in the shader. The shader compiler knows them by number, from 1.
 	std::vector<std::string> m_customNames;
 
 	bool generateNodeFunction(const Node* p_node, const std::string& p_functionName);
 	std::string generateInput(size_t p_input, const Node* p_source, const std::vector<const Node*>& p_transforms);
+	std::string generateLookups(const Node* p_node, const std::string& p_input);
 	std::string generateCall(const Node* p_node, std::string p_arguments);
 
 	std::string generateUniformDeclarations();
@@ -67,6 +70,11 @@ public:
 	const std::string& getWarning() const
 	{
 		return m_warning;
+	}
+	// The ID of the node that an object in the shader comes from, or -1 if it has no object with that number.
+	int getObjectNode(int p_number) const
+	{
+		return p_number >= 1 && p_number <= (int)m_objectIDs.size() ? m_objectIDs[p_number - 1] : -1;
 	}
 	// Whether a node can't do its work because nothing is wired into one of its inputs.
 	bool isIncomplete(int p_nodeID) const

@@ -7,6 +7,7 @@ private:
 	static float s_moment;
 	static float s_length;
 	static bool s_isPlaying;
+	static bool s_isHeld;
 public:
 	static constexpr float DEFAULT_LENGTH = 6.0f;
 	static constexpr float MINIMUM_LENGTH = 1.0f;
@@ -34,7 +35,13 @@ public:
 		s_isPlaying = p_isPlaying;
 	}
 
-	// Lets time pass, unless it is paused.
+	// Keeps time from passing before the next frame, for instance while someone drags something that moves.
+	static void hold()
+	{
+		s_isHeld = true;
+	}
+
+	// Lets time pass, unless it is paused or held.
 	static void advance(double p_seconds);
 };
 

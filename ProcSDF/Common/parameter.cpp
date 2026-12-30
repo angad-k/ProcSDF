@@ -4,27 +4,71 @@
 #include "Common/Timeline.h"
 
 static const float FULL_TURN = 6.28318531f;
-static const char* const KIND_NAMES[(int)Motion::Kind::COUNT] = { "none", "swing", "spin", "bounce", "drift" };
+static const char* const KIND_NAMES[(int)Motion::Kind::COUNT] = { "none", "swing", "spin", "bounce", "drift", "pulse" };
+
+// Waves that all fit in a whole number of times, so that they end where they started. Together they turn around six
+// times, always somewhere else. The numbers at the end make it go from 0 to 1.
+static float getDrift(float p_phase)
+{
+	const auto l_wave = [p_phase](float p_repeats, float p_start) {
+		return std::sin(FULL_TURN * (p_repeats * p_phase + p_start));
+	};
+	const float l_sum = l_wave(1.0f, 0.7f) + 0.75f * l_wave(2.0f, 0.93f) + 0.55f * l_wave(3.0f, 0.315f) + 0.22f * l_wave(5.0f, 0.08f);
+	return std::min(std::max((l_sum + 1.39465f) * 0.268046f, 0.0f), 1.0f);
+}
+
+static float getPulse(float p_phase)
+{
+	const float l_beat = 0.2f;
+	if (p_phase < l_beat)
+	{
+		const float l_part = p_phase / l_beat;
+		return l_part * l_part * (3.0f - 2.0f * l_part);
+	}
+	// Falls quickly at first, and has all the time that is left to come to rest.
+	const float l_part = (p_phase - l_beat) / (1.0f - l_beat);
+	const float l_rest = 1.0f - l_part;
+	return l_rest * l_rest * l_rest * (1.0f + 3.0f * l_part);
+}
 
 float Motion::getProgress(float p_moment) const
 {
 	const float l_position = p_moment * m_repeats + m_offset;
 	const float l_phase = l_position - std::floor(l_position);
-	const float l_turn = l_phase * FULL_TURN;
 	switch (m_kind)
 	{
 	case Kind::SWING:
-		return 0.5f - 0.5f * std::cos(l_turn);
+		return 0.5f - 0.5f * std::cos(l_phase * FULL_TURN);
 	case Kind::SPIN:
 		return l_phase;
 	case Kind::BOUNCE:
 		return 1.0f - (2.0f * l_phase - 1.0f) * (2.0f * l_phase - 1.0f);
 	case Kind::DRIFT:
-		// Waves that all fit in a whole number of times, so that they end where they started.
-		return 0.5f + 0.25f * std::sin(l_turn + 1.3f) + 0.15f * std::sin(2.0f * l_turn + 4.1f) + 0.1f * std::sin(3.0f * l_turn + 2.7f);
+		return getDrift(l_phase);
+	case Kind::PULSE:
+		return getPulse(l_phase);
 	default:
 		return 0.0f;
 	}
+}
+
+float Motion::findMoment(float p_progress, float p_closeTo) const
+{
+	// Every repeat has the same places, so half of one to both sides is enough.
+	const int l_steps = 512;
+	float l_best = p_closeTo, l_smallest = 2.0f;
+	for (int i = 0; i < l_steps; i++)
+	{
+		// Goes to both sides in turns, so that it finds the closest one first.
+		const float l_moment = p_closeTo + (i % 2 ? -0.5f : 0.5f) * (float)((i + 1) / 2) / (0.5f * l_steps) / m_repeats;
+		const float l_difference = std::fabs(getProgress(l_moment) - p_progress);
+		if (l_difference < l_smallest - 0.002f)
+		{
+			l_smallest = l_difference;
+			l_best = l_moment;
+		}
+	}
+	return l_best;
 }
 
 const char* Motion::getName(Kind p_kind)
@@ -40,9 +84,7 @@ Motion::Kind Motion::findKind(const std::string& p_name)
 
 float Number::get() const
 {
-	return isMoving()
-		? m_motion.m_from + (m_motion.m_to - m_motion.m_from) * m_motion.getProgress(Timeline::getMoment())
-		: m_value;
+	return isMoving() ? m_motion.getValue(Timeline::getMoment()) : m_value;
 }
 
 Parameter Parameter::number(const std::string& p_key, const std::string& p_label, float p_value, float p_min, float p_max, float p_speed)

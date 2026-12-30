@@ -80,6 +80,8 @@ private:
 	Target m_average;
 	// What goes on the screen.
 	Target m_display;
+	// A single pixel, for finding out what is somewhere.
+	Target m_picked;
 	GLenum m_averageFormat = GL_RGBA8;
 	GLenum m_averageType = GL_UNSIGNED_BYTE;
 	int m_averageLimit = 8;
@@ -119,6 +121,7 @@ private:
 	void finishCompiling();
 	void uploadUniforms();
 	void setUniform(const std::string& p_name, const float* p_values, int p_size);
+	void allocate(const Target& p_target, int p_width, int p_height, GLenum p_internalFormat, GLenum p_type, GLint p_filter);
 	void resize(int p_width, int p_height);
 	void drawRows(const Target& p_target, float p_scale, int p_rows);
 	void drawPreview();
@@ -171,6 +174,10 @@ public:
 	}
 	// Whether the picture changes when draw is called again.
 	bool isBusy() const;
+
+	// The ID of the node whose object can be seen at a place in the picture, from 0 to 1 and from the top left corner.
+	// -1 for the ground and the sky, and while the picture isn't of the current scene.
+	int findObject(float p_x, float p_y);
 
 	// False when the GPU can't draw at this size. The picture on the screen shows what is being exported.
 	bool startExport(const Export& p_export);

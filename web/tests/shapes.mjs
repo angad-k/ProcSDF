@@ -1,0 +1,164 @@
+// What the shader says about distances. When one is too long, rays go through the surface.
+import assert from 'node:assert/strict';
+
+// Asks for the distances at the same random places in every scene, and whether that much room is really there.
+const MAIN = `
+uniform float u_test_size;
+vec3 roll(inout uint seed)
+{
+    uvec3 result;
+    for(int i = 0; i < 3; i++)
+    {
+        seed = seed*747796405u + 2891336453u;
+        result[i] = ((seed >> ((seed >> 28u) + 4u)) ^ seed)*277803737u;
+    }
+    return vec3(result >> 8u)/16777216.0;
+}
+void main()
+{
+    uint seed = uint(gl_FragCoord.x) + 4096u*uint(gl_FragCoord.y);
+    roll(seed);
+    vec3 position = (roll(seed) - 0.5)*u_test_size;
+    float dist = get_closest_object_info(position).closest_distance;
+    float overlap = 0.0;
+    for(int i = min(u_sample, 0); i < 30; i++)
+    {
+        vec3 direction = normalize(roll(seed) - 0.5);
+        float there = get_closest_object_info(position + 0.995*abs(dist)*direction).closest_distance;
+        overlap = max(overlap, dist < 0.0 ? there : -there);
+    }
+    FragColor = vec4(dist, overlap, 0.0, 1.0);
+}`;
+
+// Remembers the program that draws the scene, because that has all the numbers that it needs.
+const watchPrograms = page => page.run(() => {
+  const { shaderSource, attachShader, useProgram } = WebGL2RenderingContext.prototype;
+  const shaders = new Map(), programs = new Map();
+  Object.assign(WebGL2RenderingContext.prototype, {
+    shaderSource(shader, source) {
+      shaders.set(shader, source);
+      shaderSource.call(this, shader, source);
+    },
+    attachShader(program, shader) {
+      if (shaders.get(shader).includes('get_closest_object_info(')) {
+        programs.set(program, shaders.get(shader));
+      }
+      attachShader.call(this, program, shader);
+    },
+    useProgram(program) {
+      if (programs.has(program)) {
+        window.sceneProgram = { gl: this, program, source: programs.get(program) };
+      }
+      useProgram.call(this, program);
+    },
+  });
+});
+
+const measure = (page, size) => page.run((main, size) => {
+  const { gl: app, program: appProgram, source } = window.sceneProgram;
+  const gl = new OffscreenCanvas(64, 64).getContext('webgl2');
+  gl.getExtension('EXT_color_buffer_float');
+  const program = gl.createProgram();
+  const corners = '#version 300 es\nvoid main() { gl_Position = vec4(gl_VertexID == 1 ? 3.0 : -1.0, gl_VertexID == 2 ? 3.0 : -1.0, 0.0, 1.0); }';
+  for (const [type, text] of [[gl.VERTEX_SHADER, corners], [gl.FRAGMENT_SHADER, source.replace('void main()', 'void draw_picture()') + main]]) {
+    const shader = gl.createShader(type);
+    gl.shaderSource(shader, text);
+    gl.compileShader(shader);
+    gl.attachShader(program, shader);
+  }
+  gl.linkProgram(program);
+  if (!gl.getProgramParameter(program, gl.LINK_STATUS)) {
+    throw new Error(gl.getAttachedShaders(program).map(shader => gl.getShaderInfoLog(shader)).join(''));
+  }
+  gl.useProgram(program);
+  const setters = { [gl.FLOAT]: '1f', [gl.FLOAT_VEC2]: '2fv', [gl.FLOAT_VEC3]: '3fv', [gl.INT]: '1i' };
+  for (let i = 0; i < gl.getProgramParameter(program, gl.ACTIVE_UNIFORMS); i++) {
+    const { name, type } = gl.getActiveUniform(program, i);
+    const value = name === 'u_test_size' ? size : app.getUniform(appProgram, app.getUniformLocation(appProgram, name));
+    gl[`uniform${setters[type]}`](gl.getUniformLocation(program, name), value);
+  }
+  gl.bindTexture(gl.TEXTURE_2D, gl.createTexture());
+  gl.bindFramebuffer(gl.FRAMEBUFFER, gl.createFramebuffer());
+  gl.texStorage2D(gl.TEXTURE_2D, 1, gl.RGBA32F, 64, 64);
+  gl.framebufferTexture2D(gl.FRAMEBUFFER, gl.COLOR_ATTACHMENT0, gl.TEXTURE_2D, gl.getParameter(gl.TEXTURE_BINDING_2D), 0);
+  gl.drawArrays(gl.TRIANGLES, 0, 3);
+  const pixels = new Float32Array(64 * 64 * 4);
+  gl.readPixels(0, 0, 64, 64, gl.RGBA, gl.FLOAT, pixels);
+  gl.getExtension('WEBGL_lose_context').loseContext();
+  const every = offset => Array.from({ length: 64 * 64 }, (_, i) => pixels[i * 4 + offset]);
+  return { distances: every(0), overlaps: every(1) };
+}, MAIN, size);
+
+// Every step is [type, values], and what it makes goes into the next one. One of them can be a list with a shape of its
+// own as the third thing, for the second input.
+async function openSteps(page, steps) {
+  const nodes = [];
+  const add = node => nodes.push({ id: nodes.length, at: [0, 0], ...node }) - 1;
+  let last = null;
+  for (const [type, values, other] of steps) {
+    const inputs = last === null ? [] : [last];
+    if (other) {
+      inputs.push(add({ type: other[0], values: other[1] }));
+    }
+    last = add({ type, values, inputs });
+  }
+  add({ type: 'Object node', inputs: [last], material: 0 });
+  await page.openFile('steps.procsdf', JSON.stringify({
+    version: 3, camera: { origin: [0, 0, 12], yaw: 0, pitch: 0, distance: 12 }, nodes, materials: [{ id: 0, type: 'Diffuse', name: 'Matte' }],
+  }));
+  await page.waitForPicture();
+}
+
+const BAR = ['Box', { size: [3, 0.6, 1] }];
+const SCENES = {
+  'a twisted box': [['Box', { size: [1, 4, 1.5] }], ['Twist', { angle: 90 }]],
+  'a tight twist next to its axis': [['BoxFrame', {}], ['Translation', { offset: [1.5, 0, 0] }], ['Twist', { angle: -300 }]],
+  'a bent box': [['Box', {}], ['Bend', {}]],
+  'a bent bar': [BAR, ['Bend', { angle: 120 }]],
+  'a ring': [BAR, ['Bend', { angle: 360, length: 3 }]],
+  'ends that cross each other': [['Cylinder', { start: [-3, 0, 0], end: [2, 0, 0], radius: 0.3 }], ['Bend', { angle: -290, length: 2.5 }]],
+  'a bend that is too tight for its shape': [['Torus', { radius: 1, tube: 0.6 }], ['Translation', { offset: [-1.3, -0.7, 0] }], ['Bend', { angle: -315, length: 3 }]],
+  'copies that overlap': [['Cone', {}], ['Translation', { offset: [0.7, 0.4, 0] }], ['Repeat', { spacing: [1.1, 0, 2.5], copies: 4 }]],
+  'an endless grid': [['Capsule', {}], ['Rotation_Z', { angle: 40 }], ['Repeat', { spacing: [1.8, 2.5, 2.1], endless: 1 }]],
+  'eight mirror images': [['Cylinder', { start: [0, 0, 0], end: [1.5, 1, 0.5], radius: 0.3 }], ['Mirror', { x: 1, y: 1, z: 1, distance: 0.2 }]],
+  'a mirror that goes through its shape': [['Box', { size: [2, 1, 1] }], ['Rotation_Y', { angle: 30 }], ['Mirror', { distance: -0.4 }]],
+  'everything after the other': [BAR, ['Twist', { angle: 60 }], ['Repeat', { spacing: [0, 0, 1.4], copies: 2 }], ['Bend', { angle: 90 }], ['Mirror', { x: 0, y: 1, distance: 1 }], ['Scale', { factor: -0.8 }]],
+  'melting copies': [['Sphere', { radius: 0.8 }], ['Repeat', { spacing: [2, 0, 2] }], ['Union', { blend: 0.8 }, ['Box', { size: [5, 0.6, 5] }]], ['Subtraction', { blend: 0.5 }, ['Torus', { radius: 2, tube: 0.5 }]], ['Onion', { thickness: 0.2 }]],
+};
+
+export default {
+  async 'rays never step through a surface'(page) {
+    await watchPrograms(page);
+    for (const [name, steps] of Object.entries(SCENES)) {
+      await openSteps(page, steps);
+      const { distances, overlaps } = await measure(page, 9);
+      assert(distances.some(distance => distance < 0) && distances.some(distance => distance > 0.5), `There is nothing of ${name}`);
+      const worst = Math.max(...overlaps);
+      assert(worst < 0.002, `${name}: a distance is ${worst} too long`);
+    }
+  },
+
+  async 'copies are like shapes that were put there by hand'(page) {
+    const moved = [['Cone', {}], ['Rotation_X', { angle: 50 }], ['Translation', { offset: [0.6, -0.3, 0.2] }]];
+    const together = async (...others) => {
+      const nodes = [];
+      const add = (type, inputs, values) => nodes.push({ id: nodes.length, at: [0, 0], type, inputs, values }) - 1;
+      const copies = others.map(steps => steps.reduce((last, [type, values]) => add(type, last === null ? [] : [last], values), null));
+      nodes.push({ id: 1000, at: [0, 0], type: 'Object node', material: 0, inputs: [copies.reduce((all, copy) => add('Union', [all, copy]))] });
+      await page.openFile('by_hand.procsdf', JSON.stringify({ version: 3, camera: { origin: [0, 0, 12] }, nodes, materials: [{ id: 0, type: 'Diffuse', name: 'Matte' }] }));
+      await page.waitForPicture();
+      return (await measure(page, 12)).distances;
+    };
+    const compare = (all, byHand) => all.forEach((distance, i) => assert(Math.abs(distance - byHand[i]) < 0.0001, `${distance} should be ${byHand[i]}`));
+
+    await openSteps(page, [...moved, ['Repeat', { spacing: [1.7, 0, 2.2], copies: 2 }]]);
+    const repeated = await measure(page, 12);
+    compare(repeated.distances, await together(...[-1, 1].flatMap(x => [-1, 1].map(z => [...moved, ['Translation', { offset: [0.85 * x, 0, 1.1 * z] }]]))));
+
+    await openSteps(page, [...moved, ['Mirror', { x: 1, distance: 0.5 }]]);
+    const mirrored = await measure(page, 12);
+    const image = [...moved, ['Translation', { offset: [0.5, 0, 0] }]];
+    // Half a turn and a scale of -1 make a mirror image.
+    compare(mirrored.distances, await together(image, [...image, ['Rotation_X', { angle: 180 }], ['Scale', { factor: -1 }]]));
+  },
+};

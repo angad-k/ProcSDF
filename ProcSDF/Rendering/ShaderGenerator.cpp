@@ -56,6 +56,7 @@ void ShaderGenerator::generate()
 	m_incompleteNodes.clear();
 	m_nodeFunctions.clear();
 	m_objects.clear();
+	m_objectIDs.clear();
 	m_customNames.clear();
 
 	for (const Node* l_node : Scene::getSingleton()->m_nodes)
@@ -63,6 +64,7 @@ void ShaderGenerator::generate()
 		if (l_node->is(NodeKind::OBJECT) && generateNodeFunction(l_node, "object_" + std::to_string(m_objects.size() + 1)))
 		{
 			m_objects.push_back(l_node);
+			m_objectIDs.push_back(l_node->m_ID);
 		}
 	}
 
@@ -98,7 +100,7 @@ bool ShaderGenerator::generateNodeFunction(const Node* p_node, const std::string
 		// that gets looked up, starting with the last one that gets applied to it.
 		std::vector<const Node*> l_transforms;
 		const Node* l_source = p_node->m_inputs[i];
-		while (l_source && l_source->is(NodeKind::TRANSFORM))
+		while (l_source && l_source->is(NodeKind::TRANSFORM) && l_source->m_type->m_lookups == 0)
 		{
 			l_transforms.push_back(l_source);
 			if (!l_source->m_inputs[0])
@@ -133,6 +135,11 @@ bool ShaderGenerator::generateNodeFunction(const Node* p_node, const std::string
 	{
 		l_result = l_distances[0];
 	}
+	else if (p_node->m_type->m_lookups > 0)
+	{
+		l_body = generateLookups(p_node, l_body);
+		l_result = "closest";
+	}
 	else
 	{
 		std::string l_arguments;
@@ -161,23 +168,38 @@ std::string ShaderGenerator::generateInput(size_t p_input, const Node* p_source,
 {
 	const std::string l_index = std::to_string(p_input);
 	const std::string l_position = "position_" + l_index;
-	const bool l_changesDistance = std::any_of(p_transforms.begin(), p_transforms.end(), [](const Node* p_transform) {
-		return p_transform->m_type->m_changesDistance;
-	});
-
 	std::string l_code = "vec3 " + l_position + " = position;\n";
-	if (l_changesDistance)
-	{
-		l_code += "float scale_" + l_index + " = 1.0;\nfloat limit_" + l_index + " = 1e20;\n";
-	}
 	for (const Node* l_transform : p_transforms)
 	{
-		const std::string l_distance = l_transform->m_type->m_changesDistance ? ", scale_" + l_index + ", limit_" + l_index : "";
-		l_code += l_position + " = " + generateCall(l_transform, l_position + l_distance) + ";\n";
+		l_code += l_position + " = " + generateCall(l_transform, l_position) + ";\n";
 	}
-	const std::string l_call = "f_" + p_source->getVariableName() + "(" + l_position + ")";
-	return l_code + "float distance_" + l_index + " = "
-		+ (l_changesDistance ? "min(" + l_call + "*scale_" + l_index + ", limit_" + l_index + ")" : l_call) + ";\n";
+	return l_code + "float distance_" + l_index + " = f_" + p_source->getVariableName() + "(" + l_position + ");\n";
+}
+
+// Some transforms do more than to move the position. They look for the shape in one place after the other and keep the
+// shortest distance. See transforms.fs.
+std::string ShaderGenerator::generateLookups(const Node* p_node, const std::string& p_input)
+{
+	m_usedNodes.insert(p_node);
+	const int l_lookups = p_node->m_type->m_lookups;
+	const std::string l_name = "u_" + p_node->getVariableName();
+	std::string l_arguments = l_lookups > 1 ? "start, next" : "position";
+	for (const Uniform& l_uniform : p_node->getUniforms())
+	{
+		l_arguments += ", " + l_uniform.m_name;
+	}
+	const std::string l_lookup = "shape_lookup lookup = " + p_node->m_type->m_name + "(" + l_arguments + ");\n";
+	if (l_lookups == 1)
+	{
+		return l_lookup + "position = lookup.position;\n" + p_input + "float closest = get_lookup_distance(lookup, distance_0);\n";
+	}
+	// It doesn't look up the shape where its box is too far away already.
+	return "vec3 start = position;\nvec3 next = vec3(0.0);\nfloat closest = 1e20;\n"
+		// Compilers write out all the rounds of a loop if they can tell how many there are, and u_sample is never below 0.
+		"for(int i = min(u_sample, 0); i < " + std::to_string(l_lookups) + "; i++)\n{\n" + l_lookup
+		+ "bool is_close = get_lookup_distance(lookup, Box(lookup.position - " + l_name + "_center, 2.0*" + l_name + "_reach)) < closest;\n"
+		"if(is_close)\n{\nposition = lookup.position;\n" + p_input + "closest = min(closest, get_lookup_distance(lookup, distance_0));\n}\n"
+		"if(!go_to_next_place(next, " + l_name + "_places, is_close)) break;\n}\n";
 }
 
 // The call of the function that a type of node is named after: what goes in first, then its parameters.

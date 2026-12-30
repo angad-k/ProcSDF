@@ -5,9 +5,12 @@
 #include "Common/parameter.h"
 #include "Scene/NodeType.h"
 
+// The size of a node in the editor. Ones with many inputs are higher.
+const float NODE_WIDTH = 160.0f;
+const float NODE_HEIGHT = 56.0f;
 // Distances between nodes that were arranged automatically.
-const float COLUMN_WIDTH = 210.0f;
-const float ROW_HEIGHT = 110.0f;
+const float COLUMN_WIDTH = 208.0f;
+const float ROW_HEIGHT = 78.0f;
 
 struct Node
 {

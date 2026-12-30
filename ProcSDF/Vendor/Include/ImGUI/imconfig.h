@@ -16,6 +16,8 @@
 
 // ProcSDF: tells GUI/ItemFinder.cpp about every widget.
 #define IMGUI_ENABLE_TEST_ENGINE
+// ProcSDF: big scenes have more corners than 16 bits can count.
+#define ImDrawIdx unsigned int
 
 //---- Define assertion handler. Defaults to calling assert().
 // If your macro uses multiple statements, make sure is enclosed in a 'do { .. } while (0)' block so it can be used as a single statement.
