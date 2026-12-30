@@ -512,7 +512,7 @@ static void pushAppearance()
 	ImGuiWindow* l_window = ImGui::GetCurrentWindow();
 	ImDrawList* l_drawList = l_window->DrawList;
 	l_drawList->PushClipRectFullScreen();
-	theme::drawShadow(l_drawList, l_window->Pos, l_window->Pos + l_window->Size, theme::CARD_ROUNDING, 22.0f, 0.4f * l_opacity);
+	theme::drawShadow(l_drawList, l_window->Pos, l_window->Pos + l_window->Size, theme::CARD_ROUNDING, 44.0f, 0.3f * l_opacity);
 	l_drawList->PopClipRect();
 	ImGui::PushStyleVar(ImGuiStyleVar_Alpha, ImGui::GetStyle().Alpha * l_opacity);
 }
@@ -619,13 +619,15 @@ void theme::endDialog()
 
 void theme::drawShadow(ImDrawList* p_drawList, const ImVec2& p_min, const ImVec2& p_max, float p_rounding, float p_size, float p_opacity)
 {
-	for (float l_distance = 0.5f; l_distance < p_size; l_distance += 1.0f)
+	// Rings next to each other. Their smooth edges overlap, so that no lines can be seen between them.
+	const float l_step = 2.0f;
+	for (float l_distance = l_step * 0.5f; l_distance < p_size; l_distance += l_step)
 	{
 		const float l_strength = 1.0f - l_distance / p_size;
 		const ImVec2 l_grow(l_distance, l_distance);
 		// A bit further down than up, because light comes from above.
 		p_drawList->AddRect(p_min - l_grow + ImVec2(0.0f, l_distance * 0.35f), p_max + l_grow + ImVec2(0.0f, l_distance * 0.35f),
-			fade(IM_COL32(8, 5, 20, 255), p_opacity * l_strength * l_strength), p_rounding + l_distance, 0, 1.5f);
+			fade(IM_COL32(8, 5, 20, 255), p_opacity * l_strength * l_strength), p_rounding + l_distance, 0, l_step);
 	}
 }
 

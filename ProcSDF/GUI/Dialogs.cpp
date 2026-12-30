@@ -150,12 +150,18 @@ static void drawExamples()
 		}
 	}
 
-	const float l_scrollbar = ImGui::GetStyle().ScrollbarSize;
-	const float l_width = ImGui::GetContentRegionAvail().x - l_scrollbar;
+	// The cards have some space around them, which shouldn't make the gallery narrower than the title.
+	const float l_margin = 3.0f, l_width = ImGui::GetContentRegionAvail().x + 2.0f * l_margin, l_space = ImGui::GetIO().DisplaySize.y - 160.0f;
 	const int l_columns = std::max((int)(l_width / 200.0f), 1);
-	const ImVec2 l_size(std::floor(l_width / l_columns), std::floor(l_width / l_columns * 0.62f) + 42.0f);
 	const int l_rows = ((int)l_examples.size() + l_columns - 1) / l_columns;
-	ImGui::BeginChild("Gallery", ImVec2(0.0f, std::min(l_rows * l_size.y, ImGui::GetIO().DisplaySize.y - 160.0f)));
+	const auto l_getSize = [&](float p_width) { return ImVec2(std::floor(p_width / l_columns), std::floor(p_width / l_columns * 0.62f) + 42.0f); };
+	ImVec2 l_size = l_getSize(l_width);
+	if (l_rows * l_size.y > l_space)
+	{
+		l_size = l_getSize(l_width - ImGui::GetStyle().ScrollbarSize);
+	}
+	ImGui::SetCursorPosX(ImGui::GetCursorPosX() - l_margin);
+	ImGui::BeginChild("Gallery", ImVec2(l_width, std::min(l_rows * l_size.y, l_space)));
 	ImGui::PushStyleVar(ImGuiStyleVar_ItemSpacing, ImVec2(0.0f, 0.0f));
 	for (size_t i = 0; i < l_examples.size(); i++)
 	{
@@ -276,7 +282,7 @@ static void drawExportPicture()
 static void drawShortcut(const char* p_what, const std::string& p_keys)
 {
 	const ImVec2 l_corner = ImGui::GetCursorScreenPos();
-	const float l_width = ImGui::GetContentRegionAvail().x, l_height = 30.0f;
+	const float l_width = ImGui::CalcItemWidth(), l_height = 30.0f;
 	ImDrawList* l_drawList = ImGui::GetWindowDrawList();
 	theme::drawText(l_drawList, l_corner + ImVec2(0.0f, 5.0f), theme::TEXT, p_what);
 	const ImVec2 l_textSize = theme::getTextSize(p_keys, 16.0f);
@@ -288,11 +294,10 @@ static void drawShortcut(const char* p_what, const std::string& p_keys)
 
 static void drawShortcuts()
 {
-	const bool l_hasColumns = ImGui::GetContentRegionAvail().x > 600.0f;
-	const float l_width = l_hasColumns ? (ImGui::GetContentRegionAvail().x - 36.0f) * 0.5f : 0.0f;
+	const float l_gap = 36.0f;
 	ImGui::PushStyleVar(ImGuiStyleVar_ItemSpacing, ImVec2(0.0f, 2.0f));
-	const float l_height = l_hasColumns ? 330.0f : 0.0f;
-	ImGui::BeginChild("Nodes", ImVec2(l_width, l_hasColumns ? l_height : 330.0f));
+	ImGui::PushItemWidth((ImGui::GetContentRegionAvail().x - l_gap) * 0.5f);
+	ImGui::BeginGroup();
 	theme::heading("Nodes");
 	drawShortcut("Add one", "Tab or right click");
 	drawShortcut("See everything", "F or double click");
@@ -302,12 +307,9 @@ static void drawShortcuts()
 	drawShortcut("Copy and paste", GUI::getShortcut("C") + ", " + GUI::getShortcut("V"));
 	drawShortcut("Duplicate", GUI::getShortcut("D"));
 	drawShortcut("Delete", "Del");
-	ImGui::EndChild();
-	if (l_hasColumns)
-	{
-		ImGui::SameLine(0.0f, 36.0f);
-	}
-	ImGui::BeginChild("Picture and files", ImVec2(l_width, l_hasColumns ? l_height : 330.0f));
+	ImGui::EndGroup();
+	ImGui::SameLine(0.0f, l_gap);
+	ImGui::BeginGroup();
 	theme::heading("Picture");
 	drawShortcut("Look around", "Drag");
 	drawShortcut("Move sideways", "Right button or Shift");
@@ -318,7 +320,8 @@ static void drawShortcuts()
 	drawShortcut("Redo", GUI::getShortcut("Y"));
 	drawShortcut("Save", GUI::getShortcut("S"));
 	drawShortcut("Open", GUI::getShortcut("O"));
-	ImGui::EndChild();
+	ImGui::EndGroup();
+	ImGui::PopItemWidth();
 	ImGui::PopStyleVar();
 }
 

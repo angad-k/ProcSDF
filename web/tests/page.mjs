@@ -133,7 +133,11 @@ async function openChrome(flags, report) {
     async key(name, modifiers, isDown) {
       const { key, code, number } = describeKey(name);
       const text = key.length === 1 && !(modifiers & (MODIFIERS.Control | MODIFIERS.Alt | MODIFIERS.Meta)) ? key : key === 'Enter' ? '\r' : undefined;
-      await call('Input.dispatchKeyEvent', { type: isDown ? (text ? 'keyDown' : 'rawKeyDown') : 'keyUp', key, code, windowsVirtualKeyCode: number, modifiers, text: isDown ? text : undefined });
+      const done = call('Input.dispatchKeyEvent', { type: isDown ? (text ? 'keyDown' : 'rawKeyDown') : 'keyUp', key, code, windowsVirtualKeyCode: number, modifiers, text: isDown ? text : undefined });
+      // Keyboards don't wait until a busy page has noticed that a key is down. Otherwise it stays down for so long that it repeats.
+      if (!isDown) {
+        await done;
+      }
     },
   };
 }
@@ -300,7 +304,8 @@ export async function openPage(site, { flags = [], browserName = 'chrome', pictu
     }
     await sleep(60);
   };
-  page.drag = async (from, to, { button = 0, modifiers, steps = 8 } = {}) => {
+  // Whatever should happen before letting go can be done in meanwhile.
+  page.drag = async (from, to, { button = 0, modifiers, steps = 8, meanwhile } = {}) => {
     const bits = getBits(modifiers);
     const [start, end] = [await locate(from), await locate(to)];
     await browser.move(...start, bits);
@@ -311,11 +316,15 @@ export async function openPage(site, { flags = [], browserName = 'chrome', pictu
       await browser.move(start[0] + (end[0] - start[0]) * i / steps, start[1] + (end[1] - start[1]) * i / steps, bits);
       await sleep(25);
     }
+    await meanwhile?.();
     await browser.release(button, bits, 1);
     await sleep(80);
   };
   page.scroll = async (target, distance, { modifiers } = {}) => {
-    await browser.scroll(...await locate(target), distance, getBits(modifiers));
+    const place = await locate(target);
+    // The wheel alone doesn't tell the app where the mouse is.
+    await browser.move(...place, getBits(modifiers));
+    await browser.scroll(...place, distance, getBits(modifiers));
     await sleep(60);
   };
   // For instance 'Control+z', 'Delete' or 'Tab'.
