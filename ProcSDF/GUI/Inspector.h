@@ -22,6 +22,7 @@ private:
 	void drawSettings(SettingGroup& p_group, const SettingGroup& p_defaults);
 	void drawNode(Node& p_node);
 	void drawSeveral(const std::vector<int>& p_IDs);
+	void drawActions();
 	void drawMaterialPicker(const std::vector<Node*>& p_objects);
 	void drawMaterial(Node& p_object);
 public:

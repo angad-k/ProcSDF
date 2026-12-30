@@ -90,7 +90,7 @@ void Inspector::draw()
 void Inspector::drawScene()
 {
 	drawTitle(ICON_PLANET, theme::PURPLE, "Scene");
-	drawText("Click on a node to change it.");
+	drawText("How the whole picture looks.");
 	ImGui::Dummy(ImVec2(0.0f, 2.0f));
 	std::vector<SettingGroup>& l_groups = Scene::getSingleton()->m_settings;
 	const auto l_drawAll = [&](bool p_isAdvanced) {
@@ -186,15 +186,24 @@ void Inspector::drawNode(Node& p_node)
 	}
 
 	ImGui::Dummy(ImVec2(0.0f, 8.0f));
-	if (theme::iconButton(ICON_STACK, "Duplicate##this node", false, GUI::getShortcut("D")))
+	drawActions();
+}
+
+// What can be done with everything that is selected.
+void Inspector::drawActions()
+{
+	const float l_width = (ImGui::GetContentRegionAvail().x - ImGui::GetStyle().ItemSpacing.x) * 0.5f;
+	if (theme::button(ICON_STACK "  Duplicate", theme::Look::NORMAL, l_width))
 	{
-		l_editor->duplicateSelection();
+		NodeEditor::getSingleton()->duplicateSelection();
 	}
+	theme::tooltip(GUI::getShortcut("D"));
 	ImGui::SameLine();
-	if (theme::iconButton(ICON_TRASH, "Delete##this node", false, "Del"))
+	if (theme::button(ICON_TRASH "  Delete", theme::Look::NORMAL, l_width))
 	{
-		l_editor->deleteSelection();
+		NodeEditor::getSingleton()->deleteSelection();
 	}
+	theme::tooltip("Del");
 }
 
 void Inspector::drawSeveral(const std::vector<int>& p_IDs)
@@ -244,19 +253,13 @@ void Inspector::drawSeveral(const std::vector<int>& p_IDs)
 		drawMaterialPicker(l_objects);
 	}
 
-	ImGui::Dummy(ImVec2(0.0f, 2.0f));
+	ImGui::Dummy(ImVec2(0.0f, 8.0f));
 	if (theme::button(ICON_GRID_NINE "  Arrange", theme::Look::NORMAL, -FLT_MIN))
 	{
 		l_editor->arrangeSelection();
 	}
-	if (theme::button(ICON_STACK "  Duplicate", theme::Look::NORMAL, -FLT_MIN))
-	{
-		l_editor->duplicateSelection();
-	}
-	if (theme::button(ICON_TRASH "  Delete", theme::Look::DANGER, -FLT_MIN))
-	{
-		l_editor->deleteSelection();
-	}
+	theme::tooltip("Puts them in order, from left to right.");
+	drawActions();
 }
 
 // MATERIALS
@@ -321,6 +324,7 @@ void Inspector::drawMaterialPicker(const std::vector<Node*>& p_objects)
 	theme::drawTextCentered(ImGui::GetWindowDrawList(), l_middle, theme::TEXT, ICON_PLUS, l_radius * 1.1f);
 	theme::tooltip("New material");
 	ImGui::PopStyleVar();
+	ImGui::Dummy(ImVec2(0.0f, 2.0f));
 	if (l_isPressed)
 	{
 		l_assign(NodeActions::addMaterial());
