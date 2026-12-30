@@ -16,6 +16,7 @@ export default {
     const shown = await runInside(page, w => ['#canvas', '#viewer-play', '#viewer-share', 'footer', 'h1'].filter(name => w.document.querySelector(name).getClientRects().length));
     assert.deepEqual(shown, ['#canvas', '#viewer-play']);
     assert.deepEqual(await runInside(page, w => ['width', 'height'].map(side => w.document.getElementById('canvas').getBoundingClientRect()[side])), [900, 500]);
+    assert.equal(await runInside(page, w => w.getComputedStyle(w.document.getElementById('stage')).borderRadius), '0px');
   },
 
   async 'it leaves the saved scene alone'(page) {

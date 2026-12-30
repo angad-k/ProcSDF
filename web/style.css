@@ -352,7 +352,7 @@ body:not(.viewing) .viewer {
 }
 
 /* Inside another page the picture is all there is, with a button to stop it. */
-.embedded #stage {
+.viewing.embedded #stage {
   border-radius: 0;
 }
 
