@@ -177,6 +177,17 @@ void Inspector::drawNode(Node& p_node)
 		ImGui::Dummy(ImVec2(0.0f, 4.0f));
 	}
 
+	if (p_node.m_type->m_hasText)
+	{
+		char l_text[200];
+		snprintf(l_text, sizeof(l_text), "%s", p_node.m_text.c_str());
+		ImGui::SetNextItemWidth(-FLT_MIN);
+		if (ImGui::InputTextWithHint("##Text", "Your text", l_text, sizeof(l_text)))
+		{
+			p_node.m_text = l_text;
+		}
+		ItemFinder::add("Text", ImGui::GetItemRectMin(), ImGui::GetItemRectMax());
+	}
 	ParameterEditor::draw(p_node.m_parameters, p_node.m_type->m_parameters);
 	if (p_node.is(NodeKind::OBJECT))
 	{

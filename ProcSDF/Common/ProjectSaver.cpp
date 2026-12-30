@@ -110,6 +110,10 @@ Json::Value ProjectSaver::toJson(const Scene& p_scene)
 		{
 			l_saved["material"] = l_node->m_materialID;
 		}
+		if (l_node->m_type->m_hasText)
+		{
+			l_saved["text"] = l_node->m_text;
+		}
 		saveParameters(l_saved, "values", l_node->m_parameters, l_node->m_type->m_parameters);
 		l_project["nodes"].append(l_saved);
 	}
@@ -261,6 +265,10 @@ static void loadNodes(const Json::Value& p_saved, Scene& p_scene)
 		Node* l_node = p_scene.addNode(l_type, l_saved["id"].asInt());
 		loadParameters(l_saved["values"], l_node->m_parameters);
 		l_node->m_materialID = l_saved["material"].asInt();
+		if (l_type->m_hasText)
+		{
+			l_node->m_text = l_saved["text"].asString().substr(0, 200);
+		}
 		if (l_saved.isMember("at"))
 		{
 			l_node->m_position = ImVec2(loadFloat(l_saved["at"][0], -1e6f, 1e6f), loadFloat(l_saved["at"][1], -1e6f, 1e6f));

@@ -83,6 +83,7 @@ std::vector<int> Clipboard::paste(const std::string& p_text, const ImVec2& p_mid
 	{
 		Node* l_new = l_scene->addNode(l_node->m_type);
 		l_new->m_parameters = l_node->m_parameters;
+		l_new->m_text = l_node->m_text;
 		l_new->m_position = ImVec2(l_node->m_position.x + l_move.x, l_node->m_position.y + l_move.y);
 		if (l_node->is(NodeKind::OBJECT))
 		{

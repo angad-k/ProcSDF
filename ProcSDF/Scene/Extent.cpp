@@ -7,6 +7,7 @@
 #include <string>
 #include <utility>
 #include <vector>
+#include "Rendering/TextAtlas.h"
 #include "Scene/Node.h"
 
 static const float DEGREES = 0.0174532925f;
@@ -133,6 +134,12 @@ static Extent getShapeExtent(const Node* p_node)
 		const float l_tube = getValue(p_node, "tube");
 		const float l_radius = getValue(p_node, "radius") + l_tube;
 		l_setReach(l_radius, l_tube, l_radius);
+	}
+	else if (l_type == "Text")
+	{
+		const float l_size = std::max(getValue(p_node, "size"), 0.001f);
+		const ImVec2 l_reach = TextAtlas::getReach(p_node->m_text);
+		l_setReach(l_reach.x * l_size, l_reach.y * l_size, 0.5f * getValue(p_node, "depth"));
 	}
 	return l_extent;
 }

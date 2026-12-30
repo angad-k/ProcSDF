@@ -35,6 +35,8 @@ struct NodeType
 	int m_lookups = 0;
 	// Whether its function comes from a GLSL file that someone opened.
 	bool m_isCustom = false;
+	// Whether nodes have a text. Their function then gets its place in the TextAtlas before the parameters.
+	bool m_hasText = false;
 };
 
 typedef std::shared_ptr<const NodeType> NodeTypePointer;

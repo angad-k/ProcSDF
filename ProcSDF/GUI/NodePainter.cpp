@@ -87,6 +87,10 @@ std::string NodePainter::summarize(const Node& p_node)
 	{
 		return Scene::getSingleton()->getMaterial(p_node.m_materialID)->m_name;
 	}
+	if (p_node.m_type->m_hasText)
+	{
+		return p_node.m_text;
+	}
 	// What someone changed says more than what is always like this.
 	std::string l_summary;
 	const std::vector<Parameter>& l_defaults = p_node.m_type->m_parameters;

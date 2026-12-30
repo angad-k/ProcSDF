@@ -1,5 +1,6 @@
 #include "Scene/Node.h"
 #include "Rendering/ShaderGenerator.h"
+#include "Rendering/TextAtlas.h"
 #include "Scene/Extent.h"
 
 std::string Node::getVariableName() const
@@ -12,6 +13,11 @@ std::string Node::getUniformName(const Parameter& p_parameter) const
 	return ShaderGenerator::toIdentifier("u_" + getVariableName() + "_" + p_parameter.m_key);
 }
 
+std::string Node::getTextUniformName() const
+{
+	return ShaderGenerator::toIdentifier("u_" + getVariableName() + "_text");
+}
+
 std::vector<Uniform> Node::getUniforms() const
 {
 	if (m_type->m_lookups > 0)
@@ -19,6 +25,10 @@ std::vector<Uniform> Node::getUniforms() const
 		return getLookupUniforms(this);
 	}
 	std::vector<Uniform> l_uniforms;
+	if (m_type->m_hasText)
+	{
+		l_uniforms.push_back(TextAtlas::getSingleton()->getPlace(getTextUniformName(), m_text));
+	}
 	for (const Parameter& l_parameter : m_parameters)
 	{
 		l_uniforms.push_back(l_parameter.getUniform(getUniformName(l_parameter)));
