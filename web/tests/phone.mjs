@@ -42,11 +42,12 @@ export default {
 
   async 'examples open'(page) {
     const before = await getNodes(page);
-    await tap(page, '#viewer-scenes button:nth-child(2)');
+    // Not the Taj Mahal, because its first sample takes minutes without a graphics card.
+    const number = await page.run(() => [...document.querySelectorAll('#viewer-scenes button')].findIndex(button => button.textContent.trim() === 'Rubber duck') + 1);
+    await tap(page, `#viewer-scenes button:nth-child(${number})`);
     await page.waitForPicture();
     assert.notDeepEqual(await getNodes(page), before);
-    const name = await page.run(() => document.querySelector('#viewer-scenes button:nth-child(2)').textContent.trim());
-    assert.equal(await getMarked(page), name);
+    assert.equal(await getMarked(page), 'Rubber duck');
   },
 
   async 'surprise me makes a scene'(page) {

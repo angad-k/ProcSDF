@@ -20,7 +20,9 @@ private:
 
 	std::string m_notification;
 	bool m_isNotificationError = false;
-	double m_notificationEnd = 0.0;
+	// How many seconds it stays, and when that was last counted.
+	double m_notificationTime = 0.0;
+	double m_notificationCheck = 0.0;
 
 	double m_awakeUntil = 0.0;
 	// When frames take very long, that time can be over before there was a single one.
@@ -37,6 +39,8 @@ private:
 	void drawDivider(const ImVec2& p_corner, const ImVec2& p_size);
 
 	GUI();
+	void updateNotification();
+
 public:
 	~GUI();
 

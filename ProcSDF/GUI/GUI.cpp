@@ -223,11 +223,33 @@ int GUI::getRenderHeight() const
 	return PictureView::getHeight();
 }
 
+// For a blinking cursor, and for a message that goes away after a while.
+static const double SECONDS_BETWEEN_SLOW_FRAMES = 0.2;
+
 void GUI::notify(const std::string& p_message, bool p_isError)
 {
 	m_notification = p_message;
 	m_isNotificationError = p_isError;
-	m_notificationEnd = glfwGetTime() + (p_isError ? 12.0 : 5.0);
+	m_notificationTime = p_isError ? 12.0 : 5.0;
+	m_notificationCheck = glfwGetTime();
+	keepAwake();
+}
+
+// Time only counts while there are frames, so that nobody misses something because the page was busy.
+void GUI::updateNotification()
+{
+	if (m_notification.empty())
+	{
+		return;
+	}
+	const double l_now = glfwGetTime();
+	m_notificationTime -= std::min(l_now - m_notificationCheck, 2.0 * SECONDS_BETWEEN_SLOW_FRAMES);
+	m_notificationCheck = l_now;
+	if (m_notificationTime <= 0.0)
+	{
+		m_notification.clear();
+		keepAwake();
+	}
 }
 
 void GUI::keepAwake()
@@ -247,14 +269,14 @@ bool GUI::needsFrame()
 	const bool l_isTyping = l_context.ActiveId != 0 && l_context.ActiveId == l_context.InputTextState.ID && !ImGui::IsAnyMouseDown();
 	if (l_width != m_windowWidth || l_height != m_windowHeight || !l_context.InputEventsQueue.empty()
 		|| (ImGui::IsAnyItemActive() && !l_isTyping) || theme::isAnimating() || Renderer::getSingleton()->isBusy()
-		|| (!m_notification.empty() && l_now > m_notificationEnd)
 		|| (Timeline::isPlaying() && Scene::getSingleton()->hasMotion()))
 	{
 		m_windowWidth = l_width;
 		m_windowHeight = l_height;
 		keepAwake();
 	}
-	if (l_now >= m_awakeUntil && m_awakeFrames == 0 && !(l_isTyping && l_now - m_lastFrame > 0.2))
+	const bool l_isSlowFrame = (l_isTyping || !m_notification.empty()) && l_now - m_lastFrame > SECONDS_BETWEEN_SLOW_FRAMES;
+	if (l_now >= m_awakeUntil && m_awakeFrames == 0 && !l_isSlowFrame)
 	{
 		return false;
 	}
@@ -388,10 +410,7 @@ static void adjustKeyRepeat()
 void GUI::setupFrame()
 {
 	updateFonts();
-	if (glfwGetTime() > m_notificationEnd)
-	{
-		m_notification.clear();
-	}
+	updateNotification();
 
 	ImGui_ImplOpenGL3_NewFrame();
 	ImGui_ImplGlfw_NewFrame();
