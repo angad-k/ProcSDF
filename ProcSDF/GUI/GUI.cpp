@@ -182,6 +182,7 @@ void GUI::notify(const std::string& p_message, bool p_isError)
 void GUI::keepAwake()
 {
 	m_awakeUntil = glfwGetTime() + 1.0;
+	m_awakeFrames = 3;
 }
 
 bool GUI::needsFrame()
@@ -202,10 +203,11 @@ bool GUI::needsFrame()
 		m_windowHeight = l_height;
 		keepAwake();
 	}
-	if (l_now >= m_awakeUntil && !(l_isTyping && l_now - m_lastFrame > 0.2))
+	if (l_now >= m_awakeUntil && m_awakeFrames == 0 && !(l_isTyping && l_now - m_lastFrame > 0.2))
 	{
 		return false;
 	}
+	m_awakeFrames = std::max(m_awakeFrames - 1, 0);
 	m_lastFrame = l_now;
 	return true;
 }

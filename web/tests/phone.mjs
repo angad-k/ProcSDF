@@ -53,6 +53,22 @@ export default {
     assert.equal(await page.run(() => document.querySelector('#viewer-scenes [aria-current]')), null);
   },
 
+  async 'a page that hangs for a moment still shows a new scene'(page) {
+    // Nothing moves, and the picture is soon done, so the app goes to sleep.
+    const still = SCENE.replace('"nodes"', '"settings":{"quality":{"samples":1}},"nodes"');
+    await page.openFile('still.procsdf', still);
+    await page.waitForPicture();
+    await page.sleep(1500);
+    await page.run(scene => {
+      const pointers = ['ball.procsdf', scene].map(text => procsdf.stringToNewUTF8(text));
+      procsdf._procsdf_file_dropped(...pointers);
+      pointers.forEach(pointer => procsdf._free(pointer));
+      for (const end = performance.now() + 1500; performance.now() < end;);
+    }, still.replace('Box', 'Sphere'));
+    // waitForPicture would wake it up.
+    await page.waitFor('the new scene', async () => (await page.status()).samples === 1, 20);
+  },
+
   async 'fingers turn the camera and zoom'(page) {
     const start = await getCamera(page);
     await page.drag([150, 300], [250, 340]);
