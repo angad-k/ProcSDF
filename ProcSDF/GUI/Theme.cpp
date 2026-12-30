@@ -3,6 +3,7 @@
 #include <algorithm>
 #include <cfloat>
 #include <cmath>
+#include <initializer_list>
 #include <iterator>
 #include <map>
 #include <unordered_map>
@@ -686,15 +687,31 @@ void theme::endCard()
 
 void theme::drawShadow(ImDrawList* p_drawList, const ImVec2& p_min, const ImVec2& p_max, float p_rounding, float p_size, float p_opacity)
 {
-	// Rings next to each other. Their smooth edges overlap, so that no lines can be seen between them.
-	const float l_step = 2.0f;
-	for (float l_distance = l_step * 0.5f; l_distance < p_size; l_distance += l_step)
+	// Rings of triangles, with colors that fade into each other. Lines next to each other would leave stripes.
+	const int l_rings = 10, l_cornerPoints = 9, l_points = 4 * l_cornerPoints;
+	const ImVec2 l_uv = ImGui::GetFontTexUvWhitePixel();
+	p_drawList->PrimReserve(l_rings * l_points * 6, (l_rings + 1) * l_points);
+	const unsigned int l_first = p_drawList->_VtxCurrentIdx;
+	for (int i = 0; i <= l_rings; i++)
 	{
-		const float l_strength = 1.0f - l_distance / p_size;
-		const ImVec2 l_grow(l_distance, l_distance);
-		// A bit further down than up, because light comes from above.
-		p_drawList->AddRect(p_min - l_grow + ImVec2(0.0f, l_distance * 0.35f), p_max + l_grow + ImVec2(0.0f, l_distance * 0.35f),
-			fade(IM_COL32(8, 5, 20, 255), p_opacity * l_strength * l_strength), p_rounding + l_distance, 0, l_step);
+		const float l_strength = 1.0f - (float)i / l_rings, l_distance = p_size * i / l_rings;
+		const ImU32 l_color = fade(IM_COL32(8, 5, 20, 255), p_opacity * l_strength * l_strength);
+		for (int j = 0; j < l_points; j++)
+		{
+			const int l_corner = j / l_cornerPoints, l_next = (j + 1) % l_points;
+			const float l_angle = 0.5f * IM_PI * (l_corner + (float)(j % l_cornerPoints) / (l_cornerPoints - 1));
+			const ImVec2 l_middle(l_corner == 0 || l_corner == 3 ? p_max.x - p_rounding : p_min.x + p_rounding, l_corner < 2 ? p_max.y - p_rounding : p_min.y + p_rounding);
+			// A bit further down than up, because light comes from above.
+			p_drawList->PrimWriteVtx(l_middle + ImVec2(std::cos(l_angle), std::sin(l_angle)) * (p_rounding + l_distance) + ImVec2(0.0f, l_distance * 0.35f), l_uv, l_color);
+			if (i < l_rings)
+			{
+				const unsigned int l_ring = l_first + i * l_points;
+				for (const unsigned int l_index : { l_ring + j, l_ring + l_next, l_ring + l_points + l_next, l_ring + j, l_ring + l_points + l_next, l_ring + l_points + j })
+				{
+					p_drawList->PrimWriteIdx((ImDrawIdx)l_index);
+				}
+			}
+		}
 	}
 }
 

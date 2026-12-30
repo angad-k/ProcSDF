@@ -43,8 +43,8 @@ struct Quality
 };
 static const Quality QUALITIES[] = {
 	{ "Quick", 16, "Soft shadows and blurry reflections look a bit grainy." },
-	{ "Good", 64, "Looks good for almost everything." },
-	{ "Best", 256, "Very smooth, but it takes four times as long as Good." },
+	{ "Good", 32, "Looks good for almost everything." },
+	{ "Best", 128, "Very smooth, but it takes four times as long as Good." },
 };
 
 enum class Step
@@ -65,7 +65,7 @@ static int s_framesPerSecond = 30;
 static int s_loops = 1;
 
 static int s_doneFrames = 0;
-// Without the time that nobody looked at the page, because nothing happens then.
+// Without the time that the page was hidden, because nothing happens then.
 static float s_workedSeconds = 0.0f;
 static float s_shownSecondsLeft = 0.0f;
 
@@ -158,7 +158,8 @@ static void watchVideo()
 	// The picture shows the frames of the video now, and those have to keep coming.
 	Timeline::hold();
 	GUI::getSingleton()->keepAwake();
-	s_workedSeconds += std::min(ImGui::GetIO().DeltaTime, 0.25f);
+	// Longer frames than this mean that nobody looked at the page.
+	s_workedSeconds += std::min(ImGui::GetIO().DeltaTime, 2.0f);
 
 	const VideoFile::State l_state = VideoFile::getState();
 	if (l_state == VideoFile::State::DONE)

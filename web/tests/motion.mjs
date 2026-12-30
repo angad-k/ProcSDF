@@ -11,6 +11,12 @@ const PROJECT = JSON.stringify({
   ],
 });
 
+const makeTurningProject = loop => JSON.stringify({
+  ...JSON.parse(PROJECT),
+  settings: { camera: { turn: { value: 0, motion: 'spin', from: 0, to: 360 } } },
+  loop,
+});
+
 const getCamera = async page => JSON.parse(await page.save()).settings?.camera ?? {};
 
 // The settings of the scene are a long list, and those of the camera come last.
@@ -47,6 +53,8 @@ async function isWide(page, moment) {
 
 export default {
   async 'a number can be dragged, typed and reset'(page) {
+    // Moving pictures take long without a graphics card, and small ones are enough.
+    await page.resize(1000, 640);
     await page.openFile('box.procsdf', PROJECT);
     await showCamera(page);
     const [x, y] = await page.find('Focal length');
@@ -113,5 +121,70 @@ export default {
     await page.click('Stop moving');
     assert.equal((await getCamera(page)).turn, undefined);
     assert.deepEqual(await page.findAll('Moment'), []);
+  },
+
+  async 'a loop can be saved as a video'(page) {
+    const canMakeVideos = await page.run(async () => Boolean(globalThis.VideoEncoder) && (await VideoEncoder.isConfigSupported({
+      codec: 'avc1.640028', width: 1920, height: 1080, framerate: 30, bitrate: 1e7,
+    })).supported);
+    if (!canMakeVideos) {
+      assert.deepEqual(await page.findAll('Save as video'), []);
+      return;
+    }
+    await page.waitFor('the app to know that', () => page.run(() => procsdf.video.isAvailable(30)));
+    await page.run(() => {
+      // Real ones take minutes.
+      procsdf._procsdf_make_tiny_videos();
+      procsdf.downloadFile = (name, content) => { window.saved = { name, content }; };
+    });
+
+    await page.openFile('long.procsdf', makeTurningProject(30));
+    await page.click('Save as video');
+    await page.click('Make video');
+    await page.click('Cancel');
+    await page.find('Make video');
+    await page.press('Escape');
+
+    await page.openFile('short.procsdf', makeTurningProject(1));
+    await page.click('Save as video');
+    await page.click('Portrait');
+    await page.click('More Loops');
+    await page.click('Make video');
+    await page.waitFor('the video', () => page.run(() => Boolean(window.saved)));
+    await page.click('Done');
+
+    const result = await page.run(async () => {
+      const { name, content } = window.saved;
+      const view = new DataView(await content.arrayBuffer());
+      const parts = [];
+      for (let at = 0; at < view.byteLength; at += view.getUint32(at)) {
+        parts.push(String.fromCharCode(...new Uint8Array(view.buffer, at + 4, 4)));
+      }
+      const video = document.createElement('video');
+      video.muted = true;
+      video.src = URL.createObjectURL(content);
+      await new Promise((done, failed) => {
+        video.oncanplay = done;
+        video.onerror = () => failed(new Error(video.error.message));
+      });
+      const context = new OffscreenCanvas(video.videoWidth, video.videoHeight).getContext('2d');
+      const colors = [];
+      for (const time of [0.01, 0.26, 1.01]) {
+        const found = new Promise(done => video.addEventListener('seeked', done, { once: true }));
+        video.currentTime = time;
+        await found;
+        // One pixel of what the video shows at the place where the box is only seen from the front.
+        context.drawImage(video, video.videoWidth * 0.6, video.videoHeight * 0.48, video.videoWidth * 0.05, video.videoHeight * 0.04, 0, 0, 1, 1);
+        colors.push([...context.getImageData(0, 0, 1, 1).data]);
+      }
+      return { name, parts, width: video.videoWidth, height: video.videoHeight, duration: video.duration, colors };
+    });
+    assert.equal(result.name, 'loop.mp4');
+    // The part that describes all others is at the start, so that it can play while it still loads.
+    assert.deepEqual(result.parts, ['ftyp', 'moov', 'mdat']);
+    assert.deepEqual([result.width, result.height], [108, 192]);
+    assert(Math.abs(result.duration - 2) < 0.01, `It should take 2 seconds and takes ${result.duration}`);
+    const isRed = result.colors.map(color => color[0] > 2 * color[1]);
+    assert.deepEqual(isRed, [true, false, true], `The box should turn, and be back after one loop: ${result.colors.join(' | ')}`);
   },
 };
