@@ -69,7 +69,7 @@ export default {
       for (const end = performance.now() + 1500; performance.now() < end;);
     }, still.replace('Box', 'Sphere'));
     // waitForPicture would wake it up.
-    await page.waitFor('the new scene', async () => (await page.status()).samples === 1, 20);
+    await page.waitFor('the new scene', async () => (await page.status()).samples === 1);
   },
 
   async 'fingers turn the camera and zoom'(page) {

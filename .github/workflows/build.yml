@@ -32,13 +32,29 @@ jobs:
         run: |
           emcmake cmake -B build-web -DCMAKE_BUILD_TYPE=Release
           cmake --build build-web --parallel
-      - name: Try it in Chrome
-        run: node web/smoke-test.mjs build-web/site
       - uses: actions/upload-artifact@v7
         with:
           name: site
           path: build-web/site
           if-no-files-found: error
+
+  # These machines have no graphics card, so several of them share the tests.
+  test:
+    name: Try it in Chrome
+    needs: web
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    strategy:
+      fail-fast: false
+      matrix:
+        part: [1, 2, 3, 4]
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/download-artifact@v8
+        with:
+          name: site
+          path: build-web/site
+      - run: node web/smoke-test.mjs build-web/site --part=${{ matrix.part }}/4
 
   windows:
     name: Windows version
@@ -61,7 +77,7 @@ jobs:
 
   deploy:
     name: Deploy
-    needs: web
+    needs: [web, test]
     if: github.event_name != 'pull_request' && (github.ref == 'refs/heads/main' || github.ref == 'refs/heads/archive')
     runs-on: ubuntu-latest
     timeout-minutes: 10

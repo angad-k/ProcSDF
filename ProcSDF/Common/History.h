@@ -23,6 +23,8 @@ private:
 	// Whether the scene that is open is also the one that gets opened next time.
 	bool m_isKept = false;
 	int m_example = -1;
+	// Whether the last scene was left out because it didn't finish loading.
+	bool m_hasSkippedScene = false;
 
 	void record(bool p_isOpened);
 	void restore(size_t p_index);
