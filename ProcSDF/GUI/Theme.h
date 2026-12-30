@@ -102,6 +102,11 @@ namespace theme
 	bool beginDialog(const std::string& p_title, float p_width = 460.0f);
 	void endDialog();
 
+	// A card that opens next to something and points at it. A popup opens with ImGui::OpenPopup and closes when people click
+	// somewhere else. Other cards are there for as long as you draw them. Call endCard only if beginCard was true.
+	bool beginCard(const char* p_ID, const ImVec2& p_min, const ImVec2& p_max, float p_width, bool p_isPopup = true);
+	void endCard();
+
 	// A soft shadow around something, without anything inside of it.
 	void drawShadow(ImDrawList* p_drawList, const ImVec2& p_min, const ImVec2& p_max, float p_rounding, float p_size = 18.0f, float p_opacity = 0.35f);
 	// A ball that looks like a material.

@@ -24,6 +24,8 @@ add_executable(ProcSDF
 	ProcSDF/Common/Timeline.cpp
 	ProcSDF/Common/WebInterface.cpp
 	ProcSDF/Common/WindowsInterface.cpp
+	ProcSDF/GUI/ColorPicker.cpp
+	ProcSDF/GUI/Field.cpp
 	ProcSDF/GUI/Fonts.cpp
 	ProcSDF/GUI/GUI.cpp
 	ProcSDF/GUI/Inspector.cpp
