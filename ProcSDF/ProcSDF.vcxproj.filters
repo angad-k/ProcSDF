@@ -42,6 +42,9 @@
     <ClCompile Include="Common\custom.cpp">
       <Filter>Source Files\Common</Filter>
     </ClCompile>
+    <ClCompile Include="Common\DemoBeat.cpp">
+      <Filter>Source Files\Common</Filter>
+    </ClCompile>
     <ClCompile Include="Common\Examples.cpp">
       <Filter>Source Files\Common</Filter>
     </ClCompile>
@@ -49,6 +52,9 @@
       <Filter>Source Files\Common</Filter>
     </ClCompile>
     <ClCompile Include="Common\MotionMaker.cpp">
+      <Filter>Source Files\Common</Filter>
+    </ClCompile>
+    <ClCompile Include="Common\Music.cpp">
       <Filter>Source Files\Common</Filter>
     </ClCompile>
     <ClCompile Include="Common\OldProjects.cpp">
@@ -114,6 +120,9 @@
     <ClCompile Include="GUI\ItemFinder.cpp">
       <Filter>Source Files\GUI</Filter>
     </ClCompile>
+    <ClCompile Include="GUI\MeshDialog.cpp">
+      <Filter>Source Files\GUI</Filter>
+    </ClCompile>
     <ClCompile Include="GUI\MotionCard.cpp">
       <Filter>Source Files\GUI</Filter>
     </ClCompile>
@@ -154,6 +163,9 @@
       <Filter>Source Files\Rendering</Filter>
     </ClCompile>
     <ClCompile Include="Rendering\Lamp.cpp">
+      <Filter>Source Files\Rendering</Filter>
+    </ClCompile>
+    <ClCompile Include="Rendering\MeshExporter.cpp">
       <Filter>Source Files\Rendering</Filter>
     </ClCompile>
     <ClCompile Include="Rendering\Renderer.cpp">
@@ -221,6 +233,9 @@
     <ClInclude Include="Common\custom.h">
       <Filter>Header Files</Filter>
     </ClInclude>
+    <ClInclude Include="Common\DemoBeat.h">
+      <Filter>Header Files</Filter>
+    </ClInclude>
     <ClInclude Include="Common\Examples.h">
       <Filter>Header Files</Filter>
     </ClInclude>
@@ -234,6 +249,9 @@
       <Filter>Header Files</Filter>
     </ClInclude>
     <ClInclude Include="Common\MotionMaker.h">
+      <Filter>Header Files</Filter>
+    </ClInclude>
+    <ClInclude Include="Common\Music.h">
       <Filter>Header Files</Filter>
     </ClInclude>
     <ClInclude Include="Common\OldProjects.h">
@@ -305,6 +323,9 @@
     <ClInclude Include="GUI\ItemFinder.h">
       <Filter>Header Files</Filter>
     </ClInclude>
+    <ClInclude Include="GUI\MeshDialog.h">
+      <Filter>Header Files</Filter>
+    </ClInclude>
     <ClInclude Include="GUI\MotionCard.h">
       <Filter>Header Files</Filter>
     </ClInclude>
@@ -342,6 +363,9 @@
       <Filter>Header Files</Filter>
     </ClInclude>
     <ClInclude Include="Rendering\Lamp.h">
+      <Filter>Header Files</Filter>
+    </ClInclude>
+    <ClInclude Include="Rendering\MeshExporter.h">
       <Filter>Header Files</Filter>
     </ClInclude>
     <ClInclude Include="Rendering\Renderer.h">

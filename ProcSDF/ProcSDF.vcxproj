@@ -157,9 +157,11 @@
   <ItemGroup>
     <ClCompile Include="Common\Clipboard.cpp" />
     <ClCompile Include="Common\custom.cpp" />
+    <ClCompile Include="Common\DemoBeat.cpp" />
     <ClCompile Include="Common\Examples.cpp" />
     <ClCompile Include="Common\History.cpp" />
     <ClCompile Include="Common\MotionMaker.cpp" />
+    <ClCompile Include="Common\Music.cpp" />
     <ClCompile Include="Common\OldProjects.cpp" />
     <ClCompile Include="Common\os.cpp" />
     <ClCompile Include="Common\parameter.cpp" />
@@ -181,6 +183,7 @@
     <ClCompile Include="GUI\Handles.cpp" />
     <ClCompile Include="GUI\Inspector.cpp" />
     <ClCompile Include="GUI\ItemFinder.cpp" />
+    <ClCompile Include="GUI\MeshDialog.cpp" />
     <ClCompile Include="GUI\MotionCard.cpp" />
     <ClCompile Include="GUI\NodeActions.cpp" />
     <ClCompile Include="GUI\NodeEditor.cpp" />
@@ -195,6 +198,7 @@
     <ClCompile Include="Main.cpp" />
     <ClCompile Include="Rendering\Camera.cpp" />
     <ClCompile Include="Rendering\Lamp.cpp" />
+    <ClCompile Include="Rendering\MeshExporter.cpp" />
     <ClCompile Include="Rendering\Renderer.cpp" />
     <ClCompile Include="Rendering\ShaderGenerator.cpp" />
     <ClCompile Include="Rendering\TextAtlas.cpp" />
@@ -218,11 +222,13 @@
   <ItemGroup>
     <ClInclude Include="Common\Clipboard.h" />
     <ClInclude Include="Common\custom.h" />
+    <ClInclude Include="Common\DemoBeat.h" />
     <ClInclude Include="Common\Examples.h" />
     <ClInclude Include="Common\gl.h" />
     <ClInclude Include="Common\History.h" />
     <ClInclude Include="Common\logger.h" />
     <ClInclude Include="Common\MotionMaker.h" />
+    <ClInclude Include="Common\Music.h" />
     <ClInclude Include="Common\OldProjects.h" />
     <ClInclude Include="Common\os.h" />
     <ClInclude Include="Common\Palette.h" />
@@ -246,6 +252,7 @@
     <ClInclude Include="GUI\Icons.h" />
     <ClInclude Include="GUI\Inspector.h" />
     <ClInclude Include="GUI\ItemFinder.h" />
+    <ClInclude Include="GUI\MeshDialog.h" />
     <ClInclude Include="GUI\MotionCard.h" />
     <ClInclude Include="GUI\NodeActions.h" />
     <ClInclude Include="GUI\NodeEditor.h" />
@@ -259,6 +266,7 @@
     <ClInclude Include="GUI\VideoDialog.h" />
     <ClInclude Include="Rendering\Camera.h" />
     <ClInclude Include="Rendering\Lamp.h" />
+    <ClInclude Include="Rendering\MeshExporter.h" />
     <ClInclude Include="Rendering\Renderer.h" />
     <ClInclude Include="Rendering\ShaderGenerator.h" />
     <ClInclude Include="Rendering\TextAtlas.h" />
