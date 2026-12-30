@@ -61,6 +61,8 @@ void ShaderGenerator::generate()
 	m_warning.clear();
 	m_isDrawable.clear();
 	m_usedNodes.clear();
+	m_weights.clear();
+	m_boxNodes.clear();
 	m_incompleteNodes.clear();
 	m_nodeFunctions.clear();
 	m_objects.clear();
@@ -74,6 +76,10 @@ void ShaderGenerator::generate()
 		if (l_node->is(NodeKind::OBJECT) && generateNodeFunction(l_node, "object_" + std::to_string(m_objects.size() + 1)))
 		{
 			m_objects.push_back(l_node);
+			if (isWorthBox(l_node))
+			{
+				m_boxNodes.insert(l_node);
+			}
 			m_objectIDs.push_back(l_node->m_ID);
 		}
 	}
@@ -152,6 +158,49 @@ bool ShaderGenerator::isMove(const Node* p_node) const
 	return p_node->is(NodeKind::TRANSFORM) && !p_node->m_type->m_changesDistance && countPlaces(p_node) == 1;
 }
 
+// Only groups with at least this many shapes get a box. Smaller ones would draw faster too, but every box takes the
+// compiler of Direct3D a while.
+static const int BOX_WEIGHT = 28;
+
+int ShaderGenerator::getWeight(const Node* p_node) const
+{
+	while (p_node && isMove(p_node))
+	{
+		p_node = p_node->m_inputs[0];
+	}
+	const auto l_known = m_weights.find(p_node);
+	return l_known == m_weights.end() ? 0 : l_known->second;
+}
+
+bool ShaderGenerator::isWorthBox(const Node* p_node) const
+{
+	const Extent l_box = getExtent(p_node);
+	return getWeight(p_node) >= BOX_WEIGHT && !(l_box.isEndless(0) && l_box.isEndless(1) && l_box.isEndless(2));
+}
+
+std::vector<Uniform> ShaderGenerator::getBoxUniforms(const Node* p_node)
+{
+	std::vector<Uniform> l_uniforms;
+	if (p_node->is(NodeKind::OBJECT) || p_node->is(NodeKind::OPERATION))
+	{
+		for (size_t i = 0; i < p_node->m_inputs.size(); i++)
+		{
+			const Extent l_box = getExtent(p_node->m_inputs[i]);
+			const std::string l_name = "u_" + p_node->getVariableName() + "_box_" + std::to_string(i);
+			l_uniforms.emplace_back(l_name + "_middle", l_box.getMiddle(0), l_box.getMiddle(1), l_box.getMiddle(2));
+			l_uniforms.emplace_back(l_name + "_size", 2.0f * l_box.getReach(0), 2.0f * l_box.getReach(1), 2.0f * l_box.getReach(2));
+		}
+	}
+	return l_uniforms;
+}
+
+// How far away the box is around what is wired into an input.
+static std::string generateBox(const Node* p_node, size_t p_input)
+{
+	const std::string l_name = "u_" + p_node->getVariableName() + "_box_" + std::to_string(p_input);
+	return "Box(position - " + l_name + "_middle, " + l_name + "_size)";
+}
+
 // Writes the function for the distance to what a node makes, after the functions which that one needs.
 // Returns false when nothing comes out of the node. Then there is no function either.
 bool ShaderGenerator::generateNodeFunction(const Node* p_node, const std::string& p_functionName)
@@ -163,7 +212,7 @@ bool ShaderGenerator::generateNodeFunction(const Node* p_node, const std::string
 	}
 
 	std::string l_body;
-	std::vector<std::string> l_distances;
+	std::vector<std::string> l_distances, l_inputs;
 	for (size_t i = 0; i < p_node->m_inputs.size(); i++)
 	{
 		// Follow the wire back to the shape or operation that it comes from. Most transforms on the way only change where
@@ -181,8 +230,33 @@ bool ShaderGenerator::generateNodeFunction(const Node* p_node, const std::string
 		}
 		if (l_source && generateNodeFunction(l_source, "f_" + l_source->getVariableName()))
 		{
-			l_body += generateInput(i, l_source, l_transforms);
+			l_inputs.push_back(generateInput(i, l_source, l_transforms));
+			l_body += l_inputs.back();
 			l_distances.push_back("distance_" + std::to_string(i));
+		}
+	}
+
+	int l_weight = p_node->is(NodeKind::SHAPE) ? 1 : 0;
+	for (const Node* l_input : p_node->m_inputs)
+	{
+		l_weight += getWeight(l_input);
+	}
+	m_weights[p_node] = l_weight * (p_node->m_type->m_hasPlaces ? countPlaces(p_node) : 1);
+	if (p_node->is(NodeKind::OPERATION) && !p_node->m_type->m_isCustom && l_inputs.size() == 2 && p_node->m_type->m_name != "Intersection")
+	{
+		// It looks at the easier input first. The other one can't change the result if its box is further away than that, or
+		// for a hole if it isn't as deep in the box.
+		const bool l_isUnion = p_node->m_type->m_name == "Union";
+		const int l_last = l_isUnion && getWeight(p_node->m_inputs[0]) > getWeight(p_node->m_inputs[1]) ? 0 : 1;
+		if (isWorthBox(p_node->m_inputs[l_last]))
+		{
+			const std::string l_name = l_distances[l_last], l_other = l_distances[1 - l_last];
+			std::string l_code = l_inputs[l_last];
+			l_code.replace(l_code.rfind("float " + l_name), 6, "");
+			const std::string l_blend = m_efforts[p_node][0] == 0 ? "0.0" : p_node->getUniforms()[0].m_name + ".x";
+			l_body = l_inputs[1 - l_last] + "float " + l_name + " = " + generateBox(p_node, l_last) + ";\n"
+				+ "if(" + l_name + " < " + (l_isUnion ? l_other + " + " + l_blend : l_blend + " - " + l_other) + ")\n{\n" + l_code + "}\n";
+			m_boxNodes.insert(p_node);
 		}
 	}
 
@@ -328,6 +402,10 @@ std::string ShaderGenerator::generateUniformDeclarations()
 		{
 			l_append(l_node->getUniforms());
 		}
+		if (m_boxNodes.count(l_node))
+		{
+			l_append(getBoxUniforms(l_node));
+		}
 	}
 	for (const Material* l_material : l_scene->m_materials)
 	{
@@ -432,6 +510,10 @@ std::string ShaderGenerator::generateObjectLookups()
 {
 	std::vector<std::string> l_colors, l_materials, l_patterns, l_scatters, l_lamps, l_lampObjects;
 	std::string l_comparisons, l_surroundings;
+	// Puts code into an if when there is a box to look at first.
+	const auto l_skip = [&](const Node* p_object, const std::string& p_closest, const std::string& p_code) {
+		return !m_boxNodes.count(p_object) ? p_code : "if(" + generateBox(p_object, 0) + " < " + p_closest + ")\n{\n" + p_code + "}\n";
+	};
 	for (size_t i = 0; i < m_objects.size(); i++)
 	{
 		const std::string l_index = std::to_string(i + 1);
@@ -463,8 +545,8 @@ std::string ShaderGenerator::generateObjectLookups()
 		l_comparisons += "dist = " + l_distance + ";\nif(dist <= closest.closest_distance) closest = closest_object_info(dist, " + l_index + ");\n";
 		if (l_material->is(MaterialKind::GLASS))
 		{
-			l_surroundings += "dist = " + l_distance + ";\nif(dist < 0.0) around.medium = " + l_index + ";\ndist = abs(dist);\n"
-				+ "if(dist < around.glass_distance) { around.glass_distance = dist; around.glass_index = " + l_index + "; }\n";
+			l_surroundings += l_skip(m_objects[i], "around.glass_distance", "dist = " + l_distance + ";\nif(dist < 0.0) around.medium = " + l_index + ";\ndist = abs(dist);\n"
+				+ "if(dist < around.glass_distance) { around.glass_distance = dist; around.glass_index = " + l_index + "; }\n");
 		}
 		else
 		{
@@ -474,9 +556,9 @@ std::string ShaderGenerator::generateObjectLookups()
 				l_lampObjects.push_back(l_index);
 			}
 			// Only the code of a custom material can send light into a solid object.
-			l_surroundings += "dist = " + (l_isLamp ? "mix(3e+38, " + l_distance + ", has_lamps)" : l_distance)
+			l_surroundings += l_skip(m_objects[i], "around.solid_distance", "dist = " + (l_isLamp ? "mix(3e+38, " + l_distance + ", has_lamps)" : l_distance)
 				+ (l_isCustom ? "*(inside == " + l_index + " ? -1.0 : 1.0)" : "") + ";\n"
-				+ "if(dist < around.solid_distance) { around.solid_distance = dist; around.solid_index = " + l_index + "; }\n";
+				+ "if(dist < around.solid_distance) { around.solid_distance = dist; around.solid_index = " + l_index + "; }\n");
 		}
 	}
 	return generateLookup("vec3 get_color(int object_index)", "vec3 result = vec3(1.0, 0.0, 0.0)", l_colors)

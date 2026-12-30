@@ -724,6 +724,7 @@ void Renderer::uploadUniforms()
 	for (const Node* l_node : l_scene->m_nodes)
 	{
 		l_upload(l_node->getUniforms());
+		l_upload(ShaderGenerator::getBoxUniforms(l_node));
 		if (l_node->is(NodeKind::OBJECT) && l_scene->getMaterial(l_node->m_materialID)->is(MaterialKind::LIGHT))
 		{
 			l_upload(getLampUniforms(l_node));

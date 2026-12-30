@@ -177,6 +177,41 @@ export default {
     }
   },
 
+  // The shader leaves out big groups of shapes that are too far away to matter.
+  async 'big scenes have the same distances as their parts'(page) {
+    await page.resize(...SIZE);
+    const measureNodes = async build => {
+      const nodes = [];
+      build((type, inputs, values) => nodes.push({ id: nodes.length, at: [0, 0], type, inputs, values, ...(type === 'Object node' ? { material: 0 } : {}) }) - 1);
+      await page.openFile('big.procsdf', JSON.stringify({ version: 3, camera: { origin: [0, 0, 12] }, nodes, materials: [{ id: 0, type: 'Diffuse', name: 'Matte' }] }));
+      await page.waitForPicture();
+      const usesBoxes = await page.run(() => /_box_\d/.test(window.sceneProgram.source));
+      return { ...await measure(page, 12), usesBoxes };
+    };
+    const makeGroup = (add, side) => Array.from({ length: 32 }, (_, i) =>
+      add('Translation', [add(i % 2 ? 'Sphere' : 'Box', [], {})], { offset: [side * (2 + i % 4), 1.3 * Math.floor(i / 4) - 4.5, Math.sin(i) * 2] }));
+    const join = (add, shapes) => shapes.reduce((all, shape) => add('Union', [all, shape], {}));
+
+    await watchPrograms(page);
+    const apart = [];
+    for (const side of [-1, 1]) {
+      const { distances, usesBoxes } = await measureNodes(add => makeGroup(add, side).forEach(shape => add('Object node', [shape])));
+      assert(!usesBoxes);
+      apart.push(distances);
+    }
+    const [left, right] = apart;
+    for (const [type, blend, getDistance] of [
+      ['Union', 0, (a, b) => Math.min(a, b)],
+      ['Union', 1.5, (a, b) => Math.min(a, b) - Math.max(1.5 - Math.abs(a - b), 0) ** 2 / 6],
+      ['Subtraction', 0, (a, b) => Math.max(a, -b)],
+      ['Subtraction', 1.5, (a, b) => Math.max(a, -b) + Math.max(1.5 - Math.abs(a + b), 0) ** 2 / 6],
+    ]) {
+      const { distances, usesBoxes } = await measureNodes(add => add('Object node', [add(type, [join(add, makeGroup(add, -1)), join(add, makeGroup(add, 1))], { blend })]));
+      assert(usesBoxes, 'The scene is too small for this test');
+      compare(distances, left.map((distance, i) => getDistance(distance, right[i])));
+    }
+  },
+
   // The shader does no more than what a scene needs, and that can change without a new node or wire.
   async 'a shape can move through its mirror'(page) {
     const shape = [['Box', {}], ['Rotation_Y', { angle: 30 }]];

@@ -39,6 +39,10 @@ private:
 	std::set<const Node*> m_usedNodes;
 	// How much the shader can do for each of them. See getEffort.
 	std::map<const Node*, std::array<int, 3>> m_efforts;
+	// How many shapes the shader goes through for each of them, counted again for every wire.
+	std::map<const Node*, int> m_weights;
+	// The ones that look at a box first.
+	std::set<const Node*> m_boxNodes;
 	std::set<int> m_incompleteNodes;
 	std::string m_nodeFunctions;
 	// The objects that have something to draw. The shader counts them from 1, in this order.
@@ -56,6 +60,8 @@ private:
 	void measureEfforts();
 	int countPlaces(const Node* p_node) const;
 	bool isMove(const Node* p_node) const;
+	int getWeight(const Node* p_node) const;
+	bool isWorthBox(const Node* p_node) const;
 	bool generateNodeFunction(const Node* p_node, const std::string& p_functionName);
 	std::string generateInput(size_t p_input, const Node* p_source, const std::vector<const Node*>& p_transforms);
 	std::string generateLookups(const Node* p_node, const std::string& p_input);
@@ -79,6 +85,8 @@ public:
 
 	// Makes any text usable as a name in a shader.
 	static std::string toIdentifier(const std::string& p_text);
+	// The boxes around what is wired into a node right now. The shader leaves out what is in a box that is too far away.
+	static std::vector<Uniform> getBoxUniforms(const Node* p_node);
 
 	// Makes the shader for the current scene. It mostly depends on what is connected to what and hardly on the values of
 	// parameters, so it often comes out the same as before.
