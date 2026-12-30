@@ -16,17 +16,8 @@ vec3 sun_light = vec3(0.0);
 vec3 sun_direction = vec3(0.0, 1.0, 0.0);
 // How far its edge is from its middle, as an angle.
 float sun_size = 0.0;
-
-void set_up_light()
-{
-    sky_top = u_sky_strength*to_linear(u_sky_top);
-    sky_bottom = u_sky_strength*to_linear(u_sky_bottom);
-    ground_color = to_linear(u_ground_color);
-    sun_direction = vec3(u_sun_height.x*u_sun_direction.y, u_sun_height.y, u_sun_height.x*u_sun_direction.x);
-    sun_size = max(radians(u_sun_size), 0.003);
-    // It sets behind the ground.
-    sun_light = SUN_POWER*u_sun_strength*to_linear(u_sun_color)*mix(1.0, smoothstep(-0.04, 0.04, sun_direction.y), u_ground_show);
-}
+// The average from all sides.
+vec3 all_light = vec3(0.0);
 
 // What a matte white surface gets from the sky and the ground when nothing is in front of it.
 vec3 get_sky_light(in vec3 normal)
@@ -38,6 +29,18 @@ vec3 get_sky_light(in vec3 normal)
     float sunny = max(sun_direction.y, 0.0)*(0.5 + 0.5*dot(normal, sun_direction));
     vec3 ground = ground_color*(mix(sky_bottom, sky_top, 0.812) + sun_light*sunny);
     return top*sky_top + (above - top)*sky_bottom + (1.0 - above)*ground;
+}
+
+void set_up_light()
+{
+    sky_top = u_sky_strength*to_linear(u_sky_top);
+    sky_bottom = u_sky_strength*to_linear(u_sky_bottom);
+    ground_color = to_linear(u_ground_color);
+    sun_direction = vec3(u_sun_height.x*u_sun_direction.y, u_sun_height.y, u_sun_height.x*u_sun_direction.x);
+    sun_size = max(radians(u_sun_size), 0.003);
+    // It sets behind the ground.
+    sun_light = SUN_POWER*u_sun_strength*to_linear(u_sun_color)*mix(1.0, smoothstep(-0.04, 0.04, sun_direction.y), u_ground_show);
+    all_light = get_sky_light(vec3(0.0));
 }
 
 // What a ray sees that doesn't meet anything. The sun is as wide as sun_width, or missing when that is 0. has_ground is 1
