@@ -5,6 +5,7 @@
 #include <LodePNG/lodepng.h>
 #include "Common/logger.h"
 #include "Common/os.h"
+#include "Common/Timeline.h"
 #include "GUI/GUI.h"
 #include "Rendering/ShaderGenerator.h"
 #include "Scene/Scene.h"
@@ -236,7 +237,7 @@ void Renderer::finishCompiling()
 void Renderer::startNewScene()
 {
 	m_isOutdated = true;
-	m_isExporting = false;
+	cancelExport();
 }
 
 // Finds out how much can be drawn per frame without the interface becoming sluggish. The time between frames is the
@@ -277,6 +278,10 @@ void Renderer::updateBudget(double p_now)
 
 int Renderer::getTargetSamples() const
 {
+	if (m_isExporting && m_export.m_samples > 0)
+	{
+		return std::min(m_export.m_samples, m_averageLimit);
+	}
 	return std::min(std::max((int)Scene::getSingleton()->getSettingNumber("quality", "samples"), 1), m_averageLimit);
 }
 
@@ -329,8 +334,18 @@ void Renderer::draw(int p_width, int p_height)
 
 	if (m_isExporting)
 	{
-		// Changes have to wait, or the export would never finish.
-		resize(m_exportWidth, m_exportHeight);
+		if (m_export.m_isReady && !m_export.m_isReady())
+		{
+			return;
+		}
+		if (m_mustUploadFrame)
+		{
+			const OtherMoment l_moment(m_export.m_moments[m_exportFrame]);
+			uploadUniforms();
+			m_mustUploadFrame = false;
+			m_mustRestart = true;
+		}
+		resize(m_export.m_width, m_export.m_height);
 	}
 	else
 	{
@@ -366,7 +381,7 @@ void Renderer::draw(int p_width, int p_height)
 	}
 	if (m_isExporting && m_sample >= l_target)
 	{
-		finishExport();
+		finishExportFrame();
 	}
 
 	glBindVertexArray(0);
@@ -551,25 +566,41 @@ void Renderer::setUniform(const std::string& p_name, const float* p_values, int 
 	}
 }
 
-void Renderer::startExport(int p_width, int p_height)
+bool Renderer::startExport(const Export& p_export)
 {
 	GLint l_limit = 0;
 	glGetIntegerv(GL_MAX_TEXTURE_SIZE, &l_limit);
 	l_limit = std::min(l_limit, 8192);
-	if (p_width < 1 || p_height < 1 || p_width > l_limit || p_height > l_limit || (double)p_width * p_height > 4096.0 * 4096.0)
+	const int l_width = p_export.m_width, l_height = p_export.m_height;
+	if (l_width < 1 || l_height < 1 || l_width > l_limit || l_height > l_limit || (double)l_width * l_height > 4096.0 * 4096.0)
 	{
 		GUI::getSingleton()->notify("The picture can be up to " + std::to_string(std::min(l_limit, 4096)) + " by 4096 pixels.", true);
-		return;
+		return false;
 	}
-	m_exportWidth = p_width;
-	m_exportHeight = p_height;
-	m_isExporting = true;
-	m_mustRestart = true;
+	m_export = p_export;
+	m_exportFrame = 0;
+	m_isExporting = !m_export.m_moments.empty();
+	m_mustUploadFrame = true;
+	return m_isExporting;
 }
 
-void Renderer::finishExport()
+void Renderer::cancelExport()
 {
-	m_isExporting = false;
+	if (m_isExporting)
+	{
+		m_isExporting = false;
+		m_mustRestart = true;
+	}
+	m_export = Export();
+}
+
+float Renderer::getExportProgress() const
+{
+	return m_isExporting ? (m_exportFrame + getProgress()) / m_export.m_moments.size() : 0.0f;
+}
+
+void Renderer::finishExportFrame()
+{
 	updateDisplay();
 
 	std::vector<unsigned char> l_pixels((size_t)m_width * m_height * 4);
@@ -584,12 +615,34 @@ void Renderer::finishExport()
 		std::swap_ranges(l_pixels.begin() + i * l_rowSize, l_pixels.begin() + (i + 1) * l_rowSize, l_pixels.begin() + (m_height - 1 - i) * l_rowSize);
 	}
 
-	std::vector<unsigned char> l_png;
-	const unsigned l_error = lodepng::encode(l_png, l_pixels, m_width, m_height);
-	if (l_error)
+	const size_t l_frame = m_exportFrame++;
+	const auto l_onFrame = m_export.m_onFrame;
+	if (m_exportFrame < m_export.m_moments.size())
 	{
-		GUI::getSingleton()->notify(std::string("The picture couldn't be saved: ") + lodepng_error_text(l_error), true);
-		return;
+		m_mustUploadFrame = true;
 	}
-	OS::saveFile("render" + file_extension::PNG, file_extension::PNG, l_png);
+	else
+	{
+		cancelExport();
+	}
+	l_onFrame((int)l_frame, l_pixels);
+}
+
+void Renderer::exportPicture(int p_width, int p_height)
+{
+	Export l_export;
+	l_export.m_width = p_width;
+	l_export.m_height = p_height;
+	l_export.m_moments = { Timeline::getMoment() };
+	l_export.m_onFrame = [p_width, p_height](int, const std::vector<unsigned char>& p_pixels) {
+		std::vector<unsigned char> l_png;
+		const unsigned l_error = lodepng::encode(l_png, p_pixels, p_width, p_height);
+		if (l_error)
+		{
+			GUI::getSingleton()->notify(std::string("The picture couldn't be saved: ") + lodepng_error_text(l_error), true);
+			return;
+		}
+		OS::saveFile("render" + file_extension::PNG, file_extension::PNG, l_png);
+	};
+	startExport(l_export);
 }

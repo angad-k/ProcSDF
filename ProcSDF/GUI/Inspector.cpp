@@ -81,7 +81,7 @@ void Inspector::draw()
 	{
 		if (ImGui::Button("Export picture"))
 		{
-			Renderer::getSingleton()->startExport(1200, 800);
+			Renderer::getSingleton()->exportPicture(1200, 800);
 		}
 		if (ImGui::Button("Open GLSL"))
 		{

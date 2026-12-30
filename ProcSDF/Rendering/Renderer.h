@@ -1,8 +1,24 @@
 #pragma once
+#include <functional>
 #include <string>
 #include <unordered_map>
 #include <vector>
 #include "Common/gl.h"
+
+// Something that gets drawn at a size of its own: a picture, or the frames of a video.
+struct Export
+{
+	int m_width = 0;
+	int m_height = 0;
+	// For every frame. 0 is as many as the scene asks for.
+	int m_samples = 0;
+	// Which moments of the loop to draw, one for every frame.
+	std::vector<float> m_moments;
+	// Gets the pixels of a frame as red, green, blue and alpha, starting at the top left.
+	std::function<void(int p_frame, const std::vector<unsigned char>& p_pixels)> m_onFrame;
+	// Whether whoever gets the frames is ready for the next one. Empty when it always is.
+	std::function<bool()> m_isReady;
+};
 
 // Draws the scene one sample per pixel at a time and averages them, so that the picture appears at once and
 // then gets smoother until it has all its samples.
@@ -66,8 +82,10 @@ private:
 	int m_framesToWait = 0;
 
 	bool m_isExporting = false;
-	int m_exportWidth = 0;
-	int m_exportHeight = 0;
+	Export m_export;
+	size_t m_exportFrame = 0;
+	// Changes have to wait until the next frame, or a frame would never be finished.
+	bool m_mustUploadFrame = false;
 
 	static bool hasExtension(const std::string& p_name);
 	static GLuint createProgram(const std::string& p_vertexSource, const std::string& p_fragmentSource);
@@ -85,7 +103,7 @@ private:
 	void updateDisplay();
 	void reportReady();
 	void clearDisplay();
-	void finishExport();
+	void finishExportFrame();
 	int getTargetSamples() const;
 
 	Renderer();
@@ -130,11 +148,17 @@ public:
 	// Whether the picture changes when draw is called again.
 	bool isBusy() const;
 
-	void startExport(int p_width, int p_height);
+	// False when the GPU can't draw at this size. The picture on the screen shows what is being exported.
+	bool startExport(const Export& p_export);
+	// Saves a picture of this moment as a PNG.
+	void exportPicture(int p_width, int p_height);
+	void cancelExport();
 	bool isExporting() const
 	{
 		return m_isExporting;
 	}
+	// How many of the frames are there, from 0 to 1.
+	float getExportProgress() const;
 
 	// The size of the picture that is being drawn.
 	int getWidth() const

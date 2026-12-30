@@ -60,7 +60,7 @@ void ShaderGenerator::generate()
 		}
 	}
 
-	m_shader = GLSL_VERSION
+	m_sceneCode = GLSL_VERSION
 		+ generateUniformDeclarations()
 		+ SHADER_HEADER
 		+ SHADER_SHAPES
@@ -68,8 +68,8 @@ void ShaderGenerator::generate()
 		+ SHADER_TRANSFORMS
 		+ generateCustomCode()
 		+ m_nodeFunctions
-		+ generateObjectLookups()
-		+ SHADER_FOOTER;
+		+ generateObjectLookups();
+	m_shader = makeShader(SHADER_FOOTER);
 }
 
 // Writes the function for the distance to what a node makes, after the functions which that one needs.

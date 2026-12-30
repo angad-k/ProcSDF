@@ -13,6 +13,8 @@ private:
 	static ShaderGenerator* s_shaderGenerator;
 
 	std::string m_shader;
+	// All of the shader but the part that draws a picture.
+	std::string m_sceneCode;
 	std::string m_warning;
 
 	// Whether something comes out of a node.
@@ -52,6 +54,11 @@ public:
 	const std::string& getShader() const
 	{
 		return m_shader;
+	}
+	// A shader that does something else with the scene. It can call everything that comes before footer.fs.
+	std::string makeShader(const std::string& p_main) const
+	{
+		return m_sceneCode + p_main;
 	}
 
 	// What is missing in the scene, or empty.
