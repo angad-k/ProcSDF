@@ -4,6 +4,7 @@
 #include <cfloat>
 #include <cmath>
 #include <iterator>
+#include <optional>
 #include "ImGUI/imgui_internal.h"
 #include "Common/Clipboard.h"
 #include "GUI/NodePainter.h"
@@ -390,14 +391,24 @@ static Extent guessExtent(Node* p_node)
 	return l_extent;
 }
 
-// The boxes of everything in the picture.
-static std::vector<Extent> findExtents()
+// The axis that goes to the left and right in the picture, and whether forward on it is to the right.
+static int findSideways(bool& p_isForward)
+{
+	float l_rotation[9];
+	Scene::getSingleton()->m_camera.getRotation(l_rotation);
+	const int l_axis = std::fabs(l_rotation[0]) >= std::fabs(l_rotation[2]) ? 0 : 2;
+	p_isForward = l_rotation[l_axis] >= 0.0f;
+	return l_axis;
+}
+
+// The boxes of everything in the picture, without the objects in p_ignored.
+static std::vector<Extent> findExtents(const std::unordered_set<const Node*>& p_ignored = {})
 {
 	const ExtentMemory l_memory;
 	std::vector<Extent> l_extents;
 	for (Node* l_node : Scene::getSingleton()->m_nodes)
 	{
-		if (l_node->is(NodeKind::OBJECT) && l_node->m_inputs[0])
+		if (l_node->is(NodeKind::OBJECT) && l_node->m_inputs[0] && !p_ignored.count(l_node))
 		{
 			l_extents.push_back(guessExtent(l_node));
 		}
@@ -472,12 +483,10 @@ static int addShape(const NodeTypePointer& p_type, Node* p_selected, const ImVec
 		return l_shape->m_ID;
 	}
 
-	// The object goes next to it, and in between them what moves it away from the others. Beside them is where the picture has
-	// its left and right.
-	float l_rotation[9];
-	l_scene->m_camera.getRotation(l_rotation);
-	const int l_axis = std::fabs(l_rotation[0]) >= std::fabs(l_rotation[2]) ? 0 : 2;
-	const float l_place = findFreePlace(guessExtent(l_shape), findExtents(), l_axis, l_rotation[l_axis] >= 0.0f);
+	// The object goes next to it, and in between them what moves it away from the others.
+	bool l_isForward;
+	const int l_axis = findSideways(l_isForward);
+	const float l_place = findFreePlace(guessExtent(l_shape), findExtents(), l_axis, l_isForward);
 	const float l_width = (l_place == 0.0f ? 1.0f : 2.0f) * COLUMN_WIDTH + NODE_WIDTH;
 	l_shape->m_position = findFreeSpot(p_position, ImVec2(l_width, NodePainter::getSize(*l_shape).y), l_shape);
 	NodeActions::show(l_shape->m_ID);
@@ -726,34 +735,132 @@ static void moveNodes(const std::vector<int>& p_IDs, const ImVec2& p_distance)
 	}
 }
 
+// Moves what comes out of a node, for the objects that show it. Returns the ID of the node that does it.
+static int moveShape(Node* p_shape, int p_axis, float p_distance)
+{
+	if (p_shape->m_type->m_name == "Translation" && isOnlyShown(p_shape))
+	{
+		// Without the last decimals, which only come from adding.
+		const auto l_add = [&](float p_number) { return std::round((p_number + p_distance) * 10000.0f) / 10000.0f; };
+		Number& l_number = findParameter(p_shape->m_parameters, "offset")->m_numbers[p_axis];
+		l_number.m_value = l_add(l_number.m_value);
+		if (l_number.isMoving())
+		{
+			l_number.m_motion.m_from = l_add(l_number.m_motion.m_from);
+			l_number.m_motion.m_to = l_add(l_number.m_motion.m_to);
+		}
+		return p_shape->m_ID;
+	}
+	Scene* l_scene = Scene::getSingleton();
+	Node* l_move = l_scene->addNode(findNodeType("Translation"));
+	findParameter(l_move->m_parameters, "offset")->m_numbers[p_axis] = p_distance;
+	const std::vector<Target> l_targets = findTargets(p_shape);
+	l_scene->connect(p_shape, l_move, 0);
+	for (const Target& l_target : l_targets)
+	{
+		if (l_target.m_node->is(NodeKind::OBJECT))
+		{
+			l_scene->connect(l_move, l_target.m_node, l_target.m_input);
+		}
+	}
+	placeBehind(l_move, p_shape);
+	return l_move->m_ID;
+}
+
+// Moves copies out of what is in the picture already, all of them by the same distance. Returns their IDs together with those
+// of new nodes.
+static std::vector<int> moveBeside(std::vector<int> p_IDs)
+{
+	std::unordered_set<const Node*> l_copies;
+	std::vector<Node*> l_shapes;
+	std::optional<Extent> l_all;
+	{
+		const ExtentMemory l_memory;
+		for (int l_ID : p_IDs)
+		{
+			Node* l_node = Scene::getSingleton()->getNode(l_ID);
+			l_copies.insert(l_node);
+			if (!l_node->is(NodeKind::OBJECT) || !l_node->m_inputs[0])
+			{
+				continue;
+			}
+			const Extent l_extent = guessExtent(l_node);
+			bool l_hasSize = true;
+			for (int i = 0; i < 3; i++)
+			{
+				l_hasSize &= !l_extent.isEndless(i) && l_extent.m_min[i] <= l_extent.m_max[i];
+			}
+			if (!l_hasSize)
+			{
+				continue;
+			}
+			if (std::find(l_shapes.begin(), l_shapes.end(), l_node->m_inputs[0]) == l_shapes.end())
+			{
+				l_shapes.push_back(l_node->m_inputs[0]);
+			}
+			if (!l_all)
+			{
+				l_all = l_extent;
+			}
+			for (int i = 0; i < 3; i++)
+			{
+				l_all->m_min[i] = std::min(l_all->m_min[i], l_extent.m_min[i]);
+				l_all->m_max[i] = std::max(l_all->m_max[i], l_extent.m_max[i]);
+			}
+		}
+	}
+	if (!l_all)
+	{
+		return p_IDs;
+	}
+	bool l_isForward;
+	const int l_axis = findSideways(l_isForward);
+	const float l_distance = findFreePlace(*l_all, findExtents(l_copies), l_axis, l_isForward);
+	if (l_distance != 0.0f)
+	{
+		for (Node* l_shape : l_shapes)
+		{
+			const int l_ID = moveShape(l_shape, l_axis, l_distance);
+			if (l_ID != l_shape->m_ID)
+			{
+				p_IDs.push_back(l_ID);
+			}
+		}
+	}
+	return p_IDs;
+}
+
+// Finishes copies far away from the other nodes, so that they don't get in the way of each other.
+static std::vector<int> finishCopies(const std::vector<int>& p_IDs)
+{
+	moveNodes(p_IDs, ImVec2(1e5f, 0.0f));
+	return moveBeside(showAll(p_IDs));
+}
+
 std::vector<int> NodeActions::duplicate(const std::vector<int>& p_IDs)
 {
 	if (p_IDs.empty())
 	{
 		return {};
 	}
+	const std::vector<int> l_copies = finishCopies(Clipboard::paste(Clipboard::copy(p_IDs), ImVec2(0.0f, 0.0f)));
 	// Right below the originals.
-	const ImRect l_original = getBounds(p_IDs);
-	const ImVec2 l_spot = findFreeSpot(l_original.Min, l_original.GetSize());
-	const std::vector<int> l_copies = Clipboard::paste(Clipboard::copy(p_IDs), l_spot);
-	moveNodes(l_copies, l_spot - getBounds(l_copies).Min);
-	return showAll(l_copies);
+	const ImRect l_bounds = getBounds(l_copies);
+	moveNodes(l_copies, findFreeSpot(getBounds(p_IDs).Min, l_bounds.GetSize()) - l_bounds.Min);
+	return l_copies;
 }
 
 std::vector<int> NodeActions::paste(const std::string& p_text, const ImVec2& p_middle)
 {
-	const std::vector<int> l_copies = Clipboard::paste(p_text, p_middle);
+	std::vector<int> l_copies = Clipboard::paste(p_text, p_middle);
 	if (l_copies.empty())
 	{
 		return {};
 	}
-	// Out of the way first, so that the copies don't get in the way of themselves.
+	l_copies = finishCopies(l_copies);
 	const ImRect l_bounds = getBounds(l_copies);
-	const ImVec2 l_away(1e6f, 0.0f);
-	moveNodes(l_copies, l_away);
-	const ImVec2 l_spot = findFreeSpot(p_middle - l_bounds.GetSize() * 0.5f, l_bounds.GetSize());
-	moveNodes(l_copies, l_spot - l_bounds.Min - l_away);
-	return showAll(l_copies);
+	moveNodes(l_copies, findFreeSpot(p_middle - l_bounds.GetSize() * 0.5f, l_bounds.GetSize()) - l_bounds.Min);
+	return l_copies;
 }
 
 void NodeActions::arrange(const std::vector<int>& p_IDs)

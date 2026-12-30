@@ -7,7 +7,9 @@
 #include "Common/ProjectSaver.h"
 #include "Common/Timeline.h"
 #include "GUI/GUI.h"
+#include "GUI/MeshDialog.h"
 #include "GUI/VideoDialog.h"
+#include "Rendering/MeshExporter.h"
 #include "Rendering/Renderer.h"
 #include "Rendering/ShaderGenerator.h"
 #include "Scene/Scene.h"
@@ -44,9 +46,13 @@ static void drawFrame()
 		ShaderGenerator::getSingleton()->generate();
 		Renderer::getSingleton()->setShader(ShaderGenerator::getSingleton()->getShader());
 	}
+	MeshExporter::getSingleton()->update();
 	int l_width = l_gui->getRenderWidth(), l_height = l_gui->getRenderHeight();
 	VideoDialog::changePictureSize(l_width, l_height);
-	Renderer::getSingleton()->draw(l_width, l_height);
+	if (!MeshDialog::isWorking())
+	{
+		Renderer::getSingleton()->draw(l_width, l_height);
+	}
 	l_gui->renderFrame();
 }
 

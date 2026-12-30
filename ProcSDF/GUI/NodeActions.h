@@ -32,7 +32,7 @@ namespace NodeActions
 
 	// What was wired into a deleted node goes into the one behind it instead.
 	void remove(const std::vector<int>& p_IDs);
-	// These return the IDs of the new nodes.
+	// These return the IDs of the new nodes. Copies go beside what is in the picture already.
 	std::vector<int> duplicate(const std::vector<int>& p_IDs);
 	std::vector<int> paste(const std::string& p_text, const ImVec2& p_middle);
 	void arrange(const std::vector<int>& p_IDs);

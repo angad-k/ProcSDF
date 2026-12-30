@@ -21,6 +21,7 @@
 #include "GUI/Field.h"
 #include "GUI/Inspector.h"
 #include "GUI/ItemFinder.h"
+#include "GUI/MeshDialog.h"
 #include "GUI/MotionCard.h"
 #include "GUI/NodeEditor.h"
 #include "GUI/PictureView.h"
@@ -438,6 +439,7 @@ void GUI::setupFrame()
 	ImGui::PopStyleVar(2);
 	Dialogs::draw();
 	VideoDialog::draw();
+	MeshDialog::draw();
 	Tour::draw();
 }
 

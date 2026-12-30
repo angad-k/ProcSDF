@@ -26,6 +26,8 @@ struct Export
 // light through the scene, one sample per pixel at a time, and the average of those takes over bit by bit.
 class Renderer
 {
+	// It compiles shaders of its own.
+	friend class MeshExporter;
 private:
 	static Renderer* s_renderer;
 

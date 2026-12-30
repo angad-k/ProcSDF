@@ -1,5 +1,6 @@
 #pragma once
 #include <string>
+#include <vector>
 #include "ImGUI/imgui.h"
 #include "GUI/Icons.h"
 #include "Scene/Material.h"
@@ -103,6 +104,8 @@ namespace theme
 	bool iconButton(const char* p_icon, const std::string& p_name, bool p_isOn = false, const std::string& p_shortcut = "", float p_size = ROW_SIZE);
 	// One of a few choices next to each other.
 	bool chip(const char* p_icon, const std::string& p_label, bool p_isOn, float p_width = 0.0f);
+	// A row with a label and a few choices at its end. Returns the number of the one that is chosen now.
+	int options(const std::string& p_label, const std::vector<std::string>& p_options, int p_chosen);
 	// A switch that slides. Returns true when it was clicked.
 	bool toggle(const std::string& p_ID, bool& p_isOn);
 	// Explains the last widget when the mouse rests on it.
