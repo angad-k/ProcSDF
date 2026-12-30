@@ -45,7 +45,8 @@ export default {
     await tap(page, '#viewer-scenes button:nth-child(2)');
     await page.waitForPicture();
     assert.notDeepEqual(await getNodes(page), before);
-    assert.equal(await getMarked(page), 'Rubber duck');
+    const name = await page.run(() => document.querySelector('#viewer-scenes button:nth-child(2)').textContent.trim());
+    assert.equal(await getMarked(page), name);
   },
 
   async 'surprise me makes a scene'(page) {
