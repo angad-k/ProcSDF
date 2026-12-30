@@ -6,6 +6,7 @@
 #include "Common/custom.h"
 #include "Common/gl.h"
 #include "Common/Timeline.h"
+#include "Rendering/Lamp.h"
 #include "Scene/Extent.h"
 #include "Scene/Scene.h"
 
@@ -325,6 +326,13 @@ std::string ShaderGenerator::generateUniformDeclarations()
 	{
 		l_append(l_material->getUniforms());
 	}
+	for (const Node* l_object : m_objects)
+	{
+		if (l_scene->getMaterial(l_object->m_materialID)->is(MaterialKind::LIGHT))
+		{
+			l_append(getLampUniforms(l_object));
+		}
+	}
 
 	std::string l_declarations;
 	for (const Uniform& l_uniform : l_uniforms)
@@ -415,7 +423,7 @@ std::string ShaderGenerator::generateLookup(const std::string& p_signature, cons
 // The functions that look something up for an object: its color, its material and how far away it is.
 std::string ShaderGenerator::generateObjectLookups()
 {
-	std::vector<std::string> l_colors, l_materials, l_patterns, l_scatters, l_lamps;
+	std::vector<std::string> l_colors, l_materials, l_patterns, l_scatters, l_lamps, l_lampObjects;
 	std::string l_comparisons, l_surroundings;
 	for (size_t i = 0; i < m_objects.size(); i++)
 	{
@@ -441,6 +449,9 @@ std::string ShaderGenerator::generateObjectLookups()
 			: l_getUniform(l_isPattern ? "surface_roughness" : "roughness", "0.0") + ", " + (l_isPattern ? "1.0, 0.0" : l_getUniform("ior", "1.0") + ", " + l_getUniform("energy", "0.0"))) + ")");
 		l_patterns.push_back(l_isPattern ? generatePatternCall(m_objects[i], l_material) : "");
 		l_scatters.push_back(l_isCustom ? generateMaterialCall(l_material, l_material->m_type->m_name + "_scatter", "position, normal, r_in, is_front_face") : "");
+		const std::string l_box = "u_" + m_objects[i]->getVariableName();
+		l_lamps.push_back(l_material->is(MaterialKind::LIGHT)
+			? "lamp_info(" + l_box + "_center, " + l_box + "_reach, " + l_box + "_fill, " + l_color + ", " + l_getUniform("energy", "0.0") + ")" : "");
 
 		l_comparisons += "dist = " + l_distance + ";\nif(dist <= closest.closest_distance) closest = closest_object_info(dist, " + l_index + ");\n";
 		if (l_material->is(MaterialKind::GLASS))
@@ -450,14 +461,15 @@ std::string ShaderGenerator::generateObjectLookups()
 		}
 		else
 		{
-			// Only the code of a custom material can send light into a solid object.
-			l_surroundings += "dist = " + l_distance + (l_isCustom ? "*(inside == " + l_index + " ? -1.0 : 1.0)" : "") + ";\n"
-				+ "if(dist < around.solid_distance) { around.solid_distance = dist; around.solid_index = " + l_index + "; }\n";
-			if (l_material->is(MaterialKind::LIGHT))
+			const bool l_isLamp = l_material->is(MaterialKind::LIGHT);
+			if (l_isLamp)
 			{
-				l_lamps.push_back(l_index);
-				l_surroundings += "if(lamp == " + std::to_string(l_lamps.size()) + ") around.lamp_distance = dist;\n";
+				l_lampObjects.push_back(l_index);
 			}
+			// Only the code of a custom material can send light into a solid object.
+			l_surroundings += "dist = " + (l_isLamp ? "mix(3e+38, " + l_distance + ", has_lamps)" : l_distance)
+				+ (l_isCustom ? "*(inside == " + l_index + " ? -1.0 : 1.0)" : "") + ";\n"
+				+ "if(dist < around.solid_distance) { around.solid_distance = dist; around.solid_index = " + l_index + "; }\n";
 		}
 	}
 	return generateLookup("vec3 get_color(int object_index)", "vec3 result = vec3(1.0, 0.0, 0.0)", l_colors)
@@ -465,10 +477,11 @@ std::string ShaderGenerator::generateObjectLookups()
 		+ generateLookup("vec3 get_pattern(int object_index, vec3 position, vec3 color)", "vec3 result = color", l_patterns)
 		+ generateLookup("scatter_info get_custom_scatter(int object_index, vec3 position, vec3 normal, vec3 r_in, bool is_front_face)",
 			"scatter_info result = scatter_info(vec3(0.0), false, vec3(0.0))", l_scatters)
-		+ generateLookup("int get_lamp_object(int lamp)", "int result = 0", l_lamps, "lamp")
+		+ generateLookup("lamp_info get_lamp(int object_index)", "lamp_info result = lamp_info(vec3(0.0), vec3(0.0), 0.0, vec3(0.0), 0.0)", l_lamps)
+		+ generateLookup("int get_lamp_object(int lamp)", "int result = 0", l_lampObjects, "lamp")
 		+ "\nclosest_object_info get_closest_object_info(vec3 position)\n{\nclosest_object_info closest = closest_object_info(3e+38, 1);\nfloat dist;\n"
 		+ l_comparisons + "return closest;\n}\n"
-		+ "\nsurroundings_info get_surroundings(vec3 position, int inside, int lamp)\n{\nsurroundings_info around = surroundings_info(3e+38, 1, 3e+38, 1, 0, 3e+38);\nfloat dist;\n"
+		+ "\nsurroundings_info get_surroundings(vec3 position, int inside, bool has_lamps)\n{\nsurroundings_info around = surroundings_info(3e+38, 1, 3e+38, 1, 0);\nfloat dist;\n"
 		+ l_surroundings + "return around;\n}\n";
 }
 

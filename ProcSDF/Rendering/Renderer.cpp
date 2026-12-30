@@ -10,6 +10,7 @@
 #include "Common/os.h"
 #include "Common/Timeline.h"
 #include "GUI/GUI.h"
+#include "Rendering/Lamp.h"
 #include "Rendering/ShaderGenerator.h"
 #include "Rendering/TextAtlas.h"
 #include "Scene/Extent.h"
@@ -667,6 +668,10 @@ void Renderer::uploadUniforms()
 	for (const Node* l_node : l_scene->m_nodes)
 	{
 		l_upload(l_node->getUniforms());
+		if (l_node->is(NodeKind::OBJECT) && l_scene->getMaterial(l_node->m_materialID)->is(MaterialKind::LIGHT))
+		{
+			l_upload(getLampUniforms(l_node));
+		}
 	}
 	for (const Material* l_material : l_scene->m_materials)
 	{

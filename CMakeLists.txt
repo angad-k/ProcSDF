@@ -48,6 +48,7 @@ add_executable(ProcSDF
 	ProcSDF/GUI/TopBar.cpp
 	ProcSDF/GUI/VideoDialog.cpp
 	ProcSDF/Rendering/Camera.cpp
+	ProcSDF/Rendering/Lamp.cpp
 	ProcSDF/Rendering/Renderer.cpp
 	ProcSDF/Rendering/ShaderGenerator.cpp
 	ProcSDF/Rendering/TextAtlas.cpp

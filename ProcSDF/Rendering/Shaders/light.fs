@@ -5,8 +5,14 @@ R""(
 // How bright the sun and objects that shine are next to the sky when all of them have a strength of 1.
 const float SUN_POWER = 1.7;
 const float LIGHT_POWER = 5.0;
+// How much of the light of a lamp the preview adds for all the ways that it takes around corners.
+const float BOUNCED_LIGHT = 0.2;
+// The limit for light that gets to the camera over several surfaces, next to white.
+const float BRIGHTEST = 4.0;
 // How fast the ground gets clear below the horizon.
 const float HAZE = 20.0;
+// Surfaces that are smoother than this count as mirrors.
+const float SMOOTH = 0.0005;
 
 // In linear numbers.
 vec3 sky_top = vec3(0.0);
@@ -61,9 +67,9 @@ vec3 get_far_light(in vec3 direction, in float sun_width, in float has_ground)
 }
 
 // What an object sends out that shines.
-vec3 get_shine(in material_info made_of)
+vec3 get_shine(in vec3 color, in float energy)
 {
-    return LIGHT_POWER*made_of.energy*to_linear(made_of.color);
+    return LIGHT_POWER*energy*to_linear(color);
 }
 
 // How far a ray can go before it meets the ground, or else leaves the scene.
@@ -111,10 +117,8 @@ vec3 get_facet(in vec3 normal, in vec3 to_viewer, in float spread, in vec2 chanc
 }
 
 // How bright the reflection of something that shines is on such a surface.
-float get_highlight(in vec3 normal, in vec3 to_viewer, in float spread, in vec3 to_lamp, in float lamp_size)
+float get_highlight(in vec3 normal, in vec3 to_viewer, in float spread, in vec3 to_lamp)
 {
-    // The lamp isn't a point, which makes its reflection wider too.
-    spread = min(sqrt(spread*spread + 0.25*lamp_size*lamp_size) + 0.01, 1.0);
     float cosine = max(dot(normal, to_lamp), 0.0);
     float to_eye = max(dot(normal, to_viewer), 0.0);
     float to_middle = max(dot(normal, normalize(to_lamp + to_viewer)), 0.0);
@@ -122,8 +126,105 @@ float get_highlight(in vec3 normal, in vec3 to_viewer, in float spread, in vec3 
     return 0.5*cosine*lobe*lobe/max(mix(2.0*cosine*to_eye, cosine + to_eye, spread), 1e-4);
 }
 
+// How likely it is that get_facet makes a ray go in this direction.
+float get_facet_density(in vec3 normal, in vec3 to_viewer, in float spread, in vec3 direction)
+{
+    float to_eye = max(dot(normal, to_viewer), 0.0);
+    float to_middle = max(dot(normal, normalize(direction + to_viewer)), 0.0);
+    // For a perfect mirror this could be 0/0.
+    spread = max(spread, SMOOTH);
+    float square = spread*spread;
+    float lobe = spread/(to_middle*to_middle*(square - 1.0) + 1.0);
+    return lobe*lobe/(2.0*PI*(to_eye + sqrt(square + (1.0 - square)*to_eye*to_eye)));
+}
+
+// How likely a surface sends light on in a direction, when it does so like chalk and like a mirror with these chances.
+float get_likelihood(in vec2 chances, in vec3 normal, in vec3 to_viewer, in float spread, in vec3 direction)
+{
+    return dot(chances, vec2(max(dot(normal, direction), 0.0), get_facet_density(normal, to_viewer, spread, direction)));
+}
+
+// LAMPS
+// Objects that shine are lamps. Nobody knows their shape here, but the box around them. A place gets light from the sides
+// of the box that face it. For all of this the place is given as seen from the middle of the box.
+
+// How much of everything around a place the side of a box covers that is across x. The nearest corner of the box is this
+// far away from the place along every axis, and the furthest one that far.
+float get_side(in vec3 nearest, in vec3 furthest)
+{
+    float height = max(nearest.x, 1e-6);
+    vec4 a = vec4(nearest.yy, furthest.yy);
+    vec4 b = vec4(nearest.z, furthest.z, nearest.z, furthest.z);
+    vec4 angles = atan(a*b/(height*sqrt(a*a + b*b + height*height)));
+    return max(angles.x - angles.y - angles.z + angles.w, 0.0)*step(0.0, nearest.x);
+}
+
+// The same for the sides across x, y and z.
+vec3 get_sides(in vec3 place, in vec3 reach)
+{
+    vec3 nearest = abs(place) - reach;
+    vec3 furthest = abs(place) + reach;
+    return vec3(get_side(nearest, furthest), get_side(nearest.yzx, furthest.yzx), get_side(nearest.zxy, furthest.zxy));
+}
+
+// How far it is to the sides in this direction. The furthest one that faces the place is where a ray goes into the box.
+vec3 get_ways(in vec3 place, in vec3 reach, in vec3 direction)
+{
+    return (abs(place) - reach)/max(-direction*sign(place), vec3(1e-6));
+}
+
+// A place on one of the sides. The bigger a side looks, the more likely it is.
+vec3 get_place_on_box(in vec3 place, in vec3 reach, in vec3 sides, in float pick, in vec2 chance)
+{
+    vec2 below = step(vec2(pick*(sides.x + sides.y + sides.z)), vec2(sides.x, sides.x + sides.y));
+    vec3 side = vec3(below.x, below.y - below.x, 1.0 - below.y);
+    vec3 found = side.x*vec3(0.0, chance) + side.y*vec3(chance.y, 0.0, chance.x) + side.z*vec3(chance, 0.0);
+    return mix(2.0*found - 1.0, sign(place), side)*reach;
+}
+
+// How likely that function makes a ray go in this direction, times how much all sides together cover.
+float get_box_density(in vec3 place, in vec3 reach, in vec3 sides, in vec3 direction)
+{
+    vec3 ways = get_ways(place, reach, direction);
+    float way = max(ways.x, max(ways.y, ways.z));
+    vec3 density = sides/max(4.0*reach.yzx*reach.zxy*(abs(place) - reach), vec3(1e-9));
+    return dot(vec3(equal(ways, vec3(way))), density)*way*way*way;
+}
+
+// Roughly how bright a lamp is, for picking one.
+float get_brightness(in lamp_info lamp)
+{
+    return lamp.energy*dot(lamp.color, lamp.color);
+}
+
+// Picks one of the lamps by chance, rather one that gives a lot of light to a position. What is left of the random number
+// is as good as a new one. all_lamps is how much light they give together.
+int pick_lamp(in vec3 position, inout float pick, out float all_lamps)
+{
+    int picked = 1;
+    all_lamps = 0.0;
+    for(int lamp = 1; lamp <= LIGHTS; lamp++)
+    {
+        lamp_info shining = get_lamp(get_lamp_object(lamp));
+        float brightness = get_brightness(shining)*dot(get_sides(position - shining.center, shining.reach), vec3(1.0));
+        all_lamps += brightness;
+        float left = pick*all_lamps;
+        bool is_picked = left < brightness;
+        pick = mix((left - brightness)/max(all_lamps - brightness, 1e-9), left/max(brightness, 1e-9), is_picked);
+        picked += (lamp - picked)*int(is_picked);
+    }
+    return picked;
+}
+
 float get_strongest(in vec3 color)
 {
     return max(color.r, max(color.g, color.b));
+}
+
+// Light that gets here over several surfaces can't be brighter than a few times white. Only some of the rays would find
+// it, and leave dots.
+vec3 get_limited(in vec3 light, in int bounces)
+{
+    return light*mix(min(BRIGHTEST/max(u_camera_exposure*get_strongest(light), 1e-6), 1.0), 1.0, bounces < 2);
 }
 )""
