@@ -132,7 +132,7 @@ void History::openStartScene()
 	else if (!OS::recall(IS_OPENING).empty())
 	{
 		ProjectSaver::load(l_example);
-		GUI::getSingleton()->notify("Your last scene didn't finish loading last time, so this is a fresh start. Undo brings it back.");
+		m_hasSkippedScene = true;
 	}
 	else
 	{
@@ -146,4 +146,10 @@ void History::openStartScene()
 void History::onReady()
 {
 	OS::remember(IS_OPENING, "");
+	if (m_hasSkippedScene)
+	{
+		// Before the first picture nobody could see this, and it goes away after a few seconds.
+		m_hasSkippedScene = false;
+		GUI::getSingleton()->notify("Your last scene didn't finish loading last time, so this is a fresh start. Undo brings it back.");
+	}
 }
