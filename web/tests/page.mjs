@@ -315,7 +315,10 @@ export async function openPage(site, { flags = [], browserName = 'chrome', pictu
     await sleep(80);
   };
   page.scroll = async (target, distance, { modifiers } = {}) => {
-    await browser.scroll(...await locate(target), distance, getBits(modifiers));
+    const place = await locate(target), bits = getBits(modifiers);
+    await browser.move(...place, bits);
+    await sleep(60);
+    await browser.scroll(...place, distance, bits);
     await sleep(60);
   };
   // For instance 'Control+z', 'Delete' or 'Tab'.

@@ -615,6 +615,69 @@ void theme::endDialog()
 	ImGui::EndPopup();
 }
 
+bool theme::beginCard(const char* p_ID, const ImVec2& p_min, const ImVec2& p_max, float p_width, bool p_isPopup)
+{
+	if (p_isPopup && !ImGui::IsPopupOpen(p_ID))
+	{
+		return false;
+	}
+	// Where a card goes depends on how high it was in the last frame.
+	static std::unordered_map<ImGuiID, float> s_heights;
+	float& l_height = s_heights[ImGui::GetID(p_ID)];
+
+	const float l_gap = 24.0f, l_margin = 8.0f, l_middle = (p_min.y + p_max.y) * 0.5f;
+	const ImVec2 l_screen = ImGui::GetIO().DisplaySize;
+	const ImVec2 l_end = l_screen - ImVec2(p_width + l_margin, l_height + l_margin);
+	const bool l_isRight = p_max.x + l_gap <= l_end.x;
+	const bool l_isBeside = l_isRight || p_min.x - l_gap - p_width >= l_margin;
+	ImVec2 l_position(l_isRight ? p_max.x + l_gap : p_min.x - l_gap - p_width, l_middle - 48.0f);
+	if (!l_isBeside)
+	{
+		l_position = ImVec2(p_min.x, p_max.y + l_margin <= l_end.y ? p_max.y + l_margin : p_min.y - l_margin - l_height);
+	}
+	l_position = ImVec2(std::round(std::max(std::min(l_position.x, l_end.x), l_margin)), std::round(std::max(std::min(l_position.y, l_end.y), l_margin)));
+	ImGui::SetNextWindowPos(l_position);
+	ImGui::SetNextWindowSize(ImVec2(p_width, 0.0f));
+
+	const ImGuiWindowFlags l_flags = ImGuiWindowFlags_NoTitleBar | ImGuiWindowFlags_NoResize | ImGuiWindowFlags_NoMove | ImGuiWindowFlags_NoSavedSettings
+		| ImGuiWindowFlags_NoScrollbar | ImGuiWindowFlags_NoScrollWithMouse;
+	ImGui::PushStyleColor(ImGuiCol_WindowBg, PANEL);
+	const bool l_isOpen = p_isPopup ? ImGui::BeginPopup(p_ID, l_flags) : ImGui::Begin(p_ID, nullptr, l_flags);
+	ImGui::PopStyleColor();
+	if (!l_isOpen)
+	{
+		if (!p_isPopup)
+		{
+			ImGui::End();
+		}
+		return false;
+	}
+	l_height = ImGui::GetWindowHeight();
+	pushAppearance();
+	if (l_isBeside && l_middle > l_position.y + CARD_ROUNDING + 9.0f && l_middle < l_position.y + l_height - CARD_ROUNDING - 9.0f)
+	{
+		const float l_side = l_isRight ? l_position.x + 1.0f : l_position.x + p_width - 1.0f;
+		ImDrawList* l_drawList = ImGui::GetWindowDrawList();
+		l_drawList->PushClipRectFullScreen();
+		l_drawList->AddTriangleFilled(ImVec2(l_side, l_middle - 9.0f), ImVec2(l_side, l_middle + 9.0f), ImVec2(l_side + (l_isRight ? -10.0f : 10.0f), l_middle), ImGui::GetColorU32(PANEL));
+		l_drawList->PopClipRect();
+	}
+	return true;
+}
+
+void theme::endCard()
+{
+	ImGui::PopStyleVar();
+	if (ImGui::GetCurrentWindow()->Flags & ImGuiWindowFlags_Popup)
+	{
+		ImGui::EndPopup();
+	}
+	else
+	{
+		ImGui::End();
+	}
+}
+
 // DRAWING
 
 void theme::drawShadow(ImDrawList* p_drawList, const ImVec2& p_min, const ImVec2& p_max, float p_rounding, float p_size, float p_opacity)

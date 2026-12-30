@@ -143,7 +143,7 @@ void Inspector::drawSettings(SettingGroup& p_group, const SettingGroup& p_defaul
 		drawText(p_group.m_description);
 		theme::popFont();
 	}
-	ParameterEditor::draw(p_group.m_parameters, p_defaults.m_parameters);
+	ParameterEditor::draw(p_group.m_parameters, p_defaults.m_parameters, !p_group.m_isAdvanced);
 	ImGui::Dummy(ImVec2(0.0f, 6.0f));
 	ImGui::PopID();
 }

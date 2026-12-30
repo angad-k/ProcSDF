@@ -16,6 +16,7 @@ add_executable(ProcSDF
 	ProcSDF/Common/Clipboard.cpp
 	ProcSDF/Common/Examples.cpp
 	ProcSDF/Common/History.cpp
+	ProcSDF/Common/MotionMaker.cpp
 	ProcSDF/Common/OldProjects.cpp
 	ProcSDF/Common/os.cpp
 	ProcSDF/Common/parameter.cpp
@@ -25,12 +26,15 @@ add_executable(ProcSDF
 	ProcSDF/Common/WebInterface.cpp
 	ProcSDF/Common/WindowsInterface.cpp
 	ProcSDF/GUI/AddMenu.cpp
+	ProcSDF/GUI/ColorPicker.cpp
 	ProcSDF/GUI/Dialogs.cpp
+	ProcSDF/GUI/Field.cpp
 	ProcSDF/GUI/Fonts.cpp
 	ProcSDF/GUI/GUI.cpp
 	ProcSDF/GUI/Handles.cpp
 	ProcSDF/GUI/Inspector.cpp
 	ProcSDF/GUI/ItemFinder.cpp
+	ProcSDF/GUI/MotionCard.cpp
 	ProcSDF/GUI/NodeActions.cpp
 	ProcSDF/GUI/NodeEditor.cpp
 	ProcSDF/GUI/NodePainter.cpp
