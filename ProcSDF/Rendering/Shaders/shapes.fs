@@ -103,6 +103,13 @@ float get_text_distance(in vec2 pixel, in float inner_edge)
     return dist;
 }
 
+// Gives a flat shape a depth. The corners get rounded by adding that much to the shape, so it has to be smaller before.
+float extrude(in float dist, in float z, in float depth, in float corner)
+{
+    vec2 edge = vec2(dist, abs(z) - 0.5*depth) + corner;
+    return min(max(edge.x, edge.y), 0.0) + length(max(edge, 0.0)) - corner;
+}
+
 // The place is the first row of the strip, the width of the text in pixels and how many pixels its letters are high.
 float Text(in vec3 position, in vec3 place, in float size, in float depth, in float corner)
 {
@@ -117,8 +124,6 @@ float Text(in vec3 position, in vec3 place, in float size, in float depth, in fl
         // Outside of the strip it is at least this far to anything inside of it.
         dist = length(vec3(flat_position - nearest, max(dist, 0.0)));
     }
-    // Like a round box, with the text as its front.
-    vec2 edge = vec2(dist*pixel, abs(position.z) - 0.5*depth) + corner;
-    return min(max(edge.x, edge.y), 0.0) + length(max(edge, 0.0)) - corner;
+    return extrude(dist*pixel, position.z, depth, corner);
 }
 )""

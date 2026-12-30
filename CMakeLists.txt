@@ -14,6 +14,7 @@ set(CMAKE_CXX_EXTENSIONS OFF)
 add_executable(ProcSDF
 	ProcSDF/Main.cpp
 	ProcSDF/Common/Clipboard.cpp
+	ProcSDF/Common/custom.cpp
 	ProcSDF/Common/Examples.cpp
 	ProcSDF/Common/History.cpp
 	ProcSDF/Common/MotionMaker.cpp
@@ -26,6 +27,8 @@ add_executable(ProcSDF
 	ProcSDF/Common/WebInterface.cpp
 	ProcSDF/Common/WindowsInterface.cpp
 	ProcSDF/GUI/AddMenu.cpp
+	ProcSDF/GUI/CodeEditor.cpp
+	ProcSDF/GUI/CodeField.cpp
 	ProcSDF/GUI/ColorPicker.cpp
 	ProcSDF/GUI/Dialogs.cpp
 	ProcSDF/GUI/Field.cpp

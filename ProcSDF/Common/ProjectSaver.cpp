@@ -123,7 +123,7 @@ Json::Value ProjectSaver::toJson(const Scene& p_scene)
 		Json::Value l_saved;
 		l_saved["id"] = l_material->m_ID;
 		l_saved["type"] = l_material->m_type->m_name;
-		if (l_material->is(MaterialKind::CUSTOM))
+		if (l_material->m_type->isCode())
 		{
 			l_saved["custom"] = true;
 		}
@@ -145,7 +145,7 @@ Json::Value ProjectSaver::toJson(const Scene& p_scene)
 	for (const auto& l_custom : p_scene.m_customMaterials)
 	{
 		if (std::any_of(p_scene.m_materials.begin(), p_scene.m_materials.end(), [&](const Material* p_material) {
-			return p_material->is(MaterialKind::CUSTOM) && p_material->m_type->m_name == l_custom.first;
+			return p_material->m_type->isCode() && p_material->m_type->m_name == l_custom.first;
 		}))
 		{
 			l_project["customMaterials"].append(l_custom.second);

@@ -57,7 +57,8 @@ namespace theme
 		REGULAR,
 		BOLD,
 		SMALL,
-		TITLE
+		TITLE,
+		CODE
 	};
 	// The scale is how many pixels the screen has for every one that we lay out.
 	void loadFonts(float p_pixelScale);

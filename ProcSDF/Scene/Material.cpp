@@ -54,26 +54,46 @@ MaterialTypePointer findMaterialType(const std::string& p_name)
 
 MaterialTypePointer makeCustomMaterialType(const std::string& p_code)
 {
-	const custom::Header l_header = custom::parseHeader(p_code);
-	if (!l_header.isValidMaterial())
+	const custom::Description l_description = custom::describe(p_code, true);
+	const bool l_isPattern = l_description.m_kind == custom::Kind::PATTERN;
+	if (!l_isPattern && l_description.m_kind != custom::Kind::SCATTER)
 	{
 		return nullptr;
 	}
 	MaterialType l_type;
-	l_type.m_name = l_header.name;
-	l_type.m_label = l_header.name;
-	l_type.m_kind = MaterialKind::CUSTOM;
-	l_type.m_description = "Made with your own GLSL code.";
-	l_type.m_parameters.push_back(Parameter::color("color", "Color", 1.0f, 0.0f, 0.0f));
-	for (const std::string& l_label : l_header.vec3Params)
+	l_type.m_name = l_description.m_name;
+	l_type.m_label = l_description.m_name;
+	l_type.m_kind = l_isPattern ? MaterialKind::PATTERN : MaterialKind::CUSTOM;
+	l_type.m_description = "Made with your own code.";
+	l_type.m_parameters = l_description.m_parameters;
+	l_type.m_argumentTypes = l_description.m_types;
+	if (l_isPattern)
 	{
-		l_type.m_parameters.push_back(Parameter::vector(l_label, l_label, 0.0f, 0.0f, 0.0f));
-	}
-	for (const std::string& l_label : l_header.floatParams)
-	{
-		l_type.m_parameters.push_back(Parameter::number(l_label, l_label, 0.0f));
+		l_type.m_parameters.push_back(Parameter::toggle("surface_shine", "Shiny", true));
+		l_type.m_parameters.push_back(Parameter::number("surface_roughness", "Roughness", 0.0f, 0.0f, 1.0f, 0.005f)
+			.describe("0 is polished. Higher values blur what you see in it."));
 	}
 	return std::make_shared<MaterialType>(l_type);
+}
+
+Parameter& Material::getColor()
+{
+	for (Parameter& l_parameter : m_parameters)
+	{
+		if (l_parameter.m_type == Parameter::Type::COLOR)
+		{
+			return l_parameter;
+		}
+	}
+	static Parameter s_white = Parameter::color("color", "Color", 1.0f, 1.0f, 1.0f);
+	s_white.m_numbers = { Number(1.0f), Number(1.0f), Number(1.0f) };
+	return s_white;
+}
+
+void Material::changeType(const MaterialTypePointer& p_type)
+{
+	m_parameters = takeOverValues(p_type->m_parameters, m_parameters, m_type->m_parameters);
+	m_type = p_type;
 }
 
 std::string Material::getUniformName(const Parameter& p_parameter) const

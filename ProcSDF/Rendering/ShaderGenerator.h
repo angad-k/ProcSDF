@@ -7,6 +7,21 @@
 struct Material;
 struct Node;
 
+// What is wrong with a shader, in words that people can read.
+struct ShaderProblem
+{
+	std::string m_message;
+	// The custom node or material whose code is wrong and the line there, or empty and 0.
+	std::string m_name;
+	bool m_isMaterial = false;
+	int m_line = 0;
+
+	std::string getText() const
+	{
+		return m_name.empty() ? m_message : m_name + ", line " + std::to_string(m_line) + ": " + m_message;
+	}
+};
+
 // Turns the scene into the fragment shader that draws it.
 class ShaderGenerator
 {
@@ -28,7 +43,12 @@ private:
 	// Their nodes might not exist anymore, but these are still right.
 	std::vector<int> m_objectIDs;
 	// The custom nodes and materials whose code is in the shader. The shader compiler knows them by number, from 1.
-	std::vector<std::string> m_customNames;
+	struct CustomCode
+	{
+		std::string m_name;
+		bool m_isMaterial;
+	};
+	std::vector<CustomCode> m_customCode;
 
 	bool generateNodeFunction(const Node* p_node, const std::string& p_functionName);
 	std::string generateInput(size_t p_input, const Node* p_source, const std::vector<const Node*>& p_transforms);
@@ -38,7 +58,8 @@ private:
 	std::string generateUniformDeclarations();
 	std::string generateConstants();
 	std::string generateCustomCode();
-	std::string generateScatterCall(const Material* p_material);
+	std::string generateMaterialCall(const Material* p_material, const std::string& p_function, const std::string& p_arguments);
+	std::string generatePatternCall(const Node* p_object, const Material* p_material);
 	std::string generateLookup(const std::string& p_signature, const std::string& p_result, const std::vector<std::string>& p_answers, const std::string& p_question = "object_index");
 	std::string generateObjectLookups();
 public:
@@ -83,5 +104,5 @@ public:
 	}
 
 	// Makes something readable out of what the shader compiler says.
-	std::string explainShaderLog(const std::string& p_log) const;
+	ShaderProblem explainShaderLog(const std::string& p_log) const;
 };

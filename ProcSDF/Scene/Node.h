@@ -16,7 +16,7 @@ struct Node
 {
 	// The scene hands these out.
 	int m_ID = -1;
-	const NodeTypePointer m_type;
+	NodeTypePointer m_type;
 	std::vector<Parameter> m_parameters;
 	// What is wired into each input, or nullptr. Use the functions of Scene to change these.
 	std::vector<Node*> m_inputs;
@@ -34,6 +34,8 @@ struct Node
 	{
 		return m_type->m_kind == p_kind;
 	}
+	// Uses other code. What people have set and wired stays the same.
+	void changeType(const NodeTypePointer& p_type);
 	// Name that is unique in the scene, for instance Sphere_3.
 	std::string getVariableName() const;
 	std::string getUniformName(const Parameter& p_parameter) const;

@@ -3,6 +3,7 @@
 #include <cctype>
 #include <cstdlib>
 #include <sstream>
+#include "Common/custom.h"
 #include "Common/gl.h"
 #include "Scene/Scene.h"
 
@@ -57,7 +58,7 @@ void ShaderGenerator::generate()
 	m_nodeFunctions.clear();
 	m_objects.clear();
 	m_objectIDs.clear();
-	m_customNames.clear();
+	m_customCode.clear();
 
 	for (const Node* l_node : Scene::getSingleton()->m_nodes)
 	{
@@ -206,18 +207,30 @@ std::string ShaderGenerator::generateLookups(const Node* p_node, const std::stri
 std::string ShaderGenerator::generateCall(const Node* p_node, std::string p_arguments)
 {
 	m_usedNodes.insert(p_node);
-	if (p_node->m_type->m_hasText)
+	const NodeType& l_type = *p_node->m_type;
+	std::vector<std::string> l_uniforms;
+	if (l_type.m_hasText)
 	{
-		p_arguments += ", " + p_node->getTextUniformName();
+		l_uniforms.push_back(p_node->getTextUniformName());
 	}
 	for (const Parameter& l_parameter : p_node->m_parameters)
 	{
-		const std::string l_uniform = p_node->getUniformName(l_parameter);
-		// Custom nodes have always got their vectors as three separate numbers.
-		p_arguments += ", " + (p_node->m_type->m_isCustom && l_parameter.m_type == Parameter::Type::VECTOR
-			? l_uniform + ".x, " + l_uniform + ".y, " + l_uniform + ".z" : l_uniform);
+		l_uniforms.push_back(p_node->getUniformName(l_parameter));
 	}
-	return p_node->m_type->m_name + "(" + p_arguments + ")";
+	if (!l_type.m_isCustom)
+	{
+		for (const std::string& l_uniform : l_uniforms)
+		{
+			p_arguments += ", " + l_uniform;
+		}
+		return l_type.m_name + "(" + p_arguments + ")";
+	}
+	const std::string l_function = custom::getUniqueName(l_type.m_name, l_type.m_name, false), l_values = custom::getArguments(l_type.m_argumentTypes, l_uniforms);
+	if (l_type.m_isFlat)
+	{
+		return "extrude(" + l_function + "(" + p_arguments + ".xy" + l_values + "), " + p_arguments + ".z, " + l_uniforms.back() + ", 0.0)";
+	}
+	return l_function + "(" + p_arguments + l_values + ")";
 }
 
 std::string ShaderGenerator::generateUniformDeclarations()
@@ -256,9 +269,9 @@ std::string ShaderGenerator::generateCustomCode()
 {
 	const Scene* l_scene = Scene::getSingleton();
 	std::string l_code;
-	const auto l_append = [&](const std::string& p_name, const std::string& p_code) {
-		m_customNames.push_back(p_name);
-		l_code += "\n#line 1 " + std::to_string(m_customNames.size()) + "\n" + p_code + "\n#line 1 0\n";
+	const auto l_append = [&](const std::pair<const std::string, std::string>& p_custom, bool p_isMaterial) {
+		m_customCode.push_back({ p_custom.first, p_isMaterial });
+		l_code += custom::prepare(p_custom.second, p_custom.first, p_isMaterial, "#line 1 " + std::to_string(m_customCode.size()));
 	};
 
 	for (const auto& l_custom : l_scene->m_customNodes)
@@ -267,17 +280,17 @@ std::string ShaderGenerator::generateCustomCode()
 			return p_node->m_type->m_isCustom && p_node->m_type->m_name == l_custom.first;
 		}))
 		{
-			l_append(l_custom.first, l_custom.second);
+			l_append(l_custom, false);
 		}
 	}
 	for (const auto& l_custom : l_scene->m_customMaterials)
 	{
 		if (std::any_of(m_objects.begin(), m_objects.end(), [&](const Node* p_object) {
 			const Material* l_material = l_scene->getMaterial(p_object->m_materialID);
-			return l_material->is(MaterialKind::CUSTOM) && l_material->m_type->m_name == l_custom.first;
+			return l_material->m_type->isCode() && l_material->m_type->m_name == l_custom.first;
 		}))
 		{
-			l_append(l_custom.first, l_custom.second);
+			l_append(l_custom, true);
 		}
 	}
 	return l_code;
@@ -288,7 +301,8 @@ std::string ShaderGenerator::generateConstants()
 {
 	const std::pair<const char*, MaterialKind> l_kinds[] = {
 		{ "MATTE", MaterialKind::MATTE }, { "SHINY", MaterialKind::SHINY }, { "METAL", MaterialKind::METAL },
-		{ "GLASS", MaterialKind::GLASS }, { "LIGHT", MaterialKind::LIGHT }, { "CUSTOM", MaterialKind::CUSTOM },
+		{ "GLASS", MaterialKind::GLASS }, { "LIGHT", MaterialKind::LIGHT }, { "PATTERN", MaterialKind::PATTERN },
+		{ "CUSTOM", MaterialKind::CUSTOM },
 	};
 	const auto l_count = [&](MaterialKind p_kind) {
 		return std::count_if(m_objects.begin(), m_objects.end(), [&](const Node* p_object) {
@@ -298,8 +312,10 @@ std::string ShaderGenerator::generateConstants()
 	std::string l_code = "const int GROUND = -1;\n";
 	for (const auto& l_kind : l_kinds)
 	{
+		// The surface below a pattern is matte or shiny.
+		const bool l_isBelowPattern = (l_kind.second == MaterialKind::MATTE || l_kind.second == MaterialKind::SHINY) && l_count(MaterialKind::PATTERN) > 0;
 		l_code += std::string("const int ") + l_kind.first + " = " + std::to_string((int)l_kind.second) + ";\n"
-			+ "const bool HAS_" + l_kind.first + " = " + (l_count(l_kind.second) > 0 ? "true" : "false") + ";\n";
+			+ "const bool HAS_" + l_kind.first + " = " + (l_count(l_kind.second) > 0 || l_isBelowPattern ? "true" : "false") + ";\n";
 	}
 	return l_code + "const int LIGHTS = " + std::to_string(l_count(MaterialKind::LIGHT)) + ";\n";
 }
@@ -329,14 +345,13 @@ std::string ShaderGenerator::generateLookup(const std::string& p_signature, cons
 // The functions that look something up for an object: its color, its material and how far away it is.
 std::string ShaderGenerator::generateObjectLookups()
 {
-	std::vector<std::string> l_colors, l_materials, l_scatters, l_lamps;
+	std::vector<std::string> l_colors, l_materials, l_patterns, l_scatters, l_lamps;
 	std::string l_comparisons, l_surroundings;
 	for (size_t i = 0; i < m_objects.size(); i++)
 	{
 		const std::string l_index = std::to_string(i + 1);
 		const std::string l_distance = "object_" + l_index + "(position)";
 		const Material* l_material = Scene::getSingleton()->getMaterial(m_objects[i]->m_materialID);
-		const std::string l_color = l_material->getUniformName(l_material->getColor());
 		const auto l_getUniform = [&](const std::string& p_key, const std::string& p_otherwise) {
 			for (const Parameter& l_parameter : l_material->m_parameters)
 			{
@@ -347,12 +362,15 @@ std::string ShaderGenerator::generateObjectLookups()
 			}
 			return p_otherwise;
 		};
-		const bool l_isCustom = l_material->is(MaterialKind::CUSTOM);
-		const std::string l_kind = std::to_string((int)l_material->m_type->m_kind);
+		const bool l_isCustom = l_material->is(MaterialKind::CUSTOM), l_isPattern = l_material->is(MaterialKind::PATTERN);
+		const std::string l_kind = l_isPattern ? "(" + l_getUniform("surface_shine", "0.0") + " > 0.5 ? SHINY : MATTE)" : std::to_string((int)l_material->m_type->m_kind);
+		// Code doesn't have to have a color.
+		const std::string l_color = l_getUniform(l_material->getColor().m_key, "vec3(1.0)");
 		l_colors.push_back(l_color);
-		l_materials.push_back(l_isCustom ? "material_info(" + l_kind + ", " + l_color + ", 0.0, 1.0, 0.0)"
-			: "material_info(" + l_kind + ", " + l_color + ", " + l_getUniform("roughness", "0.0") + ", " + l_getUniform("ior", "1.0") + ", " + l_getUniform("energy", "0.0") + ")");
-		l_scatters.push_back(l_isCustom ? generateScatterCall(l_material) : "");
+		l_materials.push_back("material_info(" + l_kind + ", " + l_color + ", " + (l_isCustom ? "0.0, 1.0, 0.0"
+			: l_getUniform(l_isPattern ? "surface_roughness" : "roughness", "0.0") + ", " + (l_isPattern ? "1.0, 0.0" : l_getUniform("ior", "1.0") + ", " + l_getUniform("energy", "0.0"))) + ")");
+		l_patterns.push_back(l_isPattern ? generatePatternCall(m_objects[i], l_material) : "");
+		l_scatters.push_back(l_isCustom ? generateMaterialCall(l_material, l_material->m_type->m_name + "_scatter", "position, normal, r_in, is_front_face") : "");
 
 		l_comparisons += "dist = " + l_distance + ";\nif(dist <= closest.closest_distance) closest = closest_object_info(dist, " + l_index + ");\n";
 		if (l_material->is(MaterialKind::GLASS))
@@ -374,6 +392,7 @@ std::string ShaderGenerator::generateObjectLookups()
 	}
 	return generateLookup("vec3 get_color(int object_index)", "vec3 result = vec3(1.0, 0.0, 0.0)", l_colors)
 		+ generateLookup("material_info get_material(int object_index)", "material_info result = material_info(GROUND, u_ground_color, u_ground_shine, 1.0, 0.0)", l_materials)
+		+ generateLookup("vec3 get_pattern(int object_index, vec3 position, vec3 color)", "vec3 result = color", l_patterns)
 		+ generateLookup("scatter_info get_custom_scatter(int object_index, vec3 position, vec3 normal, vec3 r_in, bool is_front_face)",
 			"scatter_info result = scatter_info(vec3(0.0), false, vec3(0.0))", l_scatters)
 		+ generateLookup("int get_lamp_object(int lamp)", "int result = 0", l_lamps, "lamp")
@@ -383,18 +402,31 @@ std::string ShaderGenerator::generateObjectLookups()
 		+ l_surroundings + "return around;\n}\n";
 }
 
-// The call of the function that a custom material comes with.
-std::string ShaderGenerator::generateScatterCall(const Material* p_material)
+// The call of the function that a custom material or a pattern comes with.
+std::string ShaderGenerator::generateMaterialCall(const Material* p_material, const std::string& p_function, const std::string& p_arguments)
 {
-	std::string l_arguments;
+	std::vector<std::string> l_uniforms;
 	for (const Parameter& l_parameter : p_material->m_parameters)
 	{
-		l_arguments += ", " + p_material->getUniformName(l_parameter);
+		l_uniforms.push_back(p_material->getUniformName(l_parameter));
 	}
-	return p_material->m_type->m_name + "_scatter(position, normal, r_in, is_front_face" + l_arguments + ")";
+	return custom::getUniqueName(p_function, p_material->m_type->m_name, true) + "(" + p_arguments + custom::getArguments(p_material->m_type->m_argumentTypes, l_uniforms) + ")";
 }
 
-std::string ShaderGenerator::explainShaderLog(const std::string& p_log) const
+// A pattern moves along with its object, so this goes through the transforms right in front of it.
+std::string ShaderGenerator::generatePatternCall(const Node* p_object, const Material* p_material)
+{
+	std::string l_position = "position";
+	const Node* l_node = p_object->m_inputs[0];
+	while (l_node && l_node->is(NodeKind::TRANSFORM) && l_node->m_type->m_lookups == 0)
+	{
+		l_position = generateCall(l_node, l_position);
+		l_node = l_node->m_inputs[0];
+	}
+	return generateMaterialCall(p_material, p_material->m_type->m_name, l_position);
+}
+
+ShaderProblem ShaderGenerator::explainShaderLog(const std::string& p_log) const
 {
 	std::istringstream l_lines(p_log);
 	std::string l_line;
@@ -421,11 +453,12 @@ std::string ShaderGenerator::explainShaderLog(const std::string& p_log) const
 			l_message = l_message.substr(l_colon + 2);
 		}
 
-		if (l_custom >= 1 && l_custom <= m_customNames.size())
+		if (l_custom >= 1 && l_custom <= m_customCode.size())
 		{
-			return m_customNames[l_custom - 1] + ", line " + std::to_string(l_lineNumber) + ": " + l_message;
+			const CustomCode& l_code = m_customCode[l_custom - 1];
+			return { custom::explain(custom::withOriginalNames(l_message, l_code.m_name, l_code.m_isMaterial)), l_code.m_name, l_code.m_isMaterial, (int)l_lineNumber };
 		}
-		return "Couldn't compile the scene: " + l_message;
+		return { "Couldn't compile the scene: " + l_message };
 	}
-	return "The graphics driver couldn't compile the scene.";
+	return { "The graphics driver couldn't compile the scene." };
 }

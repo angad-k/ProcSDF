@@ -119,31 +119,22 @@ NodeTypePointer findNodeType(const std::string& p_name)
 
 NodeTypePointer makeCustomNodeType(const std::string& p_code)
 {
-	const custom::Header l_header = custom::parseHeader(p_code);
-	if (!l_header.isValidNode())
+	const custom::Description l_description = custom::describe(p_code, false);
+	const custom::Kind l_kind = l_description.m_kind;
+	if (l_kind != custom::Kind::SHAPE && l_kind != custom::Kind::OPERATION && l_kind != custom::Kind::TRANSFORM)
 	{
 		return nullptr;
 	}
 	NodeType l_type;
-	l_type.m_name = l_header.name;
-	l_type.m_label = l_header.name;
-	l_type.m_kind = l_header.type == "primitive" ? NodeKind::SHAPE : l_header.type == "operation" ? NodeKind::OPERATION : NodeKind::TRANSFORM;
-	l_type.m_group = "Custom";
-	l_type.m_description = "Made with your own GLSL code.";
-	l_type.m_inputs = l_header.inputPins;
-	if (l_type.m_kind == NodeKind::TRANSFORM && l_type.m_inputs.empty())
-	{
-		l_type.m_inputs = { "Shape" };
-	}
-	// Not 0, because most shapes would be invisible with that.
-	for (const std::string& l_label : l_header.vec3Params)
-	{
-		l_type.m_parameters.push_back(Parameter::vector(l_label, l_label, 1.0f, 1.0f, 1.0f));
-	}
-	for (const std::string& l_label : l_header.floatParams)
-	{
-		l_type.m_parameters.push_back(Parameter::number(l_label, l_label, 1.0f));
-	}
+	l_type.m_name = l_description.m_name;
+	l_type.m_label = l_description.m_name;
+	l_type.m_kind = l_kind == custom::Kind::SHAPE ? NodeKind::SHAPE : l_kind == custom::Kind::OPERATION ? NodeKind::OPERATION : NodeKind::TRANSFORM;
+	l_type.m_group = "Your own";
+	l_type.m_description = "Made with your own code.";
+	l_type.m_inputs = l_description.m_inputs;
+	l_type.m_parameters = l_description.m_parameters;
 	l_type.m_isCustom = true;
+	l_type.m_argumentTypes = l_description.m_types;
+	l_type.m_isFlat = l_description.m_isFlat;
 	return std::make_shared<NodeType>(l_type);
 }

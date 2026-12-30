@@ -251,7 +251,8 @@ void Renderer::finishCompiling()
 	else
 	{
 		const std::string l_log = getProgramLog(m_nextProgram);
-		m_shaderError = ShaderGenerator::getSingleton()->explainShaderLog(l_log);
+		m_shaderProblem = ShaderGenerator::getSingleton()->explainShaderLog(l_log);
+		m_shaderError = m_shaderProblem.getText();
 		ERR(l_log);
 		deleteShaders(m_nextProgram);
 		glDeleteProgram(m_nextProgram);

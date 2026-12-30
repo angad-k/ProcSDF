@@ -51,6 +51,7 @@ const char* theme::getIcon(const NodeType& p_type)
 		{ "Rotation_Z", ICON_ARROW_CLOCKWISE }, { "Scale", ICON_RESIZE },
 		{ "Twist", ICON_SPIRAL }, { "Bend", ICON_RAINBOW }, { "Repeat", ICON_DOTS_NINE }, { "Mirror", ICON_FLIP_HORIZONTAL },
 		{ "Object node", ICON_PAINT_BRUSH },
+		{ "New shape", ICON_CODE }, { "New operation", ICON_CODE }, { "New transform", ICON_CODE },
 	};
 	const auto l_icon = s_icons.find(p_type.m_name);
 	return p_type.m_isCustom || l_icon == s_icons.end() ? ICON_PUZZLE_PIECE : l_icon->second;
@@ -75,6 +76,7 @@ const char* theme::getIcon(MaterialKind p_kind)
 	case MaterialKind::METAL: return ICON_SPARKLE;
 	case MaterialKind::GLASS: return ICON_DROP;
 	case MaterialKind::LIGHT: return ICON_LIGHTBULB;
+	case MaterialKind::PATTERN:
 	case MaterialKind::CUSTOM: return ICON_PUZZLE_PIECE;
 	default: return ICON_PALETTE;
 	}
@@ -150,6 +152,7 @@ static ImFont* s_regular = nullptr;
 static ImFont* s_bold = nullptr;
 static ImFont* s_small = nullptr;
 static ImFont* s_title = nullptr;
+static ImFont* s_code = nullptr;
 static ImFont* s_largeRegular = nullptr;
 static ImFont* s_largeBold = nullptr;
 
@@ -182,13 +185,14 @@ void theme::loadFonts(float p_pixelScale)
 	s_bold = addFont(fonts::NUNITO_BOLD, fonts::NUNITO_BOLD_SIZE, TEXT_SIZE * p_pixelScale, s_all);
 	s_small = addFont(fonts::NUNITO_REGULAR, fonts::NUNITO_REGULAR_SIZE, 16.0f * p_pixelScale, s_all);
 	s_title = addFont(fonts::NUNITO_BOLD, fonts::NUNITO_BOLD_SIZE, 27.0f * p_pixelScale, s_common);
+	s_code = addFont(fonts::JETBRAINS_MONO, fonts::JETBRAINS_MONO_SIZE, 18.0f * p_pixelScale, s_common);
 	s_largeRegular = addFont(fonts::NUNITO_REGULAR, fonts::NUNITO_REGULAR_SIZE, LARGE_TEXT_SIZE * p_pixelScale, s_common);
 	s_largeBold = addFont(fonts::NUNITO_BOLD, fonts::NUNITO_BOLD_SIZE, LARGE_TEXT_SIZE * p_pixelScale, s_common);
 }
 
 void theme::pushFont(Font p_font)
 {
-	ImGui::PushFont(p_font == Font::BOLD ? s_bold : p_font == Font::SMALL ? s_small : p_font == Font::TITLE ? s_title : s_regular);
+	ImGui::PushFont(p_font == Font::BOLD ? s_bold : p_font == Font::SMALL ? s_small : p_font == Font::TITLE ? s_title : p_font == Font::CODE ? s_code : s_regular);
 }
 
 void theme::popFont()

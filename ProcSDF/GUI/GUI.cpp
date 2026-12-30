@@ -15,6 +15,7 @@
 #include "Common/logger.h"
 #include "Common/ProjectSaver.h"
 #include "Common/Timeline.h"
+#include "GUI/CodeEditor.h"
 #include "GUI/Dialogs.h"
 #include "GUI/Inspector.h"
 #include "GUI/ItemFinder.h"
@@ -221,15 +222,24 @@ void GUI::handleShortcuts()
 	{
 		return;
 	}
-	if (ImGui::IsKeyPressed(ImGuiKey_Escape, false) && !l_editor->cancel())
+	if (ImGui::IsKeyPressed(ImGuiKey_Escape, false))
 	{
-		m_isEditorHidden = false;
+		if (CodeEditor::isOpen() && !m_isEditorHidden)
+		{
+			CodeEditor::close();
+		}
+		else if (!l_editor->cancel())
+		{
+			m_isEditorHidden = false;
+		}
 	}
 	if (ImGui::IsAnyMouseDown() || l_io.KeyAlt)
 	{
 		return;
 	}
 
+	// The rest is for nodes that people can see.
+	const bool l_hasNodes = !m_isEditorHidden && !CodeEditor::isOpen();
 	const auto l_isPressed = [](ImGuiKey p_key, bool p_canRepeat = false) { return ImGui::IsKeyPressed(p_key, p_canRepeat); };
 	const bool l_isCommand = l_io.ConfigMacOSXBehaviors ? l_io.KeySuper : l_io.KeyCtrl;
 	if (l_isCommand)
@@ -258,7 +268,7 @@ void GUI::handleShortcuts()
 		{
 			ProjectSaver::openProject();
 		}
-		else if (m_isEditorHidden)
+		else if (!l_hasNodes)
 		{
 			return;
 		}
@@ -293,7 +303,7 @@ void GUI::handleShortcuts()
 	{
 		Dialogs::open(Dialogs::Kind::SHORTCUTS);
 	}
-	else if (m_isEditorHidden)
+	else if (!l_hasNodes)
 	{
 		return;
 	}
@@ -368,7 +378,10 @@ void GUI::drawEditor()
 	drawDivider(ImVec2(l_canvasStart - GAP, l_top), ImVec2(GAP, l_height));
 
 	l_startPart("Nodes", l_canvasStart, l_top, l_canvasEnd - l_canvasStart, l_height);
-	NodeEditor::getSingleton()->draw();
+	if (!CodeEditor::draw())
+	{
+		NodeEditor::getSingleton()->draw();
+	}
 	ImGui::EndChild();
 
 	const ImVec2 l_panel(l_isNarrow ? GAP : l_canvasEnd + GAP, l_isNarrow ? l_top + l_pictureHeight + GAP : l_top);

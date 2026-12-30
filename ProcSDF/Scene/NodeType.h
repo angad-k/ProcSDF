@@ -33,8 +33,11 @@ struct NodeType
 	// In how many places a transform may look for the shape that goes in, for instance for every copy that it makes.
 	// 0 when it only moves the position. The others can also change the distance. See transforms.fs.
 	int m_lookups = 0;
-	// Whether its function comes from a GLSL file that someone opened.
+	// Whether its function is code that people wrote themselves. That may want its parameters as other types.
 	bool m_isCustom = false;
+	std::vector<std::string> m_argumentTypes;
+	// Whether the function only knows a flat shape. The last parameter is its depth then.
+	bool m_isFlat = false;
 	// Whether nodes have a text. Their function then gets its place in the TextAtlas before the parameters.
 	bool m_hasText = false;
 };
@@ -45,5 +48,5 @@ typedef std::shared_ptr<const NodeType> NodeTypePointer;
 const std::vector<NodeTypePointer>& getNodeTypes();
 // nullptr when the app doesn't come with one that has this name.
 NodeTypePointer findNodeType(const std::string& p_name);
-// Reads the comments at the top of a GLSL file. nullptr when they don't describe a node.
+// Finds out what someone's own code is for. nullptr when it doesn't make a node.
 NodeTypePointer makeCustomNodeType(const std::string& p_code);

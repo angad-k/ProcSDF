@@ -3,6 +3,13 @@
 #include "Rendering/TextAtlas.h"
 #include "Scene/Extent.h"
 
+void Node::changeType(const NodeTypePointer& p_type)
+{
+	m_parameters = takeOverValues(p_type->m_parameters, m_parameters, m_type->m_parameters);
+	m_inputs.resize(p_type->m_inputs.size(), nullptr);
+	m_type = p_type;
+}
+
 std::string Node::getVariableName() const
 {
 	return ShaderGenerator::toIdentifier(m_type->m_name + "_" + std::to_string(m_ID));

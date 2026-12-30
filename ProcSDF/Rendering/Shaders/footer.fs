@@ -269,7 +269,12 @@ vec3 get_light(in vec3 origin, in vec3 direction)
                 bool is_metal = made_of.kind == METAL;
                 bool is_glass = HAS_GLASS && made_of.kind == GLASS;
                 float shine = made_of.roughness;
-                vec3 color = to_linear(made_of.color);
+                vec3 color = made_of.color;
+                if(HAS_PATTERN)
+                {
+                    color = clamp(get_pattern(object, origin, color), 0.0, 1.0);
+                }
+                color = to_linear(color);
                 ratio = float(is_glass)*mix(made_of.ior, 1.0/made_of.ior, is_front);
                 scattered = color*float(!is_metal && !is_glass);
                 from_front = mix(vec3(0.04*float(made_of.kind == SHINY) + shine*shine*float(is_ground)), color, bvec3(is_metal));
