@@ -8,6 +8,7 @@
 #include "Common/ShareLink.h"
 #include "GUI/GUI.h"
 #include "GUI/Inspector.h"
+#include "GUI/ItemFinder.h"
 #include "Rendering/Renderer.h"
 #include "Rendering/ShaderGenerator.h"
 #include "Scene/Scene.h"
@@ -152,6 +153,18 @@ EMSCRIPTEN_KEEPALIVE void procsdf_move_camera(float p_orbitX, float p_orbitY, fl
 EMSCRIPTEN_KEEPALIVE void procsdf_wake_up()
 {
 	GUI::getSingleton()->keepAwake();
+}
+
+// Where something can be seen on the screen, for the tests. Needs a frame before the first answer.
+EMSCRIPTEN_KEEPALIVE const char* procsdf_find(const char* p_label)
+{
+	GUI::getSingleton()->keepAwake();
+	return toPage(ItemFinder::find(p_label));
+}
+
+EMSCRIPTEN_KEEPALIVE const char* procsdf_list_items()
+{
+	return toPage(ItemFinder::list());
 }
 
 EMSCRIPTEN_KEEPALIVE const char* procsdf_status()

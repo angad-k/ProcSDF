@@ -16,6 +16,7 @@
 #include "Common/logger.h"
 #include "GUI/Fonts.h"
 #include "GUI/Inspector.h"
+#include "GUI/ItemFinder.h"
 #include "GUI/NodeEditor.h"
 #include "Common/Timeline.h"
 #include "Rendering/Renderer.h"
@@ -186,6 +187,7 @@ void GUI::setupFrame()
 
 	ImGui_ImplOpenGL3_NewFrame();
 	ImGui_ImplGlfw_NewFrame();
+	ItemFinder::startFrame();
 	ImGui::NewFrame();
 
 	ImGui::SetNextWindowPos(ImVec2(0.0f, 0.0f));

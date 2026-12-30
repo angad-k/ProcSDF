@@ -25,6 +25,7 @@ add_executable(ProcSDF
 	ProcSDF/GUI/Fonts.cpp
 	ProcSDF/GUI/GUI.cpp
 	ProcSDF/GUI/Inspector.cpp
+	ProcSDF/GUI/ItemFinder.cpp
 	ProcSDF/GUI/NodeEditor.cpp
 	ProcSDF/GUI/ParameterEditor.cpp
 	ProcSDF/Rendering/Camera.cpp
@@ -72,7 +73,7 @@ if(EMSCRIPTEN)
 	set_target_properties(ProcSDF PROPERTIES OUTPUT_NAME procsdf SUFFIX .js)
 
 	find_program(NODE_EXECUTABLE node REQUIRED NO_CMAKE_FIND_ROOT_PATH)
-	file(GLOB WEB_FILES CONFIGURE_DEPENDS ${PROJECT_SOURCE_DIR}/web/*)
+	file(GLOB WEB_FILES LIST_DIRECTORIES false CONFIGURE_DEPENDS ${PROJECT_SOURCE_DIR}/web/*)
 	add_custom_command(
 		OUTPUT ${PROJECT_BINARY_DIR}/site/index.html
 		COMMAND ${NODE_EXECUTABLE} ${PROJECT_SOURCE_DIR}/web/build-site.mjs $<TARGET_FILE_DIR:ProcSDF> ${PROJECT_BINARY_DIR}/site
