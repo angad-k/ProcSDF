@@ -14,6 +14,7 @@
 #include "GUI/ItemFinder.h"
 #include "GUI/NodeEditor.h"
 #include "GUI/Theme.h"
+#include "GUI/VideoDialog.h"
 #include "Rendering/Renderer.h"
 #include "Rendering/ShaderGenerator.h"
 #include "Scene/Scene.h"
@@ -361,7 +362,8 @@ void PictureView::draw(const ImVec2& p_size, float p_pixelScale, float p_roundin
 
 	ImDrawList* l_drawList = ImGui::GetWindowDrawList();
 	const ImTextureID l_texture = (ImTextureID)(intptr_t)l_renderer->getRenderTexture();
-	if (l_renderer->isExporting())
+	const bool l_isExporting = l_renderer->isExporting() || VideoDialog::isOpen();
+	if (l_isExporting)
 	{
 		// What is being exported can have another shape than this.
 		const float l_scale = std::min(p_size.x / l_renderer->getWidth(), p_size.y / l_renderer->getHeight());
@@ -374,7 +376,7 @@ void PictureView::draw(const ImVec2& p_size, float p_pixelScale, float p_roundin
 		l_drawList->AddImageRounded(l_texture, l_rect.Min, l_rect.Max, ImVec2(0.0f, 1.0f), ImVec2(1.0f, 0.0f), IM_COL32_WHITE, p_rounding, p_corners);
 	}
 	const GUI* l_gui = GUI::getSingleton();
-	if (!l_renderer->isExporting() && !l_gui->isSceneOnly() && !l_gui->isEditorHidden())
+	if (!l_isExporting && !l_gui->isSceneOnly() && !l_gui->isEditorHidden())
 	{
 		handleSelection(l_rect, l_isMovingHandle);
 	}

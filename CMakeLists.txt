@@ -24,6 +24,7 @@ add_executable(ProcSDF
 	ProcSDF/Common/ProjectSaver.cpp
 	ProcSDF/Common/ShareLink.cpp
 	ProcSDF/Common/Timeline.cpp
+	ProcSDF/Common/VideoFile.cpp
 	ProcSDF/Common/WebInterface.cpp
 	ProcSDF/Common/WindowsInterface.cpp
 	ProcSDF/GUI/AddMenu.cpp

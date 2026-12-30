@@ -368,6 +368,7 @@ static void drawShortcuts()
 	drawShortcut("Look around", "Drag");
 	drawShortcut("Move sideways", "Right button or Shift");
 	drawShortcut("Get closer", "Wheel");
+	drawShortcut("Play and pause", "Space");
 	ImGui::Dummy(ImVec2(0.0f, 6.0f));
 	theme::heading("Everything");
 	drawShortcut("Undo", GUI::getShortcut("Z"));

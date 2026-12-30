@@ -17,8 +17,10 @@
 #include "Common/Timeline.h"
 #include "GUI/CodeEditor.h"
 #include "GUI/Dialogs.h"
+#include "GUI/Field.h"
 #include "GUI/Inspector.h"
 #include "GUI/ItemFinder.h"
+#include "GUI/MotionCard.h"
 #include "GUI/NodeEditor.h"
 #include "GUI/PictureView.h"
 #include "GUI/PlayBar.h"
@@ -227,7 +229,7 @@ void GUI::handleShortcuts()
 	{
 		return;
 	}
-	if (ImGui::IsKeyPressed(ImGuiKey_Escape, false))
+	if (ImGui::IsKeyPressed(ImGuiKey_Escape, false) && !field::isDragging() && !MotionCard::close())
 	{
 		if (CodeEditor::isOpen() && !m_isEditorHidden)
 		{

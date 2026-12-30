@@ -6,6 +6,7 @@
 #include "Common/ProjectSaver.h"
 #include "Common/Timeline.h"
 #include "GUI/GUI.h"
+#include "GUI/VideoDialog.h"
 #include "Rendering/Renderer.h"
 #include "Rendering/ShaderGenerator.h"
 #include "Scene/Scene.h"
@@ -40,7 +41,9 @@ static void drawFrame()
 		ShaderGenerator::getSingleton()->generate();
 		Renderer::getSingleton()->setShader(ShaderGenerator::getSingleton()->getShader());
 	}
-	Renderer::getSingleton()->draw(l_gui->getRenderWidth(), l_gui->getRenderHeight());
+	int l_width = l_gui->getRenderWidth(), l_height = l_gui->getRenderHeight();
+	VideoDialog::changePictureSize(l_width, l_height);
+	Renderer::getSingleton()->draw(l_width, l_height);
 	l_gui->renderFrame();
 }
 
