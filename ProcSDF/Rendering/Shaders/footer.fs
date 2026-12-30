@@ -8,16 +8,15 @@ R""(
 const int MARCHING = 0; // follows a ray to the next surface
 const int PROBING = 1; // looks around from a point on that surface
 const int SHADOWING = 2; // finds out what is between that point and a lamp
+const int WAITING = 3; // goes on with the next lamp
 
-// The first probes find out where the surface faces. Those with numbers from here on are for how big a lamp is,
-const int SIZE_PROBES = 4;
-// and these are for how much is around the point.
-const int OPENNESS_PROBES = 7;
-const int PROBES_END = 12;
+// The first probes find out where the surface faces. Those with numbers from here on are for how much is around it.
+const int OPENNESS_PROBES = 4;
+const int PROBES_END = 9;
 
 // Everything that shines is a lamp: first the objects, then the sun. The preview only looks at the first few objects.
 const int SUN = LIGHTS + 1;
-const int PREVIEW_LIGHTS = 4;
+const int PREVIEW_LIGHTS = 6;
 
 // So that nothing can keep a graphics card busy for too long.
 const int MAXIMUM_TURNS = 3000;
@@ -57,11 +56,14 @@ vec3 get_light(in vec3 origin, in vec3 direction)
     vec3 lamp_light = vec3(0.0);
     float lamp_size = sun_size;
     float visibility = 1.0;
-    // For lamps that are objects.
+    // For lamps that are objects. A surface is shaded when only the light of more lamps is missing.
     bool is_shaded = false;
-    vec3 lamp_slope = vec3(0.0);
-    float lamp_distance = 0.0;
-    float lamp_growth = 0.0;
+    int lamp_object = 0;
+    // How much light all of them give to the last surface.
+    float all_lamps = 0.0;
+    // How likely that surface was to send the ray where it goes. It already got the light of the lamps, so if the ray
+    // meets one by chance, that only counts in part. 0 if it counts in full, and -1 if it doesn't count.
+    float likely = 0.0;
     // For glass in front of a lamp.
     int last_medium = 0;
     float last_glass_distance = 0.0;
@@ -96,20 +98,14 @@ vec3 get_light(in vec3 origin, in vec3 direction)
         float height = 0.2*(travelled_before + travelled)*part*part;
         if(mode == PROBING)
         {
-            vec3 way = mix(close*corner, height*normal, bvec3(probe >= OPENNESS_PROBES));
-            if(HAS_LIGHT && probe >= SIZE_PROBES && probe < OPENNESS_PROBES)
-            {
-                float angle = 2.0943951*float(probe);
-                way = lamp_distance*turn_to(vec3(cos(angle), sin(angle), 0.0), -normalize(lamp_slope));
-            }
-            position += way;
+            position += mix(close*corner, height*normal, bvec3(probe >= OPENNESS_PROBES));
         }
 
-        surroundings_info around = get_surroundings(position, inside, lamp);
+        surroundings_info around = get_surroundings(position, inside, !u_is_preview || mode != MARCHING || likely == 0.0);
         bool is_at_glass = HAS_GLASS && around.glass_distance < around.solid_distance;
         float dist = min(around.solid_distance, around.glass_distance);
         // Whether everything about a point is known, and whether nothing is left to do there.
-        bool is_ready = false;
+        bool is_ready = HAS_LIGHT && mode == WAITING;
         bool is_done = false;
         int tinted_by = 0;
         float tinted_way = 0.0;
@@ -129,18 +125,14 @@ vec3 get_light(in vec3 origin, in vec3 direction)
                 normal = vec3(0.0, float(!is_close), 0.0);
                 openness = 1.0;
                 // The ground needs no probes, except for how much is around it.
-                probe = int(!is_close && !HAS_LIGHT)*(u_is_preview ? OPENNESS_PROBES : PROBES_END);
+                probe = int(!is_close)*(u_is_preview ? OPENNESS_PROBES : PROBES_END);
                 is_ready = !is_close && (probe == PROBES_END || end >= u_quality_distance);
                 tinted_by = around.medium;
                 tinted_way = travelled;
                 if(HAS_LIGHT)
                 {
-                    // The preview goes through all lamps, the other picture picks one of the objects for every surface.
-                    lamp = u_is_preview ? 1 : 1 + int(get_random_pair().x*float(LIGHTS));
+                    lamp = 1;
                     is_shaded = false;
-                    lamp_slope = vec3(0.0);
-                    lamp_distance = 0.0;
-                    lamp_growth = 0.0;
                 }
                 if(u_picked_pixel.z > 0.5)
                 {
@@ -156,16 +148,10 @@ vec3 get_light(in vec3 origin, in vec3 direction)
         }
         else if(mode == PROBING)
         {
-            if(probe < SIZE_PROBES)
+            if(probe < OPENNESS_PROBES)
             {
                 float outside = mix(1.0, -1.0, (is_at_glass && around.medium == around.glass_index) || (HAS_CUSTOM && inside != 0));
-                normal += corner*(outside*dist*float(object != 0 && !is_shaded));
-                lamp_slope += corner*around.lamp_distance;
-                lamp_distance += 0.25*around.lamp_distance;
-            }
-            else if(HAS_LIGHT && probe < OPENNESS_PROBES)
-            {
-                lamp_growth += (around.lamp_distance - lamp_distance)/3.0;
+                normal += corner*(outside*dist);
             }
             else
             {
@@ -174,22 +160,28 @@ vec3 get_light(in vec3 origin, in vec3 direction)
             }
 
             probe++;
-            if(probe == SIZE_PROBES)
+            if(probe == OPENNESS_PROBES)
             {
                 normal = normalize(normal);
-                probe += int(lamp == SUN || !HAS_LIGHT)*(OPENNESS_PROBES - SIZE_PROBES);
+                probe = u_is_preview ? OPENNESS_PROBES : PROBES_END;
             }
-            probe += int(probe == OPENNESS_PROBES && (!u_is_preview || is_shaded))*(PROBES_END - OPENNESS_PROBES);
             is_ready = probe == PROBES_END;
         }
-        else
+        else if(!HAS_LIGHT || mode == SHADOWING)
         {
             // The preview finds out how much of the lamp can be seen past what is in the way, from 1 for all of it to -1
             // for nothing (after Sebastian Aaltonen and Inigo Quilez). Otherwise this is a ray to one place on the lamp.
+            bool is_blocked = around.solid_distance < min(close, 0.25*travelled);
             float wide = lamp_size*travelled;
-            float seen = mix(1.0 - 2.0*float(around.solid_distance < min(close, 0.25*travelled)), around.solid_distance/max(wide, 1e-9), u_is_preview);
-            visibility = max(min(visibility, mix(seen, 1.0, HAS_LIGHT && around.solid_distance == around.lamp_distance)), -1.0);
+            if(HAS_LIGHT)
+            {
+                // What is as far away as the lamp could also be behind it.
+                wide = min(wide, max(end - travelled, close));
+            }
+            visibility = max(min(visibility, mix(1.0 - 2.0*float(is_blocked), around.solid_distance/max(wide, 1e-9), u_is_preview)), -1.0);
             float stride = mix(around.solid_distance, max(abs(around.solid_distance), 0.3*wide), u_is_preview);
+            int before = last_medium;
+            tinted_way = glass_way;
             if(HAS_GLASS)
             {
                 // Glass lets sunlight through and gives it its color. Real glass also bends it towards the middle of its
@@ -197,8 +189,6 @@ vec3 get_light(in vec3 origin, in vec3 direction)
                 stride = min(stride, max(around.glass_distance, 2.0*close));
                 float straight = clamp((last_glass_distance + around.glass_distance)/last_stride, 0.0, 1.0);
                 lamp_light *= mix(1.0, mix(0.3, 1.3, straight*straight), around.medium != 0 && last_medium == 0 && steps > 0);
-                tinted_by = last_medium*int(around.medium == 0);
-                tinted_way = glass_way;
                 glass_way = (glass_way + stride)*float(around.medium != 0);
                 last_medium = around.medium;
                 last_glass_distance = around.glass_distance;
@@ -207,6 +197,12 @@ vec3 get_light(in vec3 origin, in vec3 direction)
             travelled += stride;
             steps++;
             is_done = visibility <= -1.0 || travelled > end || steps >= int(u_quality_steps);
+            tinted_by = before*int(around.medium == 0 || is_done);
+            if(HAS_LIGHT && is_done && lamp != SUN && !u_is_preview)
+            {
+                // It only counts if this is where the ray ended.
+                visibility = mix(-1.0, 1.0, is_blocked && around.solid_index == lamp_object);
+            }
         }
 
         if(HAS_GLASS && tinted_by != 0)
@@ -218,29 +214,22 @@ vec3 get_light(in vec3 origin, in vec3 direction)
 
         if(is_ready)
         {
-            // First of all, where the lamp is and how big it looks from here.
-            vec3 to_lamp = sun_direction;
-            lamp_size = sun_size;
-            lamp_light = sun_light;
-            float lamp_end = u_quality_distance;
-            if(HAS_LIGHT && lamp != SUN)
-            {
-                // An object is taken for a ball whose distance grows just as much to the sides.
-                to_lamp = -normalize(lamp_slope);
-                lamp_distance = max(lamp_distance, close);
-                float growth = max(lamp_growth, 0.001*lamp_distance);
-                lamp_size = clamp(1.0 - lamp_distance/max(0.5*(lamp_distance*lamp_distance/growth - growth), lamp_distance), 0.001, 1.0);
-                lamp_light = lamp_size*lamp_size*get_shine(get_material(get_lamp_object(lamp)));
-                lamp_end = 0.9*lamp_distance;
-            }
-
+            // How likely this surface sends light on like chalk and like a mirror, apart from the direction.
+            vec2 chances = vec2(0.0);
             if(!is_shaded)
             {
                 material_info made_of = get_material(object);
                 bool is_lost = object == 0 && end >= u_quality_distance;
                 if(HAS_LIGHT && made_of.kind == LIGHT)
                 {
-                    light += weight*get_shine(made_of);
+                    // The more likely it was that the last surface looked for light in this direction anyway, the less this
+                    // counts (the balance heuristic by Eric Veach).
+                    lamp_info shining = get_lamp(object);
+                    vec3 place = origin - shining.center;
+                    float planned = get_brightness(shining)*get_box_density(place, shining.reach, get_sides(place, shining.reach), direction)/max(all_lamps, 1e-9);
+                    float share = mix(max(likely, 0.0)/max(max(likely, 0.0) + planned, 1e-9), 1.0, likely == 0.0);
+                    // It stays as bright as it is behind a piece of glass, which has two surfaces.
+                    light += get_limited(weight*share*get_shine(made_of.color, made_of.energy), bounces - int(likely == 0.0));
                     break;
                 }
                 if(object == 0)
@@ -275,11 +264,15 @@ vec3 get_light(in vec3 origin, in vec3 direction)
                 from_front = mix(vec3(0.04*float(made_of.kind == SHINY) + shine*shine*float(is_ground)), color, bvec3(is_metal));
                 along = mix(float(made_of.kind != MATTE && made_of.kind != CUSTOM), sqrt(shine), is_ground);
                 spread = mix(made_of.roughness*made_of.roughness, 0.1*(1.0 - shine), is_ground);
+                if(HAS_LIGHT && !u_is_preview)
+                {
+                    spread = max(spread, blur);
+                }
 
                 vec3 ambient = get_sky_light(facing);
                 vec2 chance = get_random_pair();
                 vec3 facet = facing;
-                if(spread > 0.0005 && !u_is_preview)
+                if(spread > SMOOTH && !u_is_preview)
                 {
                     facet = get_facet(facing, -direction, spread, get_random_pair());
                 }
@@ -308,6 +301,7 @@ vec3 get_light(in vec3 origin, in vec3 direction)
                     goes_through = dot(next_direction, facing) < 0.0;
                     weight *= scattered;
                     scattered = vec3(0.0);
+                    likely = 0.0;
                 }
                 else if(u_is_preview)
                 {
@@ -328,6 +322,8 @@ vec3 get_light(in vec3 origin, in vec3 direction)
                             *get_far_light(mix(next_direction, mirrored, bvec3(is_front_of_glass)), sun_width*float(!is_front_of_glass), 1.0);
                     }
                     weight = further*(1.0 - blurred);
+                    // Lamps get a soft highlight instead, and then the ray looks past them.
+                    likely = float(spread > 0.02 && !goes_through);
                 }
                 else
                 {
@@ -347,25 +343,18 @@ vec3 get_light(in vec3 origin, in vec3 direction)
                         weight *= scattered*(1.0 - reflected)/(1.0 - share);
                         blur = 0.6;
                         sun_width = 0.0;
-                        if(HAS_LIGHT && dot(facing, to_lamp) > -lamp_size)
-                        {
-                            // Half of these rays go to the lamp, because by chance they would rarely find it. They count for
-                            // as much less as they are more likely now.
-                            vec2 place = get_random_pair();
-                            float wide = min(1.1*lamp_size + 0.02, 1.0);
-                            float edge = sqrt(1.0 - wide*wide);
-                            float cosine = mix(1.0, edge, place.x);
-                            float angle = 2.0*PI*place.y;
-                            vec3 at_lamp = turn_to(vec3(sqrt(1.0 - cosine*cosine)*vec2(cos(angle), sin(angle)), cosine), to_lamp);
-                            next_direction = mix(next_direction, at_lamp, bvec3(chance.x - share < 0.5*(1.0 - share)));
-                            float by_chance = max(dot(next_direction, facing), 0.0)/PI;
-                            float by_lamp = 0.5/(PI*(1.0 - edge))*step(edge, dot(next_direction, to_lamp));
-                            weight *= by_chance/max(0.5*(by_chance + by_lamp), 1e-6);
-                        }
                     }
                     // Light that a rough surface sends into itself bounces off it once more.
                     float side = dot(next_direction, facing);
                     next_direction -= 2.0*side*float((side < 0.0) != goes_through)*facing;
+                    if(HAS_LIGHT)
+                    {
+                        // Glass lets the light of lamps through already, see above. So behind it a lamp only counts if nothing
+                        // but glass and mirrors was in between.
+                        chances = vec2((1.0 - share)*float(!is_glass)/PI, share*float(spread > SMOOTH));
+                        likely = mix(get_likelihood(chances, facing, -direction, spread, next_direction)*float(spread > SMOOTH || !is_mirrored),
+                            -float(likely != 0.0), is_glass && (goes_through || !is_front));
+                    }
                     // Rays that hardly matter anymore stop at random, and the others count for them.
                     float survival = mix(1.0, min(2.0*get_strongest(weight), 1.0), bounces > 3);
                     weight *= float(chance.y < survival)/max(survival, 1e-6);
@@ -383,54 +372,112 @@ vec3 get_light(in vec3 origin, in vec3 direction)
                     has_next = false;
                 }
                 next_inside = object*int(HAS_CUSTOM && made_of.kind == CUSTOM && goes_through == is_front);
+            }
 
-                if(HAS_LIGHT && !u_is_preview)
+            // Where the lamp is, how big it looks from here and how bright it is.
+            vec2 chance = get_random_pair();
+            float angle = 2.0*PI*chance.y;
+            vec3 to_lamp = sun_direction;
+            lamp_size = sun_size;
+            lamp_light = sun_light;
+            direction = mix(normalize(turn_to(vec3(lamp_size*sqrt(chance.x)*vec2(cos(angle), sin(angle)), 1.0), to_lamp)), to_lamp, bvec3(u_is_preview));
+            end = u_quality_distance;
+            if(HAS_LIGHT && lamp != SUN)
+            {
+                // The preview goes through the lamps one by one, the other picture picks one of them.
+                float pick = get_random_pair().x;
+                int picked = lamp;
+                if(LIGHTS > 1 && !u_is_preview)
                 {
-                    lamp = SUN;
-                    to_lamp = sun_direction;
-                    lamp_size = sun_size;
-                    lamp_light = sun_light;
-                    lamp_end = u_quality_distance;
+                    picked = pick_lamp(origin, pick, all_lamps);
+                }
+                lamp_object = get_lamp_object(picked);
+                lamp_info shining = get_lamp(lamp_object);
+                vec3 place = origin - shining.center;
+                vec3 sides = get_sides(place, shining.reach);
+                float covered = sides.x + sides.y + sides.z;
+                lamp_light = get_shine(shining.color, shining.energy);
+                if(u_is_preview)
+                {
+                    // A disc that covers as much as its sides, or inside of the box one all around.
+                    bool is_inside = all(lessThan(abs(place), shining.reach));
+                    float part = mix(min(covered/(2.0*PI), 1.0), 1.0, is_inside);
+                    float ball = length(shining.reach.yzx*shining.reach.zxy*normalize(place))/dot(place, place);
+                    lamp_size = sqrt(clamp(mix(part*(2.0 - part)*shining.fill, ball, shining.fill < 0.0), 1e-6, 1.0));
+                    lamp_light *= lamp_size*lamp_size;
+                    to_lamp = normalize(mix(0.5*clamp(place, -shining.reach, shining.reach) - place, facing, bvec3(is_inside)));
+                    direction = to_lamp;
+                    vec3 ways = get_ways(place, shining.reach, direction);
+                    end = 0.95*max(ways.x, max(ways.y, ways.z));
+                    // Its light also gets around once more, from everything that it shines on.
+                    light += arrival_weight*scattered*BOUNCED_LIGHT*openness*lamp_light;
+                }
+                else
+                {
+                    // A ray to a random place on its box. It counts for as much less as such rays are likely.
+                    vec3 way = get_place_on_box(place, shining.reach, sides, pick, chance) - place;
+                    direction = normalize(way);
+                    to_lamp = direction;
+                    end = length(way) + 2.0*length(shining.reach);
+                    all_lamps = mix(all_lamps, get_brightness(shining)*covered, LIGHTS == 1);
+                    float planned = get_brightness(shining)*get_box_density(place, shining.reach, sides, direction)/max(all_lamps, 1e-9);
+                    lamp_light *= float(covered > 0.0)/(PI*max(planned + get_likelihood(chances, facing, -arrival, spread, direction), 1e-9));
                 }
             }
 
             // How much of the lamp's light this surface sends to where the ray came from, if nothing is in the way.
-            vec2 chance = get_random_pair();
-            float angle = 2.0*PI*chance.y;
-            direction = mix(normalize(turn_to(vec3(lamp_size*sqrt(chance.x)*vec2(cos(angle), sin(angle)), 1.0), to_lamp)), to_lamp, bvec3(u_is_preview));
             float to_side = dot(facing, direction);
             // It can also be partly behind the surface.
             float to_part = 0.25*(max(to_side, -lamp_size) + lamp_size)*(max(to_side, -lamp_size) + lamp_size)/lamp_size;
             to_side = mix(max(to_side, 0.0), to_part, u_is_preview && to_side < lamp_size)*float(ratio <= 1.0);
             vec3 reflected = get_reflection(dot(normalize(to_lamp - arrival), to_lamp), from_front, along, ratio);
-            float highlight = get_highlight(facing, -arrival, max(spread, blur), to_lamp, lamp_size)*float(to_side > 0.0);
-            highlight *= mix(1.0, blurred, HAS_LIGHT && lamp != SUN && ratio == 0.0);
+            // A lamp that isn't a point makes its reflection wider too.
+            float wide = max(spread, blur);
+            wide = min(sqrt(wide*wide + 0.25*lamp_size*lamp_size) + 0.01, 1.0);
+            float shown = 1.0;
+            if(HAS_LIGHT && lamp != SUN)
+            {
+                // The next ray sees the lamp in a clear mirror image already.
+                shown = mix(float(spread > SMOOTH), mix(1.0, likely, ratio == 0.0), u_is_preview);
+                wide = mix(max(spread, SMOOTH), wide, u_is_preview);
+            }
+            float highlight = shown*get_highlight(facing, -arrival, wide, to_lamp)*float(to_side > 0.0);
             lamp_light *= arrival_weight*(scattered*(1.0 - reflected)*to_side + reflected*highlight);
 
             mode = SHADOWING;
             inside = 0;
-            end = lamp_end;
             travelled = 2.0*close/max(to_side, 0.05);
             steps = 0;
             visibility = 1.0;
             last_medium = 0;
             glass_way = 0.0;
             is_done = get_strongest(lamp_light) <= 0.002;
+            if(HAS_LIGHT && !u_is_preview)
+            {
+                // Faint light isn't worth a ray every time, so the rays that look for it count for the others too.
+                float needed = min(10.0*u_camera_exposure*get_strongest(lamp_light), 1.0);
+                is_done = get_random_pair().x >= needed;
+                lamp_light *= float(!is_done)/max(needed, 1e-6);
+            }
         }
 
         if(is_done)
         {
-            light += lamp_light*(0.25*(1.0 + visibility)*(1.0 + visibility)*(2.0 - visibility));
-            steps = 0;
-            if(HAS_LIGHT && lamp < SUN)
+            lamp_light *= 0.25*(1.0 + visibility)*(1.0 + visibility)*(2.0 - visibility);
+            bool has_more_lamps = false;
+            if(HAS_LIGHT)
             {
-                lamp = lamp >= PREVIEW_LIGHTS ? SUN : lamp + 1;
-                mode = PROBING;
-                probe = int(lamp == SUN)*(PROBES_END - 1);
+                lamp_light = get_limited(lamp_light, bounces);
+                bool was_sun = lamp == SUN;
+                lamp = u_is_preview && lamp < min(LIGHTS, PREVIEW_LIGHTS) ? lamp + 1 : SUN;
+                has_more_lamps = !was_sun && (lamp != SUN || u_sun_strength > 0.0);
+            }
+            light += lamp_light;
+            steps = 0;
+            if(HAS_LIGHT && has_more_lamps)
+            {
+                mode = WAITING;
                 travelled = 0.0;
-                lamp_slope = vec3(0.0);
-                lamp_distance = 0.0;
-                lamp_growth = 0.0;
             }
             else
             {
