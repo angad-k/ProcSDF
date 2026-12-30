@@ -11,6 +11,7 @@
 #include "GUI/GUI.h"
 #include "Rendering/Renderer.h"
 #include "Rendering/ShaderGenerator.h"
+#include "Rendering/TextAtlas.h"
 #include "Scene/Extent.h"
 #include "Scene/Scene.h"
 
@@ -220,8 +221,8 @@ void MeshExporter::cancel()
 {
 	m_stage = Stage::IDLE;
 	m_progress = 0.0f;
-	release(m_uniforms, m_objects, m_materials, m_answers, m_answerBytes, m_items, m_distances, m_blockNumbers, m_blocks, m_edges, m_surface,
-		m_quads, m_turnedSides, m_places, m_normals, m_cornerObjects, m_order, m_file);
+	release(m_uniforms, m_texts, m_objects, m_materials, m_answers, m_answerBytes, m_items, m_distances, m_blockNumbers, m_blocks, m_edges, m_surface,
+		m_quads, m_turnedSides, m_places, m_normals, m_cornerObjects, m_colors, m_colorCorners, m_order, m_file);
 	glDeleteTextures(1, &m_itemTexture);
 	glDeleteTextures(1, &m_answerTexture);
 	glDeleteFramebuffers(1, &m_framebuffer);
@@ -242,6 +243,15 @@ void MeshExporter::update()
 		return;
 	}
 	GUI::getSingleton()->keepAwake();
+	for (const auto& l_text : m_texts)
+	{
+		const Uniform l_place = TextAtlas::getSingleton()->getPlace(l_text.first.m_name, l_text.second);
+		if (m_stage < Stage::SEPARATING && !std::equal(std::begin(l_place.m_values), std::end(l_place.m_values), l_text.first.m_values))
+		{
+			fail("A text has changed, so the export had to stop.");
+			return;
+		}
+	}
 	const double l_end = glfwGetTime() + FRAME_TIME;
 	const Stage l_first = m_stage;
 	do
@@ -271,7 +281,8 @@ void MeshExporter::step()
 	case Stage::MEASURING_BLOCKS: l_setProgress(0.12f, 0.55f, m_items.size() / 4); measureBlocks(); break;
 	case Stage::MEASURING_EDGES: l_setProgress(0.55f, 0.8f, m_edges.size()); measureEdges(); break;
 	case Stage::SEPARATING: l_setProgress(0.8f, 0.83f, m_blocks.size()); separate(); break;
-	case Stage::PLACING_CORNERS: l_setProgress(0.83f, 0.93f, m_blocks.size()); placeCorners(); break;
+	case Stage::PLACING_CORNERS: l_setProgress(0.83f, 0.9f, m_blocks.size()); placeCorners(); break;
+	case Stage::MEASURING_COLORS: l_setProgress(0.9f, 0.93f, m_colorCorners.size()); measureColors(); break;
 	case Stage::WRITING_CORNERS: l_setProgress(0.93f, 0.95f, m_order.size()); writeCorners(); break;
 	case Stage::WRITING_TRIANGLES: l_setProgress(0.95f, 1.0f, m_edges.size()); writeTriangles(); break;
 	}
@@ -284,10 +295,16 @@ void MeshExporter::readScene()
 	const auto l_remember = [&](const std::vector<Uniform>& p_uniforms) {
 		m_uniforms.insert(m_uniforms.end(), p_uniforms.begin(), p_uniforms.end());
 	};
+	TextAtlas* l_atlas = TextAtlas::getSingleton();
+	l_atlas->update();
 	const ExtentMemory l_memory;
 	for (const Node* l_node : l_scene->m_nodes)
 	{
 		l_remember(l_node->getUniforms());
+		if (l_node->m_type->m_hasText)
+		{
+			m_texts.emplace_back(l_atlas->getPlace(l_node->getTextUniformName(), l_node->m_text), l_node->m_text);
+		}
 	}
 	for (const Material* l_material : l_scene->m_materials)
 	{
@@ -307,7 +324,8 @@ void MeshExporter::readScene()
 			l_shape = l_shape->m_inputs[0];
 		}
 		MeshObject l_object;
-		l_object.m_name = (l_shape ? l_shape->m_type->m_label : l_node->m_type->m_label) + " " + std::to_string(l_node->m_ID);
+		l_object.m_name = l_shape && l_shape->m_type->m_hasText && !l_shape->m_text.empty() ? l_shape->m_text
+			: (l_shape ? l_shape->m_type->m_label : l_node->m_type->m_label) + " " + std::to_string(l_node->m_ID);
 
 		const Material* l_source = l_scene->getMaterial(l_node->m_materialID);
 		const auto l_known = std::find_if(m_materials.begin(), m_materials.end(), [&](const MeshMaterial& p_material) { return p_material.m_ID == l_source->m_ID; });
@@ -318,23 +336,37 @@ void MeshExporter::readScene()
 			l_material.m_ID = l_source->m_ID;
 			l_material.m_name = l_source->m_name;
 			l_material.m_kind = l_source->m_type->m_kind;
-			for (const Parameter& l_parameter : l_source->m_parameters)
+			const Uniform l_colors = l_source->getColor().getUniform("");
+			for (int i = 0; i < 3; i++)
 			{
-				const Uniform l_value = l_parameter.getUniform("");
-				if (&l_parameter == &l_source->getColor())
+				// The same as to_linear in colors.fs. Corners have the colors of a pattern.
+				const float l_color = l_material.hasPattern() ? 1.0f : std::min(std::max(l_colors.m_values[i], 0.0f), 1.0f);
+				l_material.m_color[i] = l_color < 0.04045f ? l_color / 12.92f : std::pow((l_color + 0.055f) / 1.055f, 2.4f);
+			}
+			const auto l_getNumber = [&](const std::string& p_key, float p_otherwise) {
+				for (const Parameter& l_parameter : l_source->m_parameters)
 				{
-					for (int i = 0; i < 3; i++)
+					if (l_parameter.m_key == p_key)
 					{
-						// The same as to_linear in colors.fs.
-						const float l_color = std::min(std::max(l_value.m_values[i], 0.0f), 1.0f);
-						l_material.m_color[i] = l_color < 0.04045f ? l_color / 12.92f : std::pow((l_color + 0.055f) / 1.055f, 2.4f);
+						return std::max(l_parameter.getUniform("").m_values[0], 0.0f);
 					}
 				}
-				else if (!l_source->is(MaterialKind::CUSTOM))
-				{
-					float& l_target = l_parameter.m_key == "roughness" ? l_material.m_roughness : l_parameter.m_key == "ior" ? l_material.m_ior : l_material.m_energy;
-					l_target = std::max(l_value.m_values[0], 0.0f);
-				}
+				return p_otherwise;
+			};
+			// Someone's own code can have parameters with any name.
+			if (l_material.hasPattern())
+			{
+				l_material.m_roughness = l_getNumber("surface_shine", 0.0f) > 0.5f ? l_getNumber("surface_roughness", 0.0f) : 1.0f;
+			}
+			else if (l_source->is(MaterialKind::MATTE) || l_source->is(MaterialKind::CUSTOM))
+			{
+				l_material.m_roughness = 1.0f;
+			}
+			else
+			{
+				l_material.m_roughness = l_getNumber("roughness", 1.0f);
+				l_material.m_ior = l_getNumber("ior", 1.0f);
+				l_material.m_energy = l_getNumber("energy", 0.0f);
 			}
 			m_materials.push_back(l_material);
 		}
@@ -433,19 +465,19 @@ void MeshExporter::compile()
 }
 
 // How many items to give to the GPU at once.
-int MeshExporter::getBatch(size_t p_itemCount, bool p_hasEdges) const
+int MeshExporter::getBatch(size_t p_itemCount, ItemKind p_kind) const
 {
-	const int l_room = p_hasEdges ? WIDTH * ITEM_ROWS : WIDTH * ANSWER_ROWS / BLOCK_PIXELS;
-	const int l_affordable = std::max((int)(m_budget / (p_hasEdges ? EDGE_ROUNDS : BLOCK_POINTS)), 1);
+	const int l_room = p_kind == ItemKind::BLOCKS ? WIDTH * ANSWER_ROWS / BLOCK_PIXELS : WIDTH * ITEM_ROWS;
+	const int l_affordable = std::max((int)(m_budget / (p_kind == ItemKind::BLOCKS ? BLOCK_POINTS : EDGE_ROUNDS)), 1);
 	return (int)std::min(p_itemCount - m_next, (size_t)std::min(l_room, l_affordable));
 }
 
-// Asks the shader about some items. The answers stay until the next call: one pixel for every edge, or all distances in
-// a block, x first.
-const float* MeshExporter::measure(const float* p_items, int p_count, bool p_hasEdges)
+// Asks the shader about some items. The answers stay until the next call: all distances in a block, x first, or one pixel
+// for everything else.
+const float* MeshExporter::measure(const float* p_items, int p_count, ItemKind p_kind)
 {
 	const double l_start = glfwGetTime();
-	const int l_pixels = p_hasEdges ? 1 : BLOCK_PIXELS;
+	const int l_pixels = p_kind == ItemKind::BLOCKS ? BLOCK_PIXELS : 1;
 	const int l_rows = (p_count * l_pixels + WIDTH - 1) / WIDTH;
 	const int l_itemRows = (p_count + WIDTH - 1) / WIDTH;
 	std::vector<float> l_items(p_items, p_items + 4 * (size_t)p_count);
@@ -456,6 +488,7 @@ const float* MeshExporter::measure(const float* p_items, int p_count, bool p_has
 	glTexSubImage2D(GL_TEXTURE_2D, 0, 0, 0, WIDTH, l_itemRows, GL_RGBA, GL_FLOAT, l_items.data());
 
 	glUseProgram(m_program);
+	TextAtlas::getSingleton()->bind(m_program);
 	const auto l_getLocation = [&](const char* p_name) { return glGetUniformLocation(m_program, p_name); };
 	const auto l_setVector = [&](const char* p_name, const std::array<double, 3>& p_vector) {
 		glUniform3f(l_getLocation(p_name), (float)p_vector[0], (float)p_vector[1], (float)p_vector[2]);
@@ -463,7 +496,7 @@ const float* MeshExporter::measure(const float* p_items, int p_count, bool p_has
 	glUniform1i(l_getLocation("u_sample"), 0);
 	glUniform1i(l_getLocation("u_mesh_items"), 0);
 	glUniform1i(l_getLocation("u_mesh_pixels"), l_pixels);
-	glUniform1i(l_getLocation("u_mesh_has_edges"), p_hasEdges);
+	glUniform1i(l_getLocation("u_mesh_kind"), (int)p_kind);
 	glUniform1f(l_getLocation("u_mesh_step"), (float)m_step);
 	glUniform1f(l_getLocation("u_mesh_cell"), (float)m_cell);
 	glUniform1f(l_getLocation("u_mesh_nudge"), (float)m_nudge);
@@ -577,8 +610,8 @@ void MeshExporter::findBounds()
 		m_distances.resize((size_t)l_points * l_points * l_points);
 	}
 
-	const int l_count = getBatch(64, false);
-	const float* l_answers = measure(&m_items[4 * m_next], l_count, false);
+	const int l_count = getBatch(64, ItemKind::BLOCKS);
+	const float* l_answers = measure(&m_items[4 * m_next], l_count, ItemKind::BLOCKS);
 	for (int i = 0; i < l_count; i++, m_next++)
 	{
 		for (int j = 0; j < BLOCK_POINTS; j++)
@@ -702,8 +735,8 @@ void MeshExporter::findBlocks()
 {
 	const std::array<int, 3> l_points = { m_blockCounts[0] + 1, m_blockCounts[1] + 1, m_blockCounts[2] + 1 };
 	const size_t l_all = m_items.size() / 4;
-	const int l_count = getBatch(l_all, false);
-	const float* l_answers = measure(&m_items[4 * m_next], l_count, false);
+	const int l_count = getBatch(l_all, ItemKind::BLOCKS);
+	const float* l_answers = measure(&m_items[4 * m_next], l_count, ItemKind::BLOCKS);
 	for (int i = 0; i < l_count; i++, m_next++)
 	{
 		for (int j = 0; j < BLOCK_POINTS; j++)
@@ -768,8 +801,8 @@ void MeshExporter::requestBlock(const std::array<int, 3>& p_place)
 
 void MeshExporter::measureBlocks()
 {
-	const int l_count = getBatch(m_items.size() / 4, false);
-	const float* l_answers = measure(&m_items[4 * m_next], l_count, false);
+	const int l_count = getBatch(m_items.size() / 4, ItemKind::BLOCKS);
+	const float* l_answers = measure(&m_items[4 * m_next], l_count, ItemKind::BLOCKS);
 	for (int i = 0; i < l_count; i++, m_next++)
 	{
 		const float* l_distances = l_answers + 4 * (size_t)BLOCK_PIXELS * i;
@@ -867,8 +900,8 @@ void MeshExporter::measureBlocks()
 
 void MeshExporter::measureEdges()
 {
-	const int l_count = getBatch(m_edges.size(), true);
-	const float* l_answers = measure(&m_items[4 * m_next], l_count, true);
+	const int l_count = getBatch(m_edges.size(), ItemKind::EDGES);
+	const float* l_answers = measure(&m_items[4 * m_next], l_count, ItemKind::EDGES);
 	m_surface.insert(m_surface.end(), l_answers, l_answers + 4 * (size_t)l_count);
 	m_next += l_count;
 	if (m_next == m_edges.size())
@@ -951,6 +984,47 @@ void MeshExporter::placeCorners()
 	}
 	m_next++;
 	if (m_next == m_blocks.size())
+	{
+		startColors();
+	}
+}
+
+// Asks for the colors of all corners that belong to an object with a pattern.
+void MeshExporter::startColors()
+{
+	m_next = 0;
+	for (size_t i = 0; i < m_cornerObjects.size(); i++)
+	{
+		if (m_materials[m_objects[m_cornerObjects[i]].m_material].hasPattern())
+		{
+			m_colorCorners.push_back((uint32_t)i);
+		}
+	}
+	if (m_colorCorners.empty())
+	{
+		startWriting();
+		return;
+	}
+	m_colors.resize(m_places.size());
+	m_stage = Stage::MEASURING_COLORS;
+}
+
+void MeshExporter::measureColors()
+{
+	const int l_count = getBatch(m_colorCorners.size(), ItemKind::COLORS);
+	std::vector<float> l_items;
+	for (int i = 0; i < l_count; i++)
+	{
+		const size_t l_corner = m_colorCorners[m_next + i];
+		l_items.insert(l_items.end(), { m_places[3 * l_corner], m_places[3 * l_corner + 1], m_places[3 * l_corner + 2], (float)(m_cornerObjects[l_corner] + 1) });
+	}
+	const float* l_answers = measure(l_items.data(), l_count, ItemKind::COLORS);
+	for (int i = 0; i < l_count; i++)
+	{
+		std::copy_n(l_answers + 4 * i, 3, m_colors.begin() + 3 * (size_t)m_colorCorners[m_next + i]);
+	}
+	m_next += l_count;
+	if (m_next == m_colorCorners.size())
 	{
 		startWriting();
 	}
@@ -1247,11 +1321,13 @@ void MeshExporter::startWriting()
 		}
 	}
 	std::vector<uint32_t> l_nextCorners;
-	uint32_t l_firstCorner = 0, l_firstQuad = 0;
+	uint32_t l_firstCorner = 0, l_firstColor = 0, l_firstQuad = 0;
 	for (MeshObject& l_object : m_objects)
 	{
 		l_object.m_firstCorner = l_firstCorner;
+		l_object.m_firstColor = l_firstColor;
 		l_object.m_firstQuad = l_firstQuad;
+		l_firstColor += m_materials[l_object.m_material].hasPattern() ? l_object.m_cornerCount : 0;
 		l_nextCorners.push_back(l_firstCorner);
 		l_firstCorner += l_object.m_cornerCount;
 		l_firstQuad += l_object.m_quadCount;
@@ -1262,8 +1338,8 @@ void MeshExporter::startWriting()
 		m_order[i] = l_nextCorners[m_cornerObjects[i]]++;
 	}
 
-	const size_t l_dataSize = 24 * l_cornerCount + 24 * l_quadCount;
-	std::string l_description = describeScene(l_dataSize, l_cornerCount);
+	const size_t l_dataSize = 24 * l_cornerCount + 24 * l_quadCount + 12 * m_colorCorners.size();
+	std::string l_description = describeScene(l_dataSize, l_cornerCount, m_colorCorners.size());
 	l_description.resize((l_description.size() + 3) / 4 * 4, ' ');
 	m_fileStart = 20 + l_description.size() + 8;
 	m_file.reserve(m_fileStart + l_dataSize);
@@ -1280,7 +1356,7 @@ void MeshExporter::startWriting()
 }
 
 // The part of a GLB file that says what is in it.
-std::string MeshExporter::describeScene(size_t p_dataSize, size_t p_cornerCount) const
+std::string MeshExporter::describeScene(size_t p_dataSize, size_t p_cornerCount, size_t p_colorCount) const
 {
 	Json::Value l_root;
 	l_root["asset"]["version"] = "2.0";
@@ -1298,7 +1374,11 @@ std::string MeshExporter::describeScene(size_t p_dataSize, size_t p_cornerCount)
 	const int l_arrayBuffer = 34962, l_elementBuffer = 34963, l_float = 5126, l_unsignedInt = 5125;
 	l_addView(0, 12 * p_cornerCount, l_arrayBuffer);
 	l_addView(12 * p_cornerCount, 12 * p_cornerCount, l_arrayBuffer);
-	l_addView(24 * p_cornerCount, p_dataSize - 24 * p_cornerCount, l_elementBuffer);
+	l_addView(24 * p_cornerCount, p_dataSize - 24 * p_cornerCount - 12 * p_colorCount, l_elementBuffer);
+	if (p_colorCount > 0)
+	{
+		l_addView(p_dataSize - 12 * p_colorCount, 12 * p_colorCount, l_arrayBuffer);
+	}
 
 	const auto l_addAccessor = [&](int p_view, size_t p_offset, size_t p_count, const char* p_type, int p_componentType) -> Json::Value& {
 		Json::Value l_accessor;
@@ -1332,8 +1412,7 @@ std::string MeshExporter::describeScene(size_t p_dataSize, size_t p_cornerCount)
 			}
 			l_surface["baseColorFactor"].append(1.0f);
 			l_surface["metallicFactor"] = l_source.m_kind == MaterialKind::METAL ? 1.0f : 0.0f;
-			const bool l_isPolished = l_source.m_kind == MaterialKind::SHINY || l_source.m_kind == MaterialKind::METAL || l_source.m_kind == MaterialKind::GLASS;
-			l_surface["roughnessFactor"] = l_isPolished ? std::min(l_source.m_roughness, 1.0f) : 1.0f;
+			l_surface["roughnessFactor"] = std::min(l_source.m_roughness, 1.0f);
 			if (l_source.m_kind == MaterialKind::GLASS)
 			{
 				l_material["extensions"][l_extensions[0]]["transmissionFactor"] = 1.0f;
@@ -1367,6 +1446,11 @@ std::string MeshExporter::describeScene(size_t p_dataSize, size_t p_cornerCount)
 		l_addAccessor(2, 24 * (size_t)l_object.m_firstQuad, 6 * (size_t)l_object.m_quadCount, "SCALAR", l_unsignedInt);
 
 		Json::Value l_primitive;
+		if (m_materials[l_object.m_material].hasPattern())
+		{
+			l_addAccessor(3, 12 * (size_t)l_object.m_firstColor, l_object.m_cornerCount, "VEC3", l_float);
+			l_primitive["attributes"]["COLOR_0"] = l_firstAccessor + 3;
+		}
 		l_primitive["attributes"]["POSITION"] = l_firstAccessor;
 		l_primitive["attributes"]["NORMAL"] = l_firstAccessor + 1;
 		l_primitive["indices"] = l_firstAccessor + 2;
@@ -1405,6 +1489,12 @@ void MeshExporter::writeCorners()
 	{
 		std::memcpy(&m_file[m_fileStart + 12 * (size_t)m_order[m_next]], &m_places[3 * m_next], 12);
 		std::memcpy(&m_file[m_fileStart + 12 * (m_order.size() + m_order[m_next])], &m_normals[3 * m_next], 12);
+		const MeshObject& l_object = m_objects[m_cornerObjects[m_next]];
+		if (m_materials[l_object.m_material].hasPattern())
+		{
+			const size_t l_color = l_object.m_firstColor + m_order[m_next] - l_object.m_firstCorner;
+			std::memcpy(&m_file[m_file.size() - 12 * (m_colorCorners.size() - l_color)], &m_colors[3 * m_next], 12);
+		}
 	}
 	if (m_next == m_order.size())
 	{

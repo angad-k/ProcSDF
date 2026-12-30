@@ -12,7 +12,8 @@ enum class MaterialKind
 	METAL,
 	GLASS,
 	LIGHT,
-	CUSTOM
+	PATTERN, // matte or shiny, with a color for every place that someone's own code gives it
+	CUSTOM // someone's own code says where light goes
 };
 
 // All there is to know about a sort of material.
@@ -24,8 +25,14 @@ struct MaterialType
 	std::string m_label;
 	MaterialKind m_kind = MaterialKind::MATTE;
 	std::string m_description;
-	// The first one is always the color.
+	// The first one is always the color, but a pattern might not have any.
 	std::vector<Parameter> m_parameters;
+	// What the code of a pattern or a custom material wants its parameters to be.
+	std::vector<std::string> m_argumentTypes;
+	bool isCode() const
+	{
+		return m_kind == MaterialKind::PATTERN || m_kind == MaterialKind::CUSTOM;
+	}
 };
 
 typedef std::shared_ptr<const MaterialType> MaterialTypePointer;
@@ -34,14 +41,14 @@ typedef std::shared_ptr<const MaterialType> MaterialTypePointer;
 const std::vector<MaterialTypePointer>& getMaterialTypes();
 // nullptr when the app doesn't come with one that has this name.
 MaterialTypePointer findMaterialType(const std::string& p_name);
-// Reads the comments at the top of a GLSL file. nullptr when they don't describe a material.
+// Finds out what someone's own code is for. nullptr when it doesn't make a material.
 MaterialTypePointer makeCustomMaterialType(const std::string& p_code);
 
 struct Material
 {
 	int m_ID = -1;
 	std::string m_name;
-	const MaterialTypePointer m_type;
+	MaterialTypePointer m_type;
 	std::vector<Parameter> m_parameters;
 
 	explicit Material(const MaterialTypePointer& p_type) : m_type(p_type), m_parameters(p_type->m_parameters) {}
@@ -50,14 +57,14 @@ struct Material
 	{
 		return m_type->m_kind == p_kind;
 	}
-	Parameter& getColor()
-	{
-		return m_parameters[0];
-	}
+	// Its first color. For patterns without one that is white, and changing it makes no difference.
+	Parameter& getColor();
 	const Parameter& getColor() const
 	{
-		return m_parameters[0];
+		return const_cast<Material*>(this)->getColor();
 	}
+	// Uses other code. What people have set stays the same.
+	void changeType(const MaterialTypePointer& p_type);
 	std::string getUniformName(const Parameter& p_parameter) const;
 	// Everything about it that the shader needs to know, as it is right now.
 	std::vector<Uniform> getUniforms() const;

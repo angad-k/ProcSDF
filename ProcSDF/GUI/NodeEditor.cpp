@@ -8,6 +8,7 @@
 #include "ImGUI/imgui_internal.h"
 #include "Common/Clipboard.h"
 #include "GUI/AddMenu.h"
+#include "GUI/CodeEditor.h"
 #include "GUI/GUI.h"
 #include "GUI/ItemFinder.h"
 #include "GUI/NodeActions.h"
@@ -18,6 +19,12 @@
 
 static const float MINIMUM_ZOOM = 0.25f;
 static const float MAXIMUM_ZOOM = 2.0f;
+// Showing everything can go further, like a map.
+static const float SMALLEST_MAP = 0.05f;
+// A scene that would be smaller than this at first starts with the ends of its chains, at a size where icons and names can be
+// seen.
+static const float SMALLEST_START = 0.39f;
+static const float START_ZOOM = 0.62f;
 // Smaller movements of the mouse still count as a click.
 static const float DRAG_THRESHOLD = 4.0f;
 // How far away on the screen a pin attracts a wire.
@@ -90,25 +97,46 @@ bool NodeEditor::isInView(const ImVec2& p_min, const ImVec2& p_max) const
 	return ImRect(toScreen(p_min), toScreen(p_max)).Overlaps(ImRect(m_corner, m_corner + m_size));
 }
 
+// The part of a canvas where nodes should be. The buttons at the top and at the bottom need some space too.
+static ImRect getSpace(const ImVec2& p_size)
+{
+	return ImRect(ImVec2(26.0f, 66.0f), ImMax(p_size - ImVec2(26.0f, 62.0f), ImVec2(27.0f, 67.0f)));
+}
+
 NodeEditor::View NodeEditor::getFittingView(const std::vector<int>& p_IDs) const
 {
-	// The buttons at the top and at the bottom need some space too.
-	const ImRect l_space(ImVec2(26.0f, 66.0f), ImMax(m_size - ImVec2(26.0f, 62.0f), ImVec2(27.0f, 67.0f)));
+	const ImRect l_space = getSpace(m_size);
 	View l_view;
 	ImVec2 l_middle(0.0f, 0.0f);
 	if (!p_IDs.empty())
 	{
 		const ImRect l_bounds = getBounds(p_IDs);
-		l_view.m_zoom = ImClamp(std::min(l_space.GetWidth() / l_bounds.GetWidth(), l_space.GetHeight() / l_bounds.GetHeight()), MINIMUM_ZOOM, 1.0f);
+		l_view.m_zoom = ImClamp(std::min(l_space.GetWidth() / l_bounds.GetWidth(), l_space.GetHeight() / l_bounds.GetHeight()), SMALLEST_MAP, 1.0f);
 		l_middle = l_bounds.GetCenter();
 	}
 	l_view.m_offset = roundPosition(l_space.GetCenter() - l_middle * l_view.m_zoom);
 	return l_view;
 }
 
+void NodeEditor::startView()
+{
+	m_targetView = getFittingView(getAllIDs());
+	m_isFitted = m_targetView.m_zoom >= SMALLEST_START;
+	if (!m_isFitted)
+	{
+		const ImRect l_space = getSpace(m_size), l_bounds = getBounds(getAllIDs());
+		const float l_height = l_bounds.GetHeight() * START_ZOOM;
+		const float l_top = l_height < l_space.GetHeight() ? l_space.GetCenter().y - l_height * 0.5f : l_space.Min.y;
+		m_targetView.m_zoom = START_ZOOM;
+		m_targetView.m_offset = roundPosition(ImVec2(l_space.Max.x, l_top) - ImVec2(l_bounds.Max.x, l_bounds.Min.y) * START_ZOOM);
+	}
+	m_view = m_targetView;
+}
+
 void NodeEditor::keepViewOnResize(const ImVec2& p_newSize)
 {
-	const ImVec2 l_change = (p_newSize - m_size) * 0.5f;
+	// The nodes stay where they are when the divider moves, which is on the left.
+	const ImVec2 l_change(p_newSize.x - m_size.x, (p_newSize.y - m_size.y) * 0.5f);
 	m_size = p_newSize;
 	if (m_isFitted)
 	{
@@ -132,7 +160,7 @@ void NodeEditor::zoomAt(const ImVec2& p_screenPosition, float p_factor)
 {
 	const ImVec2 l_position = toCanvas(p_screenPosition);
 	const float l_old = m_targetView.m_zoom;
-	float l_new = ImClamp(l_old * p_factor, MINIMUM_ZOOM, MAXIMUM_ZOOM);
+	float l_new = ImClamp(l_old * p_factor, std::min(l_old, MINIMUM_ZOOM), MAXIMUM_ZOOM);
 	// Stops at the size where everything is sharpest.
 	if ((l_old - 1.0f) * (l_new - 1.0f) < 0.0f)
 	{
@@ -172,13 +200,13 @@ void NodeEditor::reveal(const std::vector<int>& p_IDs)
 	m_isFitted = false;
 	const ImRect l_bounds = getBounds(p_IDs);
 	const ImVec2 l_min = m_targetView.m_offset + l_bounds.Min * m_targetView.m_zoom, l_max = m_targetView.m_offset + l_bounds.Max * m_targetView.m_zoom;
-	const ImVec2 l_start(26.0f, 66.0f), l_end = m_size - ImVec2(26.0f, 62.0f);
-	if (l_max.x - l_min.x > l_end.x - l_start.x || l_max.y - l_min.y > l_end.y - l_start.y)
+	const ImRect l_space = getSpace(m_size);
+	if (l_max.x - l_min.x > l_space.GetWidth() || l_max.y - l_min.y > l_space.GetHeight())
 	{
 		m_targetView = getFittingView(p_IDs);
 		return;
 	}
-	const ImVec2 l_move(std::max(l_start.x - l_min.x, 0.0f) + std::min(l_end.x - l_max.x, 0.0f), std::max(l_start.y - l_min.y, 0.0f) + std::min(l_end.y - l_max.y, 0.0f));
+	const ImVec2 l_move = ImMax(l_space.Min - l_min, ImVec2(0.0f, 0.0f)) + ImMin(l_space.Max - l_max, ImVec2(0.0f, 0.0f));
 	m_targetView.m_offset = roundPosition(m_targetView.m_offset + l_move);
 }
 
@@ -194,6 +222,7 @@ void NodeEditor::show(int p_ID)
 	{
 		return;
 	}
+	CodeEditor::close();
 	select({ p_ID });
 	m_isFitted = false;
 	m_targetView.m_zoom = std::max(m_targetView.m_zoom, 0.8f);
@@ -210,6 +239,7 @@ void NodeEditor::reset()
 	m_action = Action::NONE;
 	m_isFitted = true;
 	m_isNewScene = true;
+	CodeEditor::reset();
 }
 
 // SELECTING
@@ -286,34 +316,41 @@ ImVec2 NodeEditor::findPositionForNew() const
 
 void NodeEditor::handleChoice(const NodeTypePointer& p_type)
 {
+	const NodeTypePointer l_type = CodeEditor::isTemplate(p_type) ? CodeEditor::startNode(p_type) : p_type;
+	const std::vector<int> l_before = getAllIDs();
 	int l_ID = -1;
 	if (m_isWireWaiting)
 	{
-		l_ID = m_wireStart.isInput() ? NodeActions::addBefore(p_type, m_wireStart.m_node, m_wireStart.m_input, m_addPosition)
-			: NodeActions::addBehind(p_type, m_wireStart.m_node, m_addPosition);
+		l_ID = m_wireStart.isInput() ? NodeActions::addBefore(l_type, m_wireStart.m_node, m_wireStart.m_input, m_addPosition)
+			: NodeActions::addBehind(l_type, m_wireStart.m_node, m_addPosition);
 		letGoOfWire();
 	}
 	else if (m_insertion.exists())
 	{
-		l_ID = NodeActions::addBetween(p_type, m_insertion.m_node, m_insertion.m_input);
+		l_ID = NodeActions::addBetween(l_type, m_insertion.m_node, m_insertion.m_input);
 	}
 	else
 	{
-		l_ID = NodeActions::add(p_type, getSelection(), roundPosition(m_addPosition));
+		l_ID = NodeActions::add(l_type, getSelection(), roundPosition(m_addPosition));
 	}
 	m_insertion = Pin();
 	select({ l_ID });
 
-	// An object that came along should be in view as well.
+	// What came along, like an object, should be in view as well.
 	std::vector<int> l_new = { l_ID };
 	for (const Node* l_node : Scene::getSingleton()->m_nodes)
 	{
-		if (std::any_of(l_node->m_inputs.begin(), l_node->m_inputs.end(), [&](const Node* p_input) { return p_input && p_input->m_ID == l_ID; }))
+		if (!contains(l_before, l_node->m_ID)
+			|| std::any_of(l_node->m_inputs.begin(), l_node->m_inputs.end(), [&](const Node* p_input) { return p_input && p_input->m_ID == l_ID; }))
 		{
 			l_new.push_back(l_node->m_ID);
 		}
 	}
 	reveal(l_new);
+	if (l_type != p_type)
+	{
+		CodeEditor::openNode(l_ID);
+	}
 }
 
 void NodeEditor::deleteSelection()
@@ -1120,7 +1157,12 @@ void NodeEditor::draw()
 		return;
 	}
 	m_corner = ImGui::GetCursorScreenPos();
-	if (l_size.x != m_size.x || l_size.y != m_size.y || m_isNewScene)
+	if (m_isNewScene)
+	{
+		m_size = l_size;
+		startView();
+	}
+	else if (l_size.x != m_size.x || l_size.y != m_size.y)
 	{
 		keepViewOnResize(l_size);
 	}
@@ -1178,6 +1220,7 @@ void NodeEditor::openAddMenu(const ImVec2& p_screenCorner, const ImVec2& p_posit
 
 void NodeEditor::openAddMenu()
 {
+	CodeEditor::close();
 	const ImVec2 l_mouse = ImGui::GetIO().MousePos;
 	if (ImRect(m_corner, m_corner + m_size).Contains(l_mouse))
 	{

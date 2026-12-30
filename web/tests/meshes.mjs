@@ -9,23 +9,23 @@ const SIZE = [320, 320];
 
 // Every object is a list of steps like ['Box', { size: [1, 1, 1] }], and what one makes goes into the next. A step can
 // have a list with a shape of its own as the third thing, for the second input.
-export async function openObjects(page, objects, { custom = [], camera = { origin: [0, 0, 12], yaw: 0, pitch: 0, distance: 12 }, materials } = {}) {
+export async function openObjects(page, objects, { custom = [], camera = { origin: [0, 0, 12], yaw: 0, pitch: 0, distance: 12 }, materials, customMaterials } = {}) {
   await page.resize(...SIZE);
   const nodes = [];
   const add = node => nodes.push({ id: nodes.length, at: [0, 0], ...node }) - 1;
   objects.forEach((steps, material) => {
     let last = null;
-    for (const [type, values, other] of steps) {
+    for (const [type, { text, ...values }, other] of steps) {
       const inputs = last === null ? [] : [last];
       if (other) {
         inputs.push(add({ type: other[0], values: other[1] }));
       }
-      last = add({ type, values, inputs, ...(custom.some(code => code.includes(`// name ${type}\n`)) && { custom: true }) });
+      last = add({ type, text, values, inputs, ...(custom.some(code => code.includes(`// name ${type}\n`)) && { custom: true }) });
     }
     add({ type: 'Object node', inputs: [last], material: materials ? material : 0 });
   });
   await page.openFile('objects.procsdf', JSON.stringify({
-    version: 3, camera, nodes, materials: materials ?? [{ id: 0, type: 'Diffuse', name: 'Matte' }], ...(custom.length && { customNodes: custom }),
+    version: 3, camera, nodes, materials: materials ?? [{ id: 0, type: 'Diffuse', name: 'Matte' }], ...(custom.length && { customNodes: custom }), customMaterials,
   }));
   await page.waitForPicture();
 }
@@ -144,6 +144,9 @@ export function readGLB(bytes) {
       assert.equal(along.reduce((a, b) => Math.max(a, b)), Math.fround(places.accessor.max[i]));
     }
     assert(indices.length % 3 === 0 && indices.every(i => i < places.accessor.count));
+    const color = primitive.attributes.COLOR_0;
+    const colors = color === undefined ? null : read(color).numbers;
+    assert(!colors || (colors.length === normals.length && colors.every(number => number >= 0 && number <= 1)));
     let wrongNormals = 0;
     const triangles = [];
     for (let i = 0; i < indices.length; i += 3) {
@@ -155,7 +158,7 @@ export function readGLB(bytes) {
     for (let i = 0; i < normals.length; i += 3) {
       assert(Math.abs(Math.hypot(...normals.slice(i, i + 3)) - 1) < 0.001, 'A normal has the wrong length');
     }
-    return { name: node.name, material: json.materials[primitive.material], triangles, wrongNormals };
+    return { name: node.name, material: json.materials[primitive.material], triangles, wrongNormals, places: places.numbers, colors };
   });
   return { json, meshes };
 }
@@ -282,6 +285,32 @@ export default {
     isClose(alone.volume, 4 / 3 * Math.PI / 8, 0.01);
   },
 
+  async 'texts and patterns are in the mesh'(page) {
+    // Red on the right and blue on the left.
+    const code = `// type material
+vec3 Halves(vec3 position)
+{
+    return position.x > 0.0 ? vec3(1.0, 0.0, 0.0) : vec3(0.0, 0.0, 1.0);
+}`;
+    await openObjects(page, [
+      [['Text', { text: 'Hi ö', size: 1, depth: 0.4 }]],
+      [['Box', { size: [3, 0.3, 1] }], ['Translation', { offset: [0, -2, 0] }]],
+    ], { materials: [{ id: 0, type: 'Diffuse', name: 'Matte' }, { id: 1, type: 'Halves', name: 'Halves', custom: true, values: { surface_roughness: 0.4 } }], customMaterials: [code] });
+    const { bytes } = await exportMesh(page, GLB);
+    const { meshes: [text, box] } = readGLB(bytes);
+    assert.equal(text.name, 'Hi ö');
+    assert.equal(text.colors, null);
+    const letters = measureSolid(text.triangles);
+    assert.equal(letters.problems, 0);
+    isClose(letters.size[2], 0.4, 0.02);
+    assert(letters.volume > 0.1, 'There are no letters');
+    isClose(box.material.pbrMetallicRoughness.roughnessFactor, 0.4, 0.001);
+    assert(box.colors.length > 0);
+    for (let i = 0; i < box.colors.length; i += 3) {
+      assert.deepEqual(box.colors.slice(i, i + 3), box.places[i] > 0 ? [1, 0, 0] : [0, 0, 1]);
+    }
+  },
+
   async 'graphics cards that only draw bytes make the same mesh'(page) {
     await openObjects(page, [[['Torus', {}], ['Rotation_X', { angle: 40 }]], [['Box', {}]]]);
     const { bytes } = await exportMesh(page, GLB);
@@ -320,7 +349,7 @@ export default {
     await page.run(() => procsdf._procsdf_cancel_mesh());
     await page.settle();
     assert(!(await page.status()).isMeshBusy);
-    assert.equal(await page.run(() => window.meshFile), null);
+    assert(!await page.run(() => window.meshFile), 'It saved a file');
     // And then another one works.
     await exportSolid(page, LOW);
 

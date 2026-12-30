@@ -7,6 +7,7 @@
 #include "ImGUI/imgui_internal.h"
 #include "Common/Clipboard.h"
 #include "GUI/NodePainter.h"
+#include "Scene/Extent.h"
 #include "Scene/Scene.h"
 
 // Where a wire goes.
@@ -349,23 +350,6 @@ static Node* findWaiting(Node* p_selected)
 	return l_waiting;
 }
 
-static int addShape(const NodeTypePointer& p_type, Node* p_selected, const ImVec2& p_position)
-{
-	Node* l_waiting = findWaiting(p_selected);
-	Node* l_shape = Scene::getSingleton()->addNode(p_type);
-	if (l_waiting)
-	{
-		const int l_input = NodeActions::findFreeInput(*l_waiting);
-		Scene::getSingleton()->connect(l_shape, l_waiting, l_input);
-		placeBefore(l_shape, l_waiting, l_input);
-		return l_shape->m_ID;
-	}
-	// The object goes next to it.
-	l_shape->m_position = findFreeSpot(p_position, ImVec2(COLUMN_WIDTH + NODE_WIDTH, NodePainter::getSize(*l_shape).y), l_shape);
-	NodeActions::show(l_shape->m_ID);
-	return l_shape->m_ID;
-}
-
 // Puts a new node right behind another one.
 static void addModifier(Node* p_node, Node* p_from)
 {
@@ -377,6 +361,106 @@ static void addModifier(Node* p_node, Node* p_from)
 		l_scene->connect(p_node, l_target.m_node, l_target.m_input);
 	}
 	placeBehind(p_node, p_from);
+}
+
+// The boxes of everything in the picture.
+static std::vector<Extent> findExtents()
+{
+	const ExtentMemory l_memory;
+	std::vector<Extent> l_extents;
+	for (const Node* l_node : Scene::getSingleton()->m_nodes)
+	{
+		if (l_node->is(NodeKind::OBJECT) && l_node->m_inputs[0])
+		{
+			l_extents.push_back(getExtent(l_node));
+		}
+	}
+	return l_extents;
+}
+
+// Whether something new belongs beside this. It can also stand on a floor or be in a room together with the camera, and
+// nothing is beside something endless.
+static bool hasSides(const Extent& p_other, const Extent& p_new)
+{
+	const auto l_isWide = [&](int p_side) { return p_other.getReach(p_side) > 3.0f * p_new.getReach(p_side); };
+	const bool l_isFloor = l_isWide(0) && l_isWide(2) && p_other.m_max[1] < p_new.getMiddle(1);
+	const float* l_eye = Scene::getSingleton()->m_camera.m_origin;
+	bool l_isRoom = true, l_isEndless = false;
+	for (int i = 0; i < 3; i++)
+	{
+		l_isRoom &= l_eye[i] > p_other.m_min[i] && l_eye[i] < p_other.m_max[i];
+		l_isEndless |= p_other.isEndless(i);
+	}
+	return !l_isEndless && !l_isFloor && !l_isRoom;
+}
+
+// How far something new has to move along an axis so that it is beside the others instead of inside of them. If there is
+// space on both sides, it goes to the one that p_isForward says.
+static float findFreePlace(const Extent& p_new, const std::vector<Extent>& p_others, int p_axis, bool p_isForward)
+{
+	if (p_new.isEndless(p_axis))
+	{
+		return 0.0f;
+	}
+	const auto l_overlaps = [&](const Extent& p_other, int p_side, float p_place, float p_distance) {
+		return p_new.m_min[p_side] + p_place < p_other.m_max[p_side] + p_distance && p_new.m_max[p_side] + p_place > p_other.m_min[p_side] - p_distance;
+	};
+	// Things that only touch are fine.
+	const float l_touching = -0.001f;
+	std::vector<Extent> l_obstacles;
+	std::copy_if(p_others.begin(), p_others.end(), std::back_inserter(l_obstacles), [&](const Extent& p_other) {
+		return hasSides(p_other, p_new) && l_overlaps(p_other, 1, 0.0f, l_touching) && l_overlaps(p_other, 2 - p_axis, 0.0f, l_touching);
+	});
+
+	// The closest one is always right next to something. These are round numbers, because people see them.
+	const float l_gap = 0.25f, l_step = 0.05f;
+	std::vector<float> l_places = { 0.0f };
+	for (const Extent& l_obstacle : l_obstacles)
+	{
+		l_places.push_back(std::ceil((l_obstacle.m_max[p_axis] + l_gap - p_new.m_min[p_axis]) / l_step - 0.01f) * l_step);
+		l_places.push_back(std::floor((l_obstacle.m_min[p_axis] - l_gap - p_new.m_max[p_axis]) / l_step + 0.01f) * l_step);
+	}
+	std::sort(l_places.begin(), l_places.end(), [&](float p_first, float p_second) {
+		const float l_difference = std::fabs(p_first) - std::fabs(p_second);
+		return std::fabs(l_difference) > 0.5f * l_step ? l_difference < 0.0f : p_isForward ? p_first > p_second : p_first < p_second;
+	});
+	const auto l_place = std::find_if(l_places.begin(), l_places.end(), [&](float p_place) {
+		return std::none_of(l_obstacles.begin(), l_obstacles.end(), [&](const Extent& p_other) {
+			return l_overlaps(p_other, p_axis, p_place, p_place == 0.0f ? l_touching : l_gap - l_step);
+		});
+	});
+	return l_place == l_places.end() ? 0.0f : *l_place;
+}
+
+static int addShape(const NodeTypePointer& p_type, Node* p_selected, const ImVec2& p_position)
+{
+	Scene* l_scene = Scene::getSingleton();
+	Node* l_waiting = findWaiting(p_selected);
+	Node* l_shape = l_scene->addNode(p_type);
+	if (l_waiting)
+	{
+		const int l_input = NodeActions::findFreeInput(*l_waiting);
+		l_scene->connect(l_shape, l_waiting, l_input);
+		placeBefore(l_shape, l_waiting, l_input);
+		return l_shape->m_ID;
+	}
+
+	// The object goes next to it, and in between them what moves it away from the others. Beside them is where the picture has
+	// its left and right.
+	float l_rotation[9];
+	l_scene->m_camera.getRotation(l_rotation);
+	const int l_axis = std::fabs(l_rotation[0]) >= std::fabs(l_rotation[2]) ? 0 : 2;
+	const float l_place = findFreePlace(getExtent(l_shape), findExtents(), l_axis, l_rotation[l_axis] >= 0.0f);
+	const float l_width = (l_place == 0.0f ? 1.0f : 2.0f) * COLUMN_WIDTH + NODE_WIDTH;
+	l_shape->m_position = findFreeSpot(p_position, ImVec2(l_width, NodePainter::getSize(*l_shape).y), l_shape);
+	NodeActions::show(l_shape->m_ID);
+	if (l_place != 0.0f)
+	{
+		Node* l_move = l_scene->addNode(findNodeType("Translation"));
+		findParameter(l_move->m_parameters, "offset")->m_numbers[l_axis] = l_place;
+		addModifier(l_move, l_shape);
+	}
+	return l_shape->m_ID;
 }
 
 // The shapes that someone means who selected these: what the objects show, and without those that others already use.

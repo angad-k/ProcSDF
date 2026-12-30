@@ -3,6 +3,7 @@
 #include <cstdint>
 #include <string>
 #include <unordered_map>
+#include <utility>
 #include <vector>
 #include "Common/gl.h"
 #include "Common/parameter.h"
@@ -49,8 +50,17 @@ private:
 		MEASURING_EDGES,
 		SEPARATING,
 		PLACING_CORNERS,
+		MEASURING_COLORS,
 		WRITING_CORNERS,
 		WRITING_TRIANGLES
+	};
+
+	// What the shader can be asked about, with the numbers from mesh.fs.
+	enum class ItemKind
+	{
+		BLOCKS,
+		EDGES,
+		COLORS
 	};
 
 	// 8 by 8 by 8 cells that the surface goes through.
@@ -78,6 +88,10 @@ private:
 		float m_roughness = 0.0f;
 		float m_ior = 1.0f;
 		float m_energy = 0.0f;
+		bool hasPattern() const
+		{
+			return m_kind == MaterialKind::PATTERN;
+		}
 	};
 	struct MeshObject
 	{
@@ -85,6 +99,8 @@ private:
 		int m_material = 0;
 		uint32_t m_firstCorner = 0;
 		uint32_t m_cornerCount = 0;
+		// Only counts the corners of objects with a pattern.
+		uint32_t m_firstColor = 0;
 		uint32_t m_firstQuad = 0;
 		uint32_t m_quadCount = 0;
 		float m_min[3] = {};
@@ -101,6 +117,8 @@ private:
 
 	// The scene at the moment when the export started.
 	std::vector<Uniform> m_uniforms;
+	// Where the texts were in the TextAtlas. It can change when someone types.
+	std::vector<std::pair<Uniform, std::string>> m_texts;
 	std::vector<MeshObject> m_objects;
 	std::vector<MeshMaterial> m_materials;
 
@@ -153,6 +171,9 @@ private:
 	std::vector<float> m_places;
 	std::vector<float> m_normals;
 	std::vector<uint16_t> m_cornerObjects;
+	// Only if there are patterns: the color of every corner, and the numbers of the corners that have one.
+	std::vector<float> m_colors;
+	std::vector<uint32_t> m_colorCorners;
 	std::array<float, 3> m_lowest, m_highest;
 	// The place of every corner and quad once they are sorted by object.
 	std::vector<uint32_t> m_order;
@@ -171,6 +192,8 @@ private:
 	void separate();
 	void placeCorners();
 	void placeCorner(const std::array<int, 3>& p_cell, const Pieces& p_pieces, int p_piece, std::vector<std::array<float, 3>>& p_others);
+	void startColors();
+	void measureColors();
 	void startWriting();
 	void writeCorners();
 	void writeTriangles();
@@ -178,8 +201,8 @@ private:
 	void step();
 	void fail(const std::string& p_message);
 
-	int getBatch(size_t p_itemCount, bool p_hasEdges) const;
-	const float* measure(const float* p_items, int p_count, bool p_hasEdges);
+	int getBatch(size_t p_itemCount, ItemKind p_kind) const;
+	const float* measure(const float* p_items, int p_count, ItemKind p_kind);
 	void requestBlock(const std::array<int, 3>& p_place);
 	int getCorners(const std::array<int, 3>& p_cell) const;
 	int getTurnedSides(const std::array<int, 3>& p_cell) const;
@@ -187,7 +210,7 @@ private:
 	uint32_t findEdge(const std::array<int, 3>& p_point, int p_axis) const;
 	static Pieces getPieces(int p_corners, int p_turnedSides);
 	std::array<uint32_t, 6> getTriangles(size_t p_edge) const;
-	std::string describeScene(size_t p_dataSize, size_t p_cornerCount) const;
+	std::string describeScene(size_t p_dataSize, size_t p_cornerCount, size_t p_colorCount) const;
 
 	MeshExporter() = default;
 public:

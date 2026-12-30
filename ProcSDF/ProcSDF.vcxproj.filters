@@ -39,6 +39,9 @@
     <ClCompile Include="Common\Clipboard.cpp">
       <Filter>Source Files\Common</Filter>
     </ClCompile>
+    <ClCompile Include="Common\custom.cpp">
+      <Filter>Source Files\Common</Filter>
+    </ClCompile>
     <ClCompile Include="Common\Examples.cpp">
       <Filter>Source Files\Common</Filter>
     </ClCompile>
@@ -66,6 +69,9 @@
     <ClCompile Include="Common\Timeline.cpp">
       <Filter>Source Files\Common</Filter>
     </ClCompile>
+    <ClCompile Include="Common\VideoFile.cpp">
+      <Filter>Source Files\Common</Filter>
+    </ClCompile>
     <ClCompile Include="Common\WebInterface.cpp">
       <Filter>Source Files\Common</Filter>
     </ClCompile>
@@ -76,6 +82,12 @@
       <Filter>Source Files\Vendor\Glad</Filter>
     </ClCompile>
     <ClCompile Include="GUI\AddMenu.cpp">
+      <Filter>Source Files\GUI</Filter>
+    </ClCompile>
+    <ClCompile Include="GUI\CodeEditor.cpp">
+      <Filter>Source Files\GUI</Filter>
+    </ClCompile>
+    <ClCompile Include="GUI\CodeField.cpp">
       <Filter>Source Files\GUI</Filter>
     </ClCompile>
     <ClCompile Include="GUI\ColorPicker.cpp">
@@ -129,6 +141,9 @@
     <ClCompile Include="GUI\TopBar.cpp">
       <Filter>Source Files\GUI</Filter>
     </ClCompile>
+    <ClCompile Include="GUI\Tour.cpp">
+      <Filter>Source Files\GUI</Filter>
+    </ClCompile>
     <ClCompile Include="GUI\VideoDialog.cpp">
       <Filter>Source Files\GUI</Filter>
     </ClCompile>
@@ -138,10 +153,16 @@
     <ClCompile Include="Rendering\Camera.cpp">
       <Filter>Source Files\Rendering</Filter>
     </ClCompile>
+    <ClCompile Include="Rendering\Lamp.cpp">
+      <Filter>Source Files\Rendering</Filter>
+    </ClCompile>
     <ClCompile Include="Rendering\Renderer.cpp">
       <Filter>Source Files\Rendering</Filter>
     </ClCompile>
     <ClCompile Include="Rendering\ShaderGenerator.cpp">
+      <Filter>Source Files\Rendering</Filter>
+    </ClCompile>
+    <ClCompile Include="Rendering\TextAtlas.cpp">
       <Filter>Source Files\Rendering</Filter>
     </ClCompile>
     <ClCompile Include="Scene\Extent.cpp">
@@ -233,16 +254,28 @@
     <ClInclude Include="Common\ShareLink.h">
       <Filter>Header Files</Filter>
     </ClInclude>
+    <ClInclude Include="Common\ShareLinkPrimer.h">
+      <Filter>Header Files</Filter>
+    </ClInclude>
     <ClInclude Include="Common\Timeline.h">
       <Filter>Header Files</Filter>
     </ClInclude>
     <ClInclude Include="Common\Vec3.h">
       <Filter>Header Files</Filter>
     </ClInclude>
+    <ClInclude Include="Common\VideoFile.h">
+      <Filter>Header Files</Filter>
+    </ClInclude>
     <ClInclude Include="Common\WindowsInterface.h">
       <Filter>Header Files</Filter>
     </ClInclude>
     <ClInclude Include="GUI\AddMenu.h">
+      <Filter>Header Files</Filter>
+    </ClInclude>
+    <ClInclude Include="GUI\CodeEditor.h">
+      <Filter>Header Files</Filter>
+    </ClInclude>
+    <ClInclude Include="GUI\CodeField.h">
       <Filter>Header Files</Filter>
     </ClInclude>
     <ClInclude Include="GUI\ColorPicker.h">
@@ -299,16 +332,25 @@
     <ClInclude Include="GUI\TopBar.h">
       <Filter>Header Files</Filter>
     </ClInclude>
+    <ClInclude Include="GUI\Tour.h">
+      <Filter>Header Files</Filter>
+    </ClInclude>
     <ClInclude Include="GUI\VideoDialog.h">
       <Filter>Header Files</Filter>
     </ClInclude>
     <ClInclude Include="Rendering\Camera.h">
       <Filter>Header Files</Filter>
     </ClInclude>
+    <ClInclude Include="Rendering\Lamp.h">
+      <Filter>Header Files</Filter>
+    </ClInclude>
     <ClInclude Include="Rendering\Renderer.h">
       <Filter>Header Files</Filter>
     </ClInclude>
     <ClInclude Include="Rendering\ShaderGenerator.h">
+      <Filter>Header Files</Filter>
+    </ClInclude>
+    <ClInclude Include="Rendering\TextAtlas.h">
       <Filter>Header Files</Filter>
     </ClInclude>
     <ClInclude Include="Scene\Extent.h">

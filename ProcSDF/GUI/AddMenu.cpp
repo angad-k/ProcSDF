@@ -9,13 +9,15 @@
 #include <utility>
 #include <vector>
 #include "ImGUI/imgui_internal.h"
+#include "GUI/CodeEditor.h"
 #include "GUI/ItemFinder.h"
 #include "GUI/Theme.h"
 #include "Scene/Scene.h"
 
 static const char* const MENU_ID = "Add a node";
-static const float WIDTH = 476.0f;
-static const float HEIGHT = 580.0f;
+static const float WIDTH = 500.0f;
+// Everything fits into this without scrolling, if the window has room for it.
+static const float HEIGHT = 800.0f;
 static const int COLUMNS = 3;
 static const float TILE_HEIGHT = 42.0f;
 static const float RESULT_HEIGHT = 52.0f;
@@ -43,6 +45,7 @@ void AddMenu::open(const ImVec2& p_corner, bool p_needsInput, bool p_needsOutput
 	{
 		s_offered.push_back(makeCustomNodeType(l_custom.second));
 	}
+	s_offered.insert(s_offered.end(), CodeEditor::getTemplates().begin(), CodeEditor::getTemplates().end());
 	s_offered.erase(std::remove_if(s_offered.begin(), s_offered.end(), [&](const NodeTypePointer& p_type) {
 		return (p_needsInput && p_type->m_inputs.empty()) || (p_needsOutput && p_type->m_kind == NodeKind::OBJECT);
 	}), s_offered.end());

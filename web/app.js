@@ -1,6 +1,7 @@
 // Everything around the app that a browser does better than ImGui: loading, links, files, touch and messages.
 // The functions with procsdf in their names are in ProcSDF/Common/WebInterface.cpp.
 import createProcSDF from './procsdf.js';
+import * as video from './video.js';
 
 // Longer links get cut off by some chat and mail apps.
 const LINK_LIMIT = 2000;
@@ -248,17 +249,20 @@ function updateViewerStatus() {
   play.hidden = !status.hasMotion;
   play.setAttribute('aria-label', status.isPlaying ? 'Pause' : 'Play');
   setIcon(play, status.isPlaying ? 'pause' : 'play');
+
+  [...element('viewer-scenes').children].forEach((button, i) => {
+    if (i === status.example) {
+      button.setAttribute('aria-current', 'true');
+    } else {
+      button.removeAttribute('aria-current');
+    }
+  });
 }
 
 element('viewer-play').onclick = () => {
   app._procsdf_set_playing(!getStatus().isPlaying);
   updateViewerStatus();
 };
-
-function markViewerScene(button) {
-  element('viewer-scenes').querySelector('[aria-current]')?.removeAttribute('aria-current');
-  button?.setAttribute('aria-current', 'true');
-}
 
 function addViewerScenes() {
   for (let i = 0; i < app._procsdf_example_count(); i++) {
@@ -273,7 +277,7 @@ function addViewerScenes() {
     button.append(picture, name);
     button.onclick = () => {
       app._procsdf_open_example(i);
-      markViewerScene(button);
+      updateViewerStatus();
     };
     element('viewer-scenes').append(button);
   }
@@ -281,7 +285,7 @@ function addViewerScenes() {
 
 element('viewer-surprise').onclick = () => {
   app._procsdf_surprise();
-  markViewerScene(null);
+  updateViewerStatus();
 };
 
 const fingers = new Map();
@@ -342,7 +346,7 @@ async function start() {
 
   updateViewer();
   app = await createProcSDF({
-    canvas, askForFile, downloadFile, showShareDialog, getPicture, storeText, loadText, hasLink, hideLoadingScreen: hideCover,
+    canvas, askForFile, downloadFile, showShareDialog, getPicture, storeText, loadText, hasLink, video, hideLoadingScreen: hideCover,
   });
 
   addViewerScenes();

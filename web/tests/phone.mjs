@@ -13,6 +13,8 @@ const SCENE = JSON.stringify({
 const getNodes = async page => JSON.parse(await page.save()).nodes;
 const getCamera = async page => JSON.parse(await page.save()).camera;
 const isPlaying = async page => (await page.status()).isPlaying;
+// The examples that are marked as open.
+const getMarked = page => page.run(() => [...document.querySelectorAll('#viewer-scenes [aria-current="true"]')].map(button => button.textContent).join());
 
 // Presses a button of the page with the mouse, as soon as it is there and nothing covers it.
 async function tap(page, selector) {
@@ -34,6 +36,7 @@ export default {
     for (const button of ['#viewer-play', '#viewer-share', '#viewer-surprise', '#viewer-scenes button']) {
       assert(await page.run(selector => document.querySelector(selector).offsetHeight >= 40, button), `${button} is too small for a finger`);
     }
+    await page.waitFor('the mark on the example that is open', async () => await getMarked(page) === 'Blobs');
     await page.waitFor('a picture on the first example', () => page.run(() => document.querySelector('#viewer-scenes img').naturalWidth === 480));
   },
 
@@ -42,7 +45,8 @@ export default {
     await tap(page, '#viewer-scenes button:nth-child(2)');
     await page.waitForPicture();
     assert.notDeepEqual(await getNodes(page), before);
-    assert.equal(await page.run(() => document.querySelector('#viewer-scenes [aria-current]').textContent), 'Rubber duck');
+    const name = await page.run(() => document.querySelector('#viewer-scenes button:nth-child(2)').textContent.trim());
+    assert.equal(await getMarked(page), name);
   },
 
   async 'surprise me makes a scene'(page) {
@@ -50,7 +54,7 @@ export default {
     await tap(page, '#viewer-surprise');
     await page.waitForPicture();
     assert.notDeepEqual(await getNodes(page), before);
-    assert.equal(await page.run(() => document.querySelector('#viewer-scenes [aria-current]')), null);
+    assert.equal(await getMarked(page), '');
   },
 
   async 'a page that hangs for a moment still shows a new scene'(page) {
@@ -66,7 +70,7 @@ export default {
       for (const end = performance.now() + 1500; performance.now() < end;);
     }, still.replace('Box', 'Sphere'));
     // waitForPicture would wake it up.
-    await page.waitFor('the new scene', async () => (await page.status()).samples === 1, 20);
+    await page.waitFor('the new scene', async () => (await page.status()).samples === 1);
   },
 
   async 'fingers turn the camera and zoom'(page) {

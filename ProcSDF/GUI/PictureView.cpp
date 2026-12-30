@@ -8,11 +8,13 @@
 #include "ImGUI/imgui_internal.h"
 #include "Common/ProjectSaver.h"
 #include "Common/Timeline.h"
+#include "GUI/CodeEditor.h"
 #include "GUI/GUI.h"
 #include "GUI/Handles.h"
 #include "GUI/ItemFinder.h"
 #include "GUI/NodeEditor.h"
 #include "GUI/Theme.h"
+#include "GUI/VideoDialog.h"
 #include "Rendering/Renderer.h"
 #include "Rendering/ShaderGenerator.h"
 #include "Scene/Scene.h"
@@ -156,7 +158,9 @@ static void handleSelection(const ImRect& p_picture, bool p_isMovingHandle)
 		selectAtMouse(p_picture);
 	}
 	const std::vector<int> l_selection = NodeEditor::getSingleton()->getSelection();
-	if (l_selection.size() == 1)
+	// While someone writes code they would only cover what that makes.
+	const bool l_isWriting = CodeEditor::isOpen() && !p_isMovingHandle && !p_picture.Contains(l_io.MousePos);
+	if (l_selection.size() == 1 && !l_isWriting)
 	{
 		Handles::getSingleton()->draw(l_selection[0], p_picture.Min, p_picture.GetSize());
 	}
@@ -264,6 +268,34 @@ static bool drawCard(const char* p_ID, const ImRect& p_picture, float& p_bottom,
 	return l_isPressed;
 }
 
+// Goes to the code that the error comes from, if someone has written that.
+static void openWrongCode()
+{
+	const ShaderProblem& l_problem = Renderer::getSingleton()->getShaderProblem();
+	const Scene* l_scene = Scene::getSingleton();
+	if (l_problem.m_name.empty() || GUI::getSingleton()->isSceneOnly())
+	{
+		return;
+	}
+	GUI::getSingleton()->setEditorHidden(false);
+	for (const Node* l_node : l_scene->m_nodes)
+	{
+		if (!l_problem.m_isMaterial && l_node->m_type->m_isCustom && l_node->m_type->m_name == l_problem.m_name)
+		{
+			CodeEditor::openNode(l_node->m_ID);
+			return;
+		}
+	}
+	for (const Material* l_material : l_scene->m_materials)
+	{
+		if (l_problem.m_isMaterial && l_material->m_type->isCode() && l_material->m_type->m_name == l_problem.m_name)
+		{
+			CodeEditor::openMaterial(l_material->m_ID);
+			return;
+		}
+	}
+}
+
 static void drawMessages(const ImRect& p_picture)
 {
 	GUI* l_gui = GUI::getSingleton();
@@ -285,9 +317,11 @@ static void drawMessages(const ImRect& p_picture)
 	}
 
 	const std::string& l_error = Renderer::getSingleton()->getShaderError();
-	if (!l_error.empty())
+	// The code editor says it next to the code.
+	if (!l_error.empty() && !(CodeEditor::isOpen() && !l_gui->isSceneOnly() && !l_gui->isEditorHidden())
+		&& drawCard("Shader error", p_picture, l_bottom, ICON_BUG, theme::RED, l_error, theme::animate(ImGui::GetID("error"), 1.0f, 0.0f, 12.0f), true))
 	{
-		drawCard("Shader error", p_picture, l_bottom, ICON_BUG, theme::RED, l_error, theme::animate(ImGui::GetID("error"), 1.0f, 0.0f, 12.0f), true);
+		openWrongCode();
 	}
 	const std::string& l_warning = ShaderGenerator::getSingleton()->getWarning();
 	if (!l_warning.empty() && drawCard("Warning", p_picture, l_bottom, ICON_WARNING, theme::ORANGE, l_warning, theme::animate(ImGui::GetID("warning"), 1.0f, 0.0f, 12.0f), false))
@@ -328,7 +362,8 @@ void PictureView::draw(const ImVec2& p_size, float p_pixelScale, float p_roundin
 
 	ImDrawList* l_drawList = ImGui::GetWindowDrawList();
 	const ImTextureID l_texture = (ImTextureID)(intptr_t)l_renderer->getRenderTexture();
-	if (l_renderer->isExporting())
+	const bool l_isExporting = l_renderer->isExporting() || VideoDialog::isOpen();
+	if (l_isExporting)
 	{
 		// What is being exported can have another shape than this.
 		const float l_scale = std::min(p_size.x / l_renderer->getWidth(), p_size.y / l_renderer->getHeight());
@@ -341,7 +376,7 @@ void PictureView::draw(const ImVec2& p_size, float p_pixelScale, float p_roundin
 		l_drawList->AddImageRounded(l_texture, l_rect.Min, l_rect.Max, ImVec2(0.0f, 1.0f), ImVec2(1.0f, 0.0f), IM_COL32_WHITE, p_rounding, p_corners);
 	}
 	const GUI* l_gui = GUI::getSingleton();
-	if (!l_renderer->isExporting() && !l_gui->isSceneOnly() && !l_gui->isEditorHidden())
+	if (!l_isExporting && !l_gui->isSceneOnly() && !l_gui->isEditorHidden())
 	{
 		handleSelection(l_rect, l_isMovingHandle);
 	}

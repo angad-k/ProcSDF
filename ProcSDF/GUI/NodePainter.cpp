@@ -87,6 +87,10 @@ std::string NodePainter::summarize(const Node& p_node)
 	{
 		return Scene::getSingleton()->getMaterial(p_node.m_materialID)->m_name;
 	}
+	if (p_node.m_type->m_hasText)
+	{
+		return p_node.m_text;
+	}
 	// What someone changed says more than what is always like this.
 	std::string l_summary;
 	const std::vector<Parameter>& l_defaults = p_node.m_type->m_parameters;
@@ -113,7 +117,13 @@ void NodePainter::drawNode(ImDrawList* p_drawList, const Node& p_node, const ImV
 	const ImVec2 l_end = p_corner + l_size;
 	const ImU32 l_color = theme::getColor(*p_node.m_type);
 	const float l_rounding = theme::NODE_ROUNDING * p_zoom;
-	const bool l_hasIcon = p_zoom >= ZOOM_FOR_ICONS, l_hasName = p_zoom >= ZOOM_FOR_NAMES;
+	const bool l_isObject = p_node.is(NodeKind::OBJECT), l_isMap = p_zoom < ZOOM_FOR_NAMES, l_hasIcon = p_zoom >= ZOOM_FOR_ICONS;
+	const bool l_isBeside = l_hasIcon || l_isObject;
+	const std::string& l_label = p_node.m_type->m_label;
+	const float l_nameSize = std::max(theme::TEXT_SIZE * p_zoom, SMALLEST_NAME);
+	const float l_left = p_corner.x + (l_isBeside ? TEXT_START * p_zoom : 3.0f), l_textWidth = l_end.x - l_left - (l_isBeside ? 9.0f * p_zoom : 3.0f);
+	// An icon says more than a part of a name.
+	const bool l_hasName = l_hasIcon || (!l_isMap && theme::getTextSize(l_label, l_nameSize, true).x <= l_textWidth);
 	const auto l_dim = [&](ImU32 p_color) {
 		return ImGui::GetColorU32(theme::mix(theme::CANVAS, p_color, p_look.m_presence));
 	};
@@ -134,9 +144,8 @@ void NodePainter::drawNode(ImDrawList* p_drawList, const Node& p_node, const ImV
 		p_drawList->AddRectFilled(p_corner - l_ring, l_end + l_ring, ImGui::GetColorU32(theme::fade(theme::PINK, p_look.m_selection)), l_rounding + l_ring.x);
 	}
 
-	const float l_strength = (l_hasIcon ? 0.14f : l_hasName ? 0.42f : 0.8f) + 0.09f * p_look.m_hover;
+	const float l_strength = (l_hasIcon ? 0.14f : l_isMap ? 0.8f : 0.42f) + 0.09f * p_look.m_hover;
 	p_drawList->AddRectFilled(p_corner, l_end, l_dim(theme::mix(theme::PANEL, l_color, l_strength)), l_rounding);
-	const bool l_isObject = p_node.is(NodeKind::OBJECT);
 	const ImVec2 l_iconMiddle = p_corner + ImVec2(l_hasName ? ICON_MIDDLE * p_zoom : l_size.x * 0.5f, l_size.y * 0.5f);
 	if (l_isObject)
 	{
@@ -149,9 +158,9 @@ void NodePainter::drawNode(ImDrawList* p_drawList, const Node& p_node, const ImV
 	}
 	else if (!l_hasName)
 	{
-		theme::drawTextCentered(p_drawList, l_iconMiddle, l_dim(theme::INK), theme::getIcon(*p_node.m_type), 46.0f * p_zoom);
+		theme::drawTextCentered(p_drawList, l_iconMiddle, l_dim(l_isMap ? theme::INK : theme::TEXT), theme::getIcon(*p_node.m_type), 46.0f * p_zoom);
 	}
-	if (!l_hasName)
+	if (l_isMap)
 	{
 		return;
 	}
@@ -161,13 +170,14 @@ void NodePainter::drawNode(ImDrawList* p_drawList, const Node& p_node, const ImV
 	}
 
 	const std::string l_summary = p_zoom >= ZOOM_FOR_EVERYTHING ? summarize(p_node) : "";
-	const float l_nameSize = std::max(theme::TEXT_SIZE * p_zoom, SMALLEST_NAME), l_summarySize = std::max(SUMMARY_SIZE * p_zoom, SMALLEST_SUMMARY);
-	const bool l_isBeside = l_hasIcon || l_isObject;
-	const float l_left = p_corner.x + (l_isBeside ? TEXT_START * p_zoom : 3.0f), l_textWidth = l_end.x - l_left - (l_isBeside ? 9.0f * p_zoom : 3.0f);
+	const float l_summarySize = std::max(SUMMARY_SIZE * p_zoom, SMALLEST_SUMMARY);
 	const float l_top = p_corner.y + (l_size.y - l_nameSize - (l_summary.empty() ? 0.0f : l_summarySize)) * 0.5f;
-	const std::string l_name = theme::shorten(p_node.m_type->m_label, l_textWidth, l_nameSize, true);
-	const float l_indent = l_isBeside ? 0.0f : (l_textWidth - theme::getTextSize(l_name, l_nameSize, true).x) * 0.5f;
-	theme::drawText(p_drawList, ImVec2(l_left + l_indent, l_top), l_dim(theme::TEXT), l_name, l_nameSize, true);
+	if (l_hasName)
+	{
+		const std::string l_name = theme::shorten(l_label, l_textWidth, l_nameSize, true);
+		const float l_indent = l_isBeside ? 0.0f : (l_textWidth - theme::getTextSize(l_name, l_nameSize, true).x) * 0.5f;
+		theme::drawText(p_drawList, ImVec2(l_left + l_indent, l_top), l_dim(theme::TEXT), l_name, l_nameSize, true);
+	}
 	if (!l_summary.empty())
 	{
 		theme::drawText(p_drawList, ImVec2(l_left, l_top + l_nameSize), l_dim(theme::QUIET), theme::shorten(l_summary, l_textWidth, l_summarySize), l_summarySize);
