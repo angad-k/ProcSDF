@@ -8,6 +8,7 @@
 #include "Common/os.h"
 #include "Common/ProjectSaver.h"
 #include "Common/ShareLink.h"
+#include "Common/Timeline.h"
 #include "GUI/GUI.h"
 #include "GUI/Inspector.h"
 #include "GUI/ItemFinder.h"
@@ -230,6 +231,9 @@ EMSCRIPTEN_KEEPALIVE const char* procsdf_status()
 	l_status["isCompiling"] = l_renderer->isCompiling();
 	l_status["progress"] = l_renderer->getProgress();
 	l_status["samples"] = l_renderer->getSampleCount();
+	l_status["moment"] = Timeline::getMoment();
+	l_status["isPlaying"] = Timeline::isPlaying();
+	l_status["isMoving"] = Timeline::isPlaying() && Scene::getSingleton()->hasMotion();
 	l_status["error"] = l_renderer->getShaderError();
 	l_status["warning"] = l_generator->getWarning();
 	l_status["notification"] = l_gui->getNotification();

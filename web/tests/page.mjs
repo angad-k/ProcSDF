@@ -239,13 +239,13 @@ export async function openPage(site, { flags = [], browserName = 'chrome', pictu
   };
 
   page.status = async () => JSON.parse(await page.run(() => procsdf.UTF8ToString(procsdf._procsdf_status())));
-  // One sample is enough to see that the shaders work.
+  // One sample is enough to see that the shaders work. There are none while a scene moves, only quick pictures.
   page.waitForPicture = async (samples = 1) => {
     // What was just done takes a frame to have an effect.
     await sleep(50);
     const status = await page.waitFor('the picture', async () => {
       const now = await page.status();
-      return (now.error || (!now.isCompiling && now.samples >= samples)) && now;
+      return (now.error || (!now.isCompiling && (now.isMoving || now.samples >= samples))) && now;
     });
     assert.equal(status.error || status.warning || status.notification, '');
   };
@@ -321,10 +321,13 @@ export async function openPage(site, { flags = [], browserName = 'chrome', pictu
     await sleep(80);
   };
   page.scroll = async (target, distance, { modifiers } = {}) => {
-    const place = await locate(target);
+    const place = await locate(target), bits = getBits(modifiers);
     // The wheel alone doesn't tell the app where the mouse is.
-    await browser.move(...place, getBits(modifiers));
-    await browser.scroll(...place, distance, getBits(modifiers));
+
+
+    await browser.move(...place, bits);
+    await sleep(60);
+    await browser.scroll(...place, distance, bits);
     await sleep(60);
   };
   // For instance 'Control+z', 'Delete' or 'Tab'.

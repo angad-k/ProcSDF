@@ -5,6 +5,7 @@
 float Timeline::s_moment = 0.0f;
 float Timeline::s_length = Timeline::DEFAULT_LENGTH;
 bool Timeline::s_isPlaying = true;
+bool Timeline::s_isHeld = false;
 
 void Timeline::setMoment(float p_moment)
 {
@@ -18,8 +19,9 @@ void Timeline::setLength(float p_seconds)
 
 void Timeline::advance(double p_seconds)
 {
-	if (s_isPlaying)
+	if (s_isPlaying && !s_isHeld)
 	{
 		setMoment(s_moment + (float)(p_seconds / s_length));
 	}
+	s_isHeld = false;
 }

@@ -65,8 +65,22 @@
 			],
 			"values": {
 				"offset": [
-					-0.25,
-					1.125,
+					{
+						"value": -0.25,
+						"motion": "drift",
+						"from": -0.43,
+						"to": -0.07,
+						"repeats": 1,
+						"offset": 0.35
+					},
+					{
+						"value": 1.125,
+						"motion": "swing",
+						"from": 1,
+						"to": 1.25,
+						"repeats": 1,
+						"offset": 0
+					},
 					0
 				]
 			}
@@ -86,8 +100,22 @@
 			],
 			"values": {
 				"offset": [
-					0.55,
-					1.85,
+					{
+						"value": 0.55,
+						"motion": "drift",
+						"from": 0.37000000000000005,
+						"to": 0.73,
+						"repeats": 1,
+						"offset": 0.75
+					},
+					{
+						"value": 1.85,
+						"motion": "swing",
+						"from": 1.55,
+						"to": 2.15,
+						"repeats": 1,
+						"offset": 0.4
+					},
 					0.1
 				]
 			}
@@ -107,8 +135,22 @@
 			],
 			"values": {
 				"offset": [
-					-0.85,
-					2.025,
+					{
+						"value": -0.85,
+						"motion": "drift",
+						"from": -1.03,
+						"to": -0.6699999999999999,
+						"repeats": 1,
+						"offset": 1.0499999999999998
+					},
+					{
+						"value": 2.025,
+						"motion": "swing",
+						"from": 1.7,
+						"to": 2.35,
+						"repeats": 1,
+						"offset": 0.7
+					},
 					-0.1
 				]
 			}
@@ -128,8 +170,22 @@
 			],
 			"values": {
 				"offset": [
-					0.45,
-					0.7,
+					{
+						"value": 0.45,
+						"motion": "drift",
+						"from": 0.27,
+						"to": 0.63,
+						"repeats": 1,
+						"offset": 0.5
+					},
+					{
+						"value": 0.7,
+						"motion": "swing",
+						"from": 0.45,
+						"to": 0.95,
+						"repeats": 1,
+						"offset": 0.15
+					},
 					0.35
 				]
 			}
@@ -190,8 +246,22 @@
 			],
 			"values": {
 				"offset": [
-					1.45,
-					0.7749999999999999,
+					{
+						"value": 1.45,
+						"motion": "drift",
+						"from": 1.27,
+						"to": 1.63,
+						"repeats": 1,
+						"offset": 0.9
+					},
+					{
+						"value": 0.7749999999999999,
+						"motion": "swing",
+						"from": 0.6,
+						"to": 0.95,
+						"repeats": 1,
+						"offset": 0.55
+					},
 					-0.35
 				]
 			}
@@ -211,8 +281,22 @@
 			],
 			"values": {
 				"offset": [
-					1.75,
-					1.475,
+					{
+						"value": 1.75,
+						"motion": "drift",
+						"from": 1.57,
+						"to": 1.93,
+						"repeats": 1,
+						"offset": 0.39999999999999997
+					},
+					{
+						"value": 1.475,
+						"motion": "swing",
+						"from": 1.2,
+						"to": 1.75,
+						"repeats": 1,
+						"offset": 0.05
+					},
 					-0.3
 				]
 			}
@@ -232,8 +316,22 @@
 			],
 			"values": {
 				"offset": [
-					1.35,
-					2.25,
+					{
+						"value": 1.35,
+						"motion": "drift",
+						"from": 1.27,
+						"to": 1.4300000000000002,
+						"repeats": 1,
+						"offset": 0.6499999999999999
+					},
+					{
+						"value": 2.25,
+						"motion": "swing",
+						"from": 2,
+						"to": 2.5,
+						"repeats": 1,
+						"offset": 0.3
+					},
 					0.1
 				]
 			}
@@ -283,8 +381,22 @@
 			],
 			"values": {
 				"offset": [
-					-0.15,
-					2.05,
+					{
+						"value": -0.15,
+						"motion": "drift",
+						"from": -0.25,
+						"to": -0.04999999999999999,
+						"repeats": 1,
+						"offset": 1.2
+					},
+					{
+						"value": 2.05,
+						"motion": "swing",
+						"from": 1.85,
+						"to": 2.25,
+						"repeats": 1,
+						"offset": 0.85
+					},
 					-1.35
 				]
 			}
@@ -312,8 +424,22 @@
 			],
 			"values": {
 				"offset": [
-					-1.45,
-					0.525,
+					{
+						"value": -1.45,
+						"motion": "drift",
+						"from": -1.51,
+						"to": -1.39,
+						"repeats": 1,
+						"offset": 0.6499999999999999
+					},
+					{
+						"value": 0.525,
+						"motion": "swing",
+						"from": 0.45,
+						"to": 0.6,
+						"repeats": 1,
+						"offset": 0.3
+					},
 					0.35
 				]
 			}
@@ -341,8 +467,22 @@
 			],
 			"values": {
 				"offset": [
-					0.95,
-					0.35,
+					{
+						"value": 0.95,
+						"motion": "drift",
+						"from": 0.8999999999999999,
+						"to": 1,
+						"repeats": 1,
+						"offset": 0.85
+					},
+					{
+						"value": 0.35,
+						"motion": "swing",
+						"from": 0.28,
+						"to": 0.42,
+						"repeats": 1,
+						"offset": 0.5
+					},
 					1.05
 				]
 			}
@@ -370,8 +510,22 @@
 			],
 			"values": {
 				"offset": [
-					-0.95,
-					0.41000000000000003,
+					{
+						"value": -0.95,
+						"motion": "drift",
+						"from": -1,
+						"to": -0.8999999999999999,
+						"repeats": 1,
+						"offset": 0.44999999999999996
+					},
+					{
+						"value": 0.41000000000000003,
+						"motion": "swing",
+						"from": 0.32,
+						"to": 0.5,
+						"repeats": 1,
+						"offset": 0.1
+					},
 					-1.2
 				]
 			}
