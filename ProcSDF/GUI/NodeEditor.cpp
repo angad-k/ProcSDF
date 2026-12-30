@@ -313,6 +313,7 @@ ImVec2 NodeEditor::findPositionForNew() const
 
 void NodeEditor::handleChoice(const NodeTypePointer& p_type)
 {
+	const std::vector<int> l_before = getAllIDs();
 	int l_ID = -1;
 	if (m_isWireWaiting)
 	{
@@ -331,11 +332,12 @@ void NodeEditor::handleChoice(const NodeTypePointer& p_type)
 	m_insertion = Pin();
 	select({ l_ID });
 
-	// An object that came along should be in view as well.
+	// What came along, like an object, should be in view as well.
 	std::vector<int> l_new = { l_ID };
 	for (const Node* l_node : Scene::getSingleton()->m_nodes)
 	{
-		if (std::any_of(l_node->m_inputs.begin(), l_node->m_inputs.end(), [&](const Node* p_input) { return p_input && p_input->m_ID == l_ID; }))
+		if (!contains(l_before, l_node->m_ID)
+			|| std::any_of(l_node->m_inputs.begin(), l_node->m_inputs.end(), [&](const Node* p_input) { return p_input && p_input->m_ID == l_ID; }))
 		{
 			l_new.push_back(l_node->m_ID);
 		}
