@@ -56,6 +56,7 @@ void ShaderGenerator::generate()
 	m_incompleteNodes.clear();
 	m_nodeFunctions.clear();
 	m_objects.clear();
+	m_objectIDs.clear();
 	m_customNames.clear();
 
 	for (const Node* l_node : Scene::getSingleton()->m_nodes)
@@ -63,6 +64,7 @@ void ShaderGenerator::generate()
 		if (l_node->is(NodeKind::OBJECT) && generateNodeFunction(l_node, "object_" + std::to_string(m_objects.size() + 1)))
 		{
 			m_objects.push_back(l_node);
+			m_objectIDs.push_back(l_node->m_ID);
 		}
 	}
 

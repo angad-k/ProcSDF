@@ -9,6 +9,7 @@
 #include "Common/ProjectSaver.h"
 #include "Common/Timeline.h"
 #include "GUI/GUI.h"
+#include "GUI/Handles.h"
 #include "GUI/ItemFinder.h"
 #include "GUI/NodeEditor.h"
 #include "GUI/Theme.h"
@@ -20,6 +21,8 @@
 static const float MAXIMUM_PIXELS = 3.0e6f;
 static const float MARGIN = 12.0f;
 static const float BUTTON_SIZE = 38.0f;
+// How far the mouse can move while it is down for it to count as a click.
+static const float CLICK_DISTANCE = 4.0f;
 static const ImU32 SHADE = theme::rgb(0x0D0A1A);
 
 static int s_width = 0;
@@ -113,6 +116,52 @@ static void moveCamera(const ImVec2& p_size)
 		const Camera& l_goal = ProjectSaver::getSavedCamera();
 		l_camera = s_wayDone < 1.0f ? mixCameras(s_wayStart, l_goal, s_wayDone * s_wayDone * (3.0f - 2.0f * s_wayDone)) : l_goal;
 		theme::requestFrame();
+	}
+}
+
+// WHAT IS SELECTED
+
+// Selects what is under the mouse, or the scene itself if there is nothing. Shift adds it to the others or takes it away.
+static void selectAtMouse(const ImRect& p_picture)
+{
+	const ImGuiIO& l_io = ImGui::GetIO();
+	const ImVec2 l_place = (l_io.MousePos - p_picture.Min) / p_picture.GetSize();
+	const int l_found = Renderer::getSingleton()->findObject(l_place.x, l_place.y);
+	NodeEditor* l_editor = NodeEditor::getSingleton();
+	std::vector<int> l_selection = l_io.KeyShift ? l_editor->getSelection() : std::vector<int>();
+	const auto l_known = std::find(l_selection.begin(), l_selection.end(), l_found);
+	if (l_known != l_selection.end())
+	{
+		l_selection.erase(l_known);
+	}
+	else if (l_found >= 0)
+	{
+		l_selection.push_back(l_found);
+	}
+	l_editor->select(l_selection);
+	if (l_found >= 0)
+	{
+		l_editor->reveal({ l_found });
+	}
+}
+
+// Goes right after the picture, like everything that asks about the last item.
+static void handleSelection(const ImRect& p_picture, bool p_isMovingHandle)
+{
+	const ImGuiIO& l_io = ImGui::GetIO();
+	if (ImGui::IsItemDeactivated() && !p_isMovingHandle && l_io.MouseReleased[ImGuiMouseButton_Left]
+		&& l_io.MouseDragMaxDistanceSqr[ImGuiMouseButton_Left] < CLICK_DISTANCE * CLICK_DISTANCE)
+	{
+		selectAtMouse(p_picture);
+	}
+	const std::vector<int> l_selection = NodeEditor::getSingleton()->getSelection();
+	if (l_selection.size() == 1)
+	{
+		Handles::getSingleton()->draw(l_selection[0], p_picture.Min, p_picture.GetSize());
+	}
+	else
+	{
+		Handles::getSingleton()->letGo();
 	}
 }
 
@@ -270,7 +319,11 @@ void PictureView::draw(const ImVec2& p_size, float p_pixelScale, float p_roundin
 	const ImRect l_rect(l_corner, l_corner + p_size);
 	ImGui::InvisibleButton("Picture", p_size, ImGuiButtonFlags_MouseButtonLeft | ImGuiButtonFlags_MouseButtonRight | ImGuiButtonFlags_MouseButtonMiddle | ImGuiButtonFlags_AllowItemOverlap);
 	ImGui::SetItemAllowOverlap();
-	moveCamera(p_size);
+	const bool l_isMovingHandle = Handles::getSingleton()->isInUse();
+	if (!l_isMovingHandle || !ImGui::IsMouseDown(ImGuiMouseButton_Left))
+	{
+		moveCamera(p_size);
+	}
 
 	ImDrawList* l_drawList = ImGui::GetWindowDrawList();
 	const ImTextureID l_texture = (ImTextureID)(intptr_t)l_renderer->getRenderTexture();
@@ -285,6 +338,15 @@ void PictureView::draw(const ImVec2& p_size, float p_pixelScale, float p_roundin
 	else
 	{
 		l_drawList->AddImageRounded(l_texture, l_rect.Min, l_rect.Max, ImVec2(0.0f, 1.0f), ImVec2(1.0f, 0.0f), IM_COL32_WHITE, p_rounding, p_corners);
+	}
+	const GUI* l_gui = GUI::getSingleton();
+	if (!l_renderer->isExporting() && !l_gui->isSceneOnly() && !l_gui->isEditorHidden())
+	{
+		handleSelection(l_rect, l_isMovingHandle);
+	}
+	else
+	{
+		Handles::getSingleton()->letGo();
 	}
 
 	if (!GUI::getSingleton()->isSceneOnly())

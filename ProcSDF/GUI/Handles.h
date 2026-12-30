@@ -89,7 +89,16 @@ public:
 		return s_handles;
 	}
 
-	// Call this right after the picture, which has to be an item that can be pressed. Returns whether the mouse is busy
-	// with a handle, so that it doesn't turn the camera too.
-	bool draw(int p_nodeID, const ImVec2& p_corner, const ImVec2& p_size);
+	// Call this right after the picture, which has to be an item that can be pressed.
+	void draw(int p_nodeID, const ImVec2& p_corner, const ImVec2& p_size);
+	// Whether the mouse is on a handle or drags one, so that it doesn't turn the camera too.
+	bool isInUse() const
+	{
+		return m_hovered != NONE || m_dragged != NONE;
+	}
+	// For when nothing is selected.
+	void letGo()
+	{
+		m_hovered = m_dragged = NONE;
+	}
 };

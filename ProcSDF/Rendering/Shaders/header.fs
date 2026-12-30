@@ -11,6 +11,8 @@ uniform int u_sample;
 uniform bool u_is_preview;
 // Whether to write colors for the screen instead of light.
 uniform bool u_is_developed;
+// While z is 1, this place in the picture is the only one that counts, and the color says which object is there.
+uniform vec3 u_picked_pixel;
 
 out vec4 FragColor;
 

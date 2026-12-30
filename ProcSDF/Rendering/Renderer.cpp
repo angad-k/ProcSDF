@@ -86,11 +86,12 @@ Renderer::Renderer()
 		m_averageLimit = 200;
 	}
 
-	for (Target* l_target : { &m_preview, &m_nextPreview, &m_average, &m_display })
+	for (Target* l_target : { &m_preview, &m_nextPreview, &m_average, &m_display, &m_picked })
 	{
 		glGenTextures(1, &l_target->m_texture);
 		glGenFramebuffers(1, &l_target->m_framebuffer);
 	}
+	allocate(m_picked, 1, 1, GL_RGBA8, GL_UNSIGNED_BYTE, GL_NEAREST);
 
 	m_displayProgram = createProgram(VERTEX_SHADER, DISPLAY_SHADER);
 }
@@ -579,6 +580,23 @@ void Renderer::clearDisplay()
 	glBindFramebuffer(GL_FRAMEBUFFER, 0);
 }
 
+void Renderer::allocate(const Target& p_target, int p_width, int p_height, GLenum p_internalFormat, GLenum p_type, GLint p_filter)
+{
+	glBindTexture(GL_TEXTURE_2D, p_target.m_texture);
+	glTexImage2D(GL_TEXTURE_2D, 0, p_internalFormat, p_width, p_height, 0, GL_RGBA, p_type, nullptr);
+	glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MIN_FILTER, p_filter);
+	glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MAG_FILTER, p_filter);
+	glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_S, GL_CLAMP_TO_EDGE);
+	glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_T, GL_CLAMP_TO_EDGE);
+	glBindTexture(GL_TEXTURE_2D, 0);
+	glBindFramebuffer(GL_FRAMEBUFFER, p_target.m_framebuffer);
+	glFramebufferTexture2D(GL_FRAMEBUFFER, GL_COLOR_ATTACHMENT0, GL_TEXTURE_2D, p_target.m_texture, 0);
+	if (glCheckFramebufferStatus(GL_FRAMEBUFFER) != GL_FRAMEBUFFER_COMPLETE)
+	{
+		ERR("Framebuffer is not complete!");
+	}
+}
+
 void Renderer::resize(int p_width, int p_height)
 {
 	if (p_width == m_width && p_height == m_height)
@@ -589,26 +607,43 @@ void Renderer::resize(int p_width, int p_height)
 	m_height = p_height;
 	m_mustRestart = true;
 
-	const auto l_allocate = [&](const Target& p_target, GLenum p_internalFormat, GLenum p_type, GLint p_filter) {
-		glBindTexture(GL_TEXTURE_2D, p_target.m_texture);
-		glTexImage2D(GL_TEXTURE_2D, 0, p_internalFormat, p_width, p_height, 0, GL_RGBA, p_type, nullptr);
-		glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MIN_FILTER, p_filter);
-		glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MAG_FILTER, p_filter);
-		glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_S, GL_CLAMP_TO_EDGE);
-		glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_T, GL_CLAMP_TO_EDGE);
-		glBindTexture(GL_TEXTURE_2D, 0);
-		glBindFramebuffer(GL_FRAMEBUFFER, p_target.m_framebuffer);
-		glFramebufferTexture2D(GL_FRAMEBUFFER, GL_COLOR_ATTACHMENT0, GL_TEXTURE_2D, p_target.m_texture, 0);
-		if (glCheckFramebufferStatus(GL_FRAMEBUFFER) != GL_FRAMEBUFFER_COMPLETE)
-		{
-			ERR("Framebuffer is not complete!");
-		}
-	};
-	l_allocate(m_preview, GL_RGBA8, GL_UNSIGNED_BYTE, GL_LINEAR);
-	l_allocate(m_nextPreview, GL_RGBA8, GL_UNSIGNED_BYTE, GL_LINEAR);
-	l_allocate(m_average, m_averageFormat, m_averageType, GL_NEAREST);
-	l_allocate(m_display, GL_RGBA8, GL_UNSIGNED_BYTE, GL_LINEAR);
+	allocate(m_preview, p_width, p_height, GL_RGBA8, GL_UNSIGNED_BYTE, GL_LINEAR);
+	allocate(m_nextPreview, p_width, p_height, GL_RGBA8, GL_UNSIGNED_BYTE, GL_LINEAR);
+	allocate(m_average, p_width, p_height, m_averageFormat, m_averageType, GL_NEAREST);
+	allocate(m_display, p_width, p_height, GL_RGBA8, GL_UNSIGNED_BYTE, GL_LINEAR);
 	clearDisplay();
+}
+
+int Renderer::findObject(float p_x, float p_y)
+{
+	// The generator only knows the numbers in its newest shader.
+	if (m_programs.empty() || isCompiling() || !m_shaderError.empty() || m_isOutdated || m_isExporting || m_width < 1)
+	{
+		return -1;
+	}
+	const GLuint l_program = m_programs.front().m_ID;
+	const auto l_getLocation = [&](const char* p_name) { return glGetUniformLocation(l_program, p_name); };
+	glUseProgram(l_program);
+	glUniform1i(l_getLocation("u_is_preview"), 1);
+	glUniform1i(l_getLocation("u_is_developed"), 0);
+	glUniform1i(l_getLocation("u_sample"), 0);
+	glUniform2f(l_getLocation("u_viewport_size"), (float)m_width, (float)m_height);
+	glUniform3f(l_getLocation("u_picked_pixel"), p_x * m_width, (1.0f - p_y) * m_height, 1.0f);
+
+	glBindVertexArray(m_VAO);
+	glDisable(GL_DEPTH_TEST);
+	glDisable(GL_CULL_FACE);
+	glDisable(GL_BLEND);
+	glBindFramebuffer(GL_FRAMEBUFFER, m_picked.m_framebuffer);
+	glViewport(0, 0, 1, 1);
+	glDrawElements(GL_TRIANGLES, 6, GL_UNSIGNED_INT, 0);
+	unsigned char l_color[4] = {};
+	glReadPixels(0, 0, 1, 1, GL_RGBA, GL_UNSIGNED_BYTE, l_color);
+
+	glUniform3f(l_getLocation("u_picked_pixel"), 0.0f, 0.0f, 0.0f);
+	glBindVertexArray(0);
+	glBindFramebuffer(GL_FRAMEBUFFER, 0);
+	return ShaderGenerator::getSingleton()->getObjectNode(l_color[0] + 256 * l_color[1]);
 }
 
 void Renderer::uploadUniforms()

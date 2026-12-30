@@ -304,7 +304,7 @@ void Handles::drag(const View& p_view, Placement& p_placement)
 	m_label = l_label;
 }
 
-bool Handles::draw(int p_nodeID, const ImVec2& p_corner, const ImVec2& p_size)
+void Handles::draw(int p_nodeID, const ImVec2& p_corner, const ImVec2& p_size)
 {
 	const bool l_isPressed = ImGui::IsItemActive(), l_isHovered = ImGui::IsItemHovered();
 	if (!l_isPressed || p_nodeID != m_nodeID)
@@ -315,8 +315,8 @@ bool Handles::draw(int p_nodeID, const ImVec2& p_corner, const ImVec2& p_size)
 	Placement l_placement(Scene::getSingleton()->getNode(p_nodeID));
 	if (!l_placement.isValid())
 	{
-		m_dragged = NONE;
-		return false;
+		letGo();
+		return;
 	}
 
 	const View l_view = makeView(p_corner, p_size);
@@ -328,7 +328,8 @@ bool Handles::draw(int p_nodeID, const ImVec2& p_corner, const ImVec2& p_size)
 	ImVec2 l_pixel;
 	if (!l_view.project(l_middle, l_pixel))
 	{
-		return m_dragged != NONE;
+		m_hovered = NONE;
+		return;
 	}
 
 	Shape l_shapes[COUNT];
@@ -386,5 +387,4 @@ bool Handles::draw(int p_nodeID, const ImVec2& p_corner, const ImVec2& p_size)
 		theme::drawTextCentered(l_drawList, l_start + l_size * 0.5f, theme::TEXT, l_text, 17.0f, true);
 	}
 	l_drawList->PopClipRect();
-	return m_dragged != NONE;
 }
