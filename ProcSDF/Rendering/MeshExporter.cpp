@@ -48,7 +48,9 @@ static const double SEARCH_END = 0.05;
 
 // How long to work per frame, in seconds.
 static const double FRAME_TIME = 0.012;
-static const double STARTING_BUDGET = 4000.0;
+// Longer than this is only fine if there is no other way.
+static const double SLOW_FRAME_TIME = 0.06;
+static const double MINIMUM_BUDGET = 20000.0;
 static const double MAXIMUM_BUDGET = 1000000.0;
 
 // How far corners stay away from the sides of their cell. Two of them never end up in the same place that way.
@@ -315,8 +317,26 @@ void MeshExporter::readScene()
 		l_remember(l_group.getUniforms());
 	}
 
+	const Camera& l_camera = l_scene->m_camera;
+	float l_rotation[9];
+	l_camera.getRotation(l_rotation);
+	m_cameraDistance = std::max((double)l_camera.m_distance, 0.01);
+	for (int i = 0; i < 3; i++)
+	{
+		m_target[i] = l_camera.m_origin[i] - l_rotation[6 + i] * l_camera.m_distance;
+		m_boxMin[i] = Extent::UNKNOWN;
+		m_boxMax[i] = -Extent::UNKNOWN;
+	}
+
 	for (int l_number = 1; const Node* l_node = l_scene->getNode(ShaderGenerator::getSingleton()->getObjectNode(l_number)); l_number++)
 	{
+		const Extent l_extent = getExtent(l_node);
+		for (int i = 0; i < 3; i++)
+		{
+			m_boxMin[i] = std::min(m_boxMin[i], (double)l_extent.m_min[i]);
+			m_boxMax[i] = std::max(m_boxMax[i], (double)l_extent.m_max[i]);
+		}
+
 		// People know an object by its shape. What it is made of has a name of its own.
 		const Node* l_shape = l_node->m_inputs[0];
 		while (l_shape && l_shape->is(NodeKind::TRANSFORM) && l_shape->m_inputs[0])
@@ -457,7 +477,8 @@ void MeshExporter::compile()
 		case 3: glUniform3fv(l_location, 1, l_uniform.m_values); break;
 		}
 	}
-	m_budget = STARTING_BUDGET;
+	m_budget = MINIMUM_BUDGET;
+	m_lastWork = m_lastSpeed = 0.0;
 	m_cells = DETAILS[(int)m_settings.m_detail];
 	m_isRefined = false;
 	m_items.clear();
@@ -476,6 +497,10 @@ int MeshExporter::getBatch(size_t p_itemCount, ItemKind p_kind) const
 // for everything else.
 const float* MeshExporter::measure(const float* p_items, int p_count, ItemKind p_kind)
 {
+	// The GPU can still be busy with the picture, and that must not count. Reading makes us wait for it.
+	glBindFramebuffer(GL_FRAMEBUFFER, m_framebuffer);
+	float l_unused[4];
+	glReadPixels(0, 0, 1, 1, GL_RGBA, m_canDrawFloats ? GL_FLOAT : GL_UNSIGNED_BYTE, l_unused);
 	const double l_start = glfwGetTime();
 	const int l_pixels = p_kind == ItemKind::BLOCKS ? BLOCK_PIXELS : 1;
 	const int l_rows = (p_count * l_pixels + WIDTH - 1) / WIDTH;
@@ -505,7 +530,6 @@ const float* MeshExporter::measure(const float* p_items, int p_count, ItemKind p
 	l_setVector("u_mesh_max", m_limitMax);
 
 	glBindVertexArray(m_VAO);
-	glBindFramebuffer(GL_FRAMEBUFFER, m_framebuffer);
 	glViewport(0, 0, WIDTH, l_rows);
 	glDisable(GL_DEPTH_TEST);
 	glDisable(GL_CULL_FACE);
@@ -538,8 +562,22 @@ const float* MeshExporter::measure(const float* p_items, int p_count, ItemKind p
 
 	// Reading waits for the GPU, so this is how long it really took.
 	const double l_time = glfwGetTime() - l_start;
-	m_budget *= l_time < 0.25 * FRAME_TIME ? 2.0 : l_time < 0.6 * FRAME_TIME ? 1.2 : l_time > FRAME_TIME ? std::max(FRAME_TIME / l_time, 0.1) : 1.0;
-	m_budget = std::min(std::max(m_budget, 1.0), MAXIMUM_BUDGET);
+	const double l_work = (double)p_count * (p_kind == ItemKind::BLOCKS ? BLOCK_POINTS : EDGE_ROUNDS);
+	const double l_speed = l_work / std::max(l_time, 1e-4);
+	if (l_time < 0.6 * FRAME_TIME)
+	{
+		m_budget *= l_time < 0.25 * FRAME_TIME ? 2.0 : 1.2;
+	}
+	else if (l_time > FRAME_TIME)
+	{
+		// Some machines, for instance ones without a graphics card, take long to answer however little they are asked. More
+		// at once is a lot faster there.
+		const bool l_isMoreFaster = l_work > m_lastWork ? l_speed > 1.25 * m_lastSpeed : 1.25 * l_speed < m_lastSpeed;
+		m_budget *= l_isMoreFaster && l_time < SLOW_FRAME_TIME ? 1.5 : std::max(FRAME_TIME / l_time, 0.5);
+	}
+	m_budget = std::min(std::max(m_budget, MINIMUM_BUDGET), MAXIMUM_BUDGET);
+	m_lastWork = l_work;
+	m_lastSpeed = l_speed;
 	return m_answers.data();
 }
 
@@ -551,22 +589,9 @@ void MeshExporter::findLimits(double p_searchReach)
 	m_searchReach = 0.0;
 	m_isCut = false;
 	m_round = 0;
-	const Scene* l_scene = Scene::getSingleton();
-	const Camera& l_camera = l_scene->m_camera;
-	float l_rotation[9];
-	l_camera.getRotation(l_rotation);
-	const double l_reach = std::max((double)l_camera.m_distance, 0.01);
-
-	const ExtentMemory l_memory;
 	for (int i = 0; i < 3; i++)
 	{
-		double l_min = Extent::UNKNOWN, l_max = -Extent::UNKNOWN;
-		for (int l_number = 1; const Node* l_node = l_scene->getNode(ShaderGenerator::getSingleton()->getObjectNode(l_number)); l_number++)
-		{
-			const Extent l_extent = getExtent(l_node);
-			l_min = std::min(l_min, (double)l_extent.m_min[i]);
-			l_max = std::max(l_max, (double)l_extent.m_max[i]);
-		}
+		const double l_min = m_boxMin[i], l_max = m_boxMax[i];
 		const bool l_isUnknown = l_min <= -Extent::UNKNOWN || l_max >= Extent::UNKNOWN;
 		m_isOpen[i] = l_isUnknown || l_min <= -Extent::ENDLESS || l_max >= Extent::ENDLESS;
 		if (!m_isOpen[i])
@@ -578,10 +603,9 @@ void MeshExporter::findLimits(double p_searchReach)
 		else
 		{
 			const bool l_isSearching = l_isUnknown && p_searchReach > 0.0;
-			const double l_target = l_camera.m_origin[i] - l_rotation[6 + i] * l_camera.m_distance;
-			const double l_limit = l_reach * (l_isSearching ? p_searchReach : 1.0);
-			m_limitMin[i] = l_target - l_limit;
-			m_limitMax[i] = l_target + l_limit;
+			const double l_limit = m_cameraDistance * (l_isSearching ? p_searchReach : 1.0);
+			m_limitMin[i] = m_target[i] - l_limit;
+			m_limitMax[i] = m_target[i] + l_limit;
 			m_searchReach = l_isSearching ? p_searchReach : m_searchReach;
 			m_isCut = m_isCut || !l_isSearching;
 		}

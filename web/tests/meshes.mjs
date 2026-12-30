@@ -335,6 +335,23 @@ vec3 Halves(vec3 position)
     assert(bytes.equals(other.bytes), 'The meshes are different');
   },
 
+  async 'the scene can change while it is exported'(page) {
+    // Nobody knows how big custom shapes are, so this one takes several tries to find.
+    const scene = [[['Noise', { amount: 0.1 }], ['Scale', { factor: 0.02 }]]];
+    await openObjects(page, scene, { custom: [NOISE] });
+    const { bytes } = await exportMesh(page, STL);
+    await openObjects(page, scene, { custom: [NOISE] });
+    await page.run(() => {
+      window.meshFile = null;
+      procsdf._procsdf_export_mesh(0, 0, 100);
+    });
+    await page.settle();
+    await page.openFile('other.procsdf', JSON.stringify({ version: 3, camera: { origin: [0, 0, 90], distance: 90 }, nodes: [], materials: [{ id: 0, type: 'Diffuse', name: 'Matte' }] }));
+    await page.waitFor('the mesh', async () => !(await page.status()).isMeshBusy);
+    const other = await page.run(() => window.meshFile?.bytes.length);
+    assert.equal(other, bytes.length);
+  },
+
   async 'an export can be cancelled and says when there is nothing'(page) {
     await openObjects(page, [[['Sphere', { radius: 1 }]]]);
     await page.run(() => {

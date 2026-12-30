@@ -121,6 +121,9 @@ private:
 	std::vector<std::pair<Uniform, std::string>> m_texts;
 	std::vector<MeshObject> m_objects;
 	std::vector<MeshMaterial> m_materials;
+	// The box around all objects, as far as that is known, and what the camera looked at.
+	std::array<double, 3> m_boxMin, m_boxMax, m_target;
+	double m_cameraDistance = 1.0;
 
 	std::string m_shader;
 	GLuint m_program = 0;
@@ -135,6 +138,9 @@ private:
 	std::vector<unsigned char> m_answerBytes;
 	// How many distances the GPU can work out without making the page sluggish.
 	double m_budget = 0.0;
+	// How many it did the last time, and how many of them per second.
+	double m_lastWork = 0.0;
+	double m_lastSpeed = 0.0;
 
 	// The part of the scene to look at, and the part of that which has something in it.
 	std::array<double, 3> m_limitMin, m_limitMax, m_min, m_max;
