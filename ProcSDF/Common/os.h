@@ -7,6 +7,8 @@ namespace file_extension {
 	const std::string PNG = ".png";
 	const std::string PROCSDF = ".procsdf";
 	const std::string GLSL = ".glsl";
+	const std::string STL = ".stl";
+	const std::string GLB = ".glb";
 }
 
 // Everything the Windows app and the browser do differently goes through here.
