@@ -29,6 +29,10 @@ public:
 	// Opens a page in a new tab, or in the browser that people normally use.
 	static void openLink(const std::string& p_address);
 
+	// Puts a picture of the site into the texture that is bound, for instance examples/blobs.jpg. Until it has arrived this
+	// returns false, so ask again in the next frame. The pictures aren't part of the Windows app.
+	static bool loadPicture(const std::string& p_path);
+
 	// Called once, when there is a first picture or an error to show.
 	static void onReady();
 

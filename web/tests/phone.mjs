@@ -14,15 +14,14 @@ const getNodes = async page => JSON.parse(await page.save()).nodes;
 const getCamera = async page => JSON.parse(await page.save()).camera;
 const isPlaying = async page => (await page.status()).isPlaying;
 
-// Presses a button of the page with the mouse, so nothing may cover it.
+// Presses a button of the page with the mouse, as soon as it is there and nothing covers it.
 async function tap(page, selector) {
-  const place = await page.run(selector => {
+  const place = await page.waitFor(`${selector}, which can't be reached`, () => page.run(selector => {
     const button = document.querySelector(selector);
     const { x, y, width, height } = button.getBoundingClientRect();
     const middle = [x + width / 2, y + height / 2];
     return button.contains(document.elementFromPoint(...middle)) ? middle : null;
-  }, selector);
-  assert(place, `${selector} can't be reached`);
+  }, selector), 10);
   await page.click(place);
 }
 
@@ -35,6 +34,7 @@ export default {
     for (const button of ['#viewer-play', '#viewer-share', '#viewer-surprise', '#viewer-scenes button']) {
       assert(await page.run(selector => document.querySelector(selector).offsetHeight >= 40, button), `${button} is too small for a finger`);
     }
+    await page.waitFor('a picture on the first example', () => page.run(() => document.querySelector('#viewer-scenes img').naturalWidth === 480));
   },
 
   async 'examples open'(page) {

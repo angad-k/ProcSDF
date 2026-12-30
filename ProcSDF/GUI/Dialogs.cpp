@@ -3,6 +3,7 @@
 #include <algorithm>
 #include <cfloat>
 #include <cmath>
+#include <cstdint>
 #include <cstdio>
 #include <exception>
 #include <memory>
@@ -11,6 +12,7 @@
 #include <vector>
 #include "ImGUI/imgui_internal.h"
 #include "Common/Examples.h"
+#include "Common/gl.h"
 #include "Common/os.h"
 #include "Common/ProjectSaver.h"
 #include "Common/ShareLink.h"
@@ -23,6 +25,11 @@
 #include "Scene/Scene.h"
 
 static const char* const TITLES[] = { "", "Examples", "Export picture", "Shortcuts", "About ProcSDF" };
+
+// The space around a card with an example, the space for its name, and the shape of its picture.
+static const ImVec2 CARD_MARGIN(3.0f, 5.0f);
+static const float CARD_NAME_HEIGHT = 38.0f;
+static const float CARD_PICTURE_RATIO = 1.6f;
 
 static Dialogs::Kind s_next = Dialogs::Kind::NONE;
 
@@ -42,7 +49,7 @@ static void drawParagraph(const std::string& p_text, ImU32 p_color = theme::TEXT
 
 // EXAMPLES
 
-// A small drawing of the nodes, for examples without a picture.
+// A small drawing of the nodes, for as long as there is no picture.
 struct Miniature
 {
 	struct Box
@@ -106,7 +113,38 @@ struct Miniature
 	}
 };
 
-static bool drawExample(const Example& p_example, const Miniature& p_miniature, const ImVec2& p_size)
+struct ExamplePicture
+{
+	Miniature m_miniature;
+	GLuint m_texture = 0;
+	bool m_isLoaded = false;
+
+	explicit ExamplePicture(const Example& p_example) : m_miniature(p_example)
+	{
+	}
+
+	void load(const Example& p_example)
+	{
+		if (m_isLoaded)
+		{
+			return;
+		}
+		if (m_texture == 0)
+		{
+			glGenTextures(1, &m_texture);
+			glBindTexture(GL_TEXTURE_2D, m_texture);
+			glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MIN_FILTER, GL_LINEAR);
+			glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MAG_FILTER, GL_LINEAR);
+			glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_S, GL_CLAMP_TO_EDGE);
+			glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_T, GL_CLAMP_TO_EDGE);
+		}
+		glBindTexture(GL_TEXTURE_2D, m_texture);
+		m_isLoaded = OS::loadPicture(std::string("examples/") + p_example.m_file + ".jpg");
+		glBindTexture(GL_TEXTURE_2D, 0);
+	}
+};
+
+static bool drawExample(const Example& p_example, const ExamplePicture& p_picture, const ImVec2& p_size)
 {
 	ImGuiWindow* l_window = ImGui::GetCurrentWindow();
 	const ImGuiID l_ID = l_window->GetID(p_example.m_name);
@@ -120,19 +158,30 @@ static bool drawExample(const Example& p_example, const Miniature& p_miniature, 
 	const bool l_isPressed = ImGui::ButtonBehavior(l_rect, l_ID, &l_isHovered, &l_isHeld);
 	const float l_hover = theme::animate(l_ID, l_isHovered ? 1.0f : 0.0f, 0.0f);
 	const float l_lift = theme::spring(ImHashStr("lift", 0, l_ID), l_isHeld ? -0.4f : l_isHovered ? 1.0f : 0.0f, 0.0f);
+	// It fades in when it arrives, and is there right away when the gallery opens again.
+	const float l_part = p_picture.m_isLoaded ? 1.0f : 0.0f;
+	const float l_opacity = theme::animate(ImHashStr("picture", 0, l_ID), l_part, l_part, 8.0f);
 
 	ImDrawList* l_drawList = l_window->DrawList;
-	const ImRect l_card(l_rect.Min + ImVec2(3.0f, 5.0f - 3.0f * l_lift), l_rect.Max - ImVec2(3.0f, 5.0f + 3.0f * l_lift));
-	const float l_nameHeight = 38.0f;
-	const ImRect l_picture(l_card.Min, ImVec2(l_card.Max.x, l_card.Max.y - l_nameHeight));
+	const ImVec2 l_up(0.0f, -3.0f * l_lift);
+	const ImRect l_card(l_rect.Min + CARD_MARGIN + l_up, l_rect.Max - CARD_MARGIN + l_up);
+	const ImRect l_picture(l_card.Min, ImVec2(l_card.Max.x, l_card.Max.y - CARD_NAME_HEIGHT));
 	l_drawList->AddRectFilled(l_card.Min, l_card.Max, ImGui::GetColorU32(theme::mix(theme::FIELD, theme::HOVER, l_hover)), theme::NODE_ROUNDING);
-	l_drawList->AddRectFilled(l_picture.Min, l_picture.Max, ImGui::GetColorU32(theme::CANVAS), theme::NODE_ROUNDING, ImDrawFlags_RoundCornersTop);
-	p_miniature.draw(l_drawList, l_picture);
+	if (l_opacity < 1.0f)
+	{
+		l_drawList->AddRectFilled(l_picture.Min, l_picture.Max, ImGui::GetColorU32(theme::CANVAS), theme::NODE_ROUNDING, ImDrawFlags_RoundCornersTop);
+		p_picture.m_miniature.draw(l_drawList, l_picture);
+	}
+	if (l_opacity > 0.0f)
+	{
+		l_drawList->AddImageRounded((ImTextureID)(intptr_t)p_picture.m_texture, l_picture.Min, l_picture.Max, ImVec2(0.0f, 0.0f), ImVec2(1.0f, 1.0f),
+			ImGui::GetColorU32(theme::fade(IM_COL32_WHITE, l_opacity)), theme::NODE_ROUNDING, ImDrawFlags_RoundCornersTop);
+	}
 	if (l_hover > 0.0f)
 	{
 		l_drawList->AddRect(l_card.Min, l_card.Max, ImGui::GetColorU32(theme::fade(theme::PINK, l_hover)), theme::NODE_ROUNDING, 0, 2.0f);
 	}
-	theme::drawTextCentered(l_drawList, ImVec2(l_card.GetCenter().x, l_card.Max.y - l_nameHeight * 0.5f), theme::mix(theme::QUIET, theme::TEXT, l_hover),
+	theme::drawTextCentered(l_drawList, ImVec2(l_card.GetCenter().x, l_card.Max.y - CARD_NAME_HEIGHT * 0.5f), theme::mix(theme::QUIET, theme::TEXT, l_hover),
 		theme::shorten(p_example.m_name, l_card.GetWidth() - 16.0f, theme::TEXT_SIZE, true), theme::TEXT_SIZE, true);
 	ItemFinder::add(p_example.m_name, l_rect.Min, l_rect.Max);
 	return l_isPressed;
@@ -141,26 +190,29 @@ static bool drawExample(const Example& p_example, const Miniature& p_miniature, 
 static void drawExamples()
 {
 	const std::vector<Example>& l_examples = getExamples();
-	static std::vector<Miniature> s_miniatures;
-	if (s_miniatures.empty())
+	static std::vector<ExamplePicture> s_pictures;
+	if (s_pictures.empty())
 	{
 		for (const Example& l_example : l_examples)
 		{
-			s_miniatures.emplace_back(l_example);
+			s_pictures.emplace_back(l_example);
 		}
 	}
 
-	// The cards have some space around them, which shouldn't make the gallery narrower than the title.
-	const float l_margin = 3.0f, l_width = ImGui::GetContentRegionAvail().x + 2.0f * l_margin, l_space = ImGui::GetIO().DisplaySize.y - 160.0f;
+	// The space around the cards shouldn't make the gallery narrower than the title.
+	const float l_width = ImGui::GetContentRegionAvail().x + 2.0f * CARD_MARGIN.x, l_space = ImGui::GetIO().DisplaySize.y - 160.0f;
 	const int l_columns = std::max((int)(l_width / 200.0f), 1);
 	const int l_rows = ((int)l_examples.size() + l_columns - 1) / l_columns;
-	const auto l_getSize = [&](float p_width) { return ImVec2(std::floor(p_width / l_columns), std::floor(p_width / l_columns * 0.62f) + 42.0f); };
+	const auto l_getSize = [&](float p_width) {
+		const float l_column = std::floor(p_width / l_columns);
+		return ImVec2(l_column, std::floor((l_column - 2.0f * CARD_MARGIN.x) / CARD_PICTURE_RATIO) + CARD_NAME_HEIGHT + 2.0f * CARD_MARGIN.y);
+	};
 	ImVec2 l_size = l_getSize(l_width);
 	if (l_rows * l_size.y > l_space)
 	{
 		l_size = l_getSize(l_width - ImGui::GetStyle().ScrollbarSize);
 	}
-	ImGui::SetCursorPosX(ImGui::GetCursorPosX() - l_margin);
+	ImGui::SetCursorPosX(ImGui::GetCursorPosX() - CARD_MARGIN.x);
 	ImGui::BeginChild("Gallery", ImVec2(l_width, std::min(l_rows * l_size.y, l_space)));
 	ImGui::PushStyleVar(ImGuiStyleVar_ItemSpacing, ImVec2(0.0f, 0.0f));
 	for (size_t i = 0; i < l_examples.size(); i++)
@@ -169,7 +221,8 @@ static void drawExamples()
 		{
 			ImGui::SameLine();
 		}
-		if (drawExample(l_examples[i], s_miniatures[i], l_size))
+		s_pictures[i].load(l_examples[i]);
+		if (drawExample(l_examples[i], s_pictures[i], l_size))
 		{
 			ProjectSaver::load(ShareLink::unpack(l_examples[i].m_packedScene));
 			ImGui::CloseCurrentPopup();
@@ -380,7 +433,7 @@ void Dialogs::draw()
 		}
 		return false;
 	};
-	l_draw(Kind::EXAMPLES, 760.0f, drawExamples);
+	l_draw(Kind::EXAMPLES, 940.0f, drawExamples);
 	l_draw(Kind::SHORTCUTS, 760.0f, drawShortcuts);
 	l_draw(Kind::ABOUT, 520.0f, drawAbout);
 	l_draw(Kind::EXPORT_PICTURE, 460.0f, drawExportPicture);

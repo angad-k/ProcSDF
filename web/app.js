@@ -90,6 +90,25 @@ addEventListener('drop', async event => {
   }
 });
 
+// Pictures. The app asks for one in every frame until it gets it, so that the page doesn't load what nobody looks at.
+
+const pictures = new Map();
+const getPictureAddress = path => new URL(path, import.meta.url).href;
+
+async function loadPicture(path) {
+  const response = await fetch(getPictureAddress(path));
+  pictures.set(path, await createImageBitmap(await response.blob()));
+  app._procsdf_wake_up();
+}
+
+function getPicture(path) {
+  if (!pictures.has(path)) {
+    pictures.set(path, null);
+    loadPicture(path).catch(error => console.info(`${path} didn't load:`, error.message));
+  }
+  return pictures.get(path);
+}
+
 // What the app keeps for the next time. Browsers can be out of room for it or not allow it.
 
 function storeText(name, text) {
@@ -244,7 +263,14 @@ function markViewerScene(button) {
 function addViewerScenes() {
   for (let i = 0; i < app._procsdf_example_count(); i++) {
     const button = document.createElement('button');
-    button.textContent = app.UTF8ToString(app._procsdf_example_name(i));
+    const picture = document.createElement('img');
+    // Hidden ones don't load, so computers leave these out.
+    picture.loading = 'lazy';
+    picture.alt = '';
+    picture.src = getPictureAddress(`examples/${app.UTF8ToString(app._procsdf_example_file(i))}.jpg`);
+    const name = document.createElement('span');
+    name.textContent = app.UTF8ToString(app._procsdf_example_name(i));
+    button.append(picture, name);
     button.onclick = () => {
       app._procsdf_open_example(i);
       markViewerScene(button);
@@ -316,7 +342,7 @@ async function start() {
 
   updateViewer();
   app = await createProcSDF({
-    canvas, askForFile, downloadFile, showShareDialog, storeText, loadText, hasLink, hideLoadingScreen: hideCover,
+    canvas, askForFile, downloadFile, showShareDialog, getPicture, storeText, loadText, hasLink, hideLoadingScreen: hideCover,
   });
 
   addViewerScenes();

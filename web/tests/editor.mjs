@@ -169,6 +169,20 @@ export default {
     await page.waitForPicture();
   },
 
+  // Has to come before anything else opens the examples.
+  async 'examples have pictures, which load when someone wants to see them'(page) {
+    const countLoaded = () => page.run(() => performance.getEntriesByType('resource').filter(({ name }) => name.includes('/examples/')).length);
+    assert.equal(await countLoaded(), 0);
+    await page.click('Examples');
+    const { x, y, width, height } = await page.findArea('Rubber duck');
+    await page.waitFor('the yellow duck', async () => {
+      const [[red, green, blue]] = await page.getColors([x + width / 2, y + height / 2]);
+      return red > 200 && green > 140 && blue < 120;
+    });
+    assert.equal(await countLoaded(), await page.run(() => procsdf._procsdf_example_count()));
+    await page.press('Escape');
+  },
+
   async 'the dialogs open and close'(page) {
     const isThere = async label => (await page.findAll(label)).length > 0;
     for (const [menu, item, content] of [['Help', 'About', 'Archived project'], ['Help', 'Shortcuts', 'Close'], ['Export', 'Picture', 'Full HD']]) {
