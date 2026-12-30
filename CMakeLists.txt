@@ -28,6 +28,7 @@ add_executable(ProcSDF
 	ProcSDF/GUI/Dialogs.cpp
 	ProcSDF/GUI/Fonts.cpp
 	ProcSDF/GUI/GUI.cpp
+	ProcSDF/GUI/Handles.cpp
 	ProcSDF/GUI/Inspector.cpp
 	ProcSDF/GUI/ItemFinder.cpp
 	ProcSDF/GUI/NodeActions.cpp
@@ -46,6 +47,7 @@ add_executable(ProcSDF
 	ProcSDF/Scene/Material.cpp
 	ProcSDF/Scene/Node.cpp
 	ProcSDF/Scene/NodeType.cpp
+	ProcSDF/Scene/Placement.cpp
 	ProcSDF/Scene/Scene.cpp
 	ProcSDF/Scene/Settings.cpp
 	ProcSDF/Scene/Surprise.cpp

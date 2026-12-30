@@ -129,8 +129,6 @@ private:
 	void moveView();
 	void zoomAt(const ImVec2& p_screenPosition, float p_factor);
 	void panAtEdges();
-	// Moves the view until these can be seen.
-	void reveal(const std::vector<int>& p_IDs);
 
 	// Every node has to have an appearance before anything asks where it is.
 	void addAppearances();
@@ -182,6 +180,8 @@ public:
 	void selectAll();
 	// Selects a node and goes there.
 	void show(int p_ID);
+	// Moves the view until these can be seen.
+	void reveal(const std::vector<int>& p_IDs);
 	void showAll();
 
 	// Adds a node where it makes sense, see NodeActions::add.
