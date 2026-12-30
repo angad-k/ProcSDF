@@ -5,6 +5,7 @@
 #include <stdexcept>
 #include <unordered_map>
 #include <unordered_set>
+#include "Common/custom.h"
 
 Scene* Scene::s_scene = nullptr;
 
@@ -256,8 +257,7 @@ NodeTypePointer Scene::addCustomNode(const std::string& p_code)
 	const NodeTypePointer l_type = makeCustomNodeType(p_code);
 	if (l_type)
 	{
-		m_customNodes[l_type->m_name] = p_code;
-		m_hasChanged = true;
+		changeCustomNode(l_type->m_name, p_code);
 	}
 	return l_type;
 }
@@ -267,10 +267,67 @@ MaterialTypePointer Scene::addCustomMaterial(const std::string& p_code)
 	const MaterialTypePointer l_type = makeCustomMaterialType(p_code);
 	if (l_type)
 	{
-		m_customMaterials[l_type->m_name] = p_code;
-		m_hasChanged = true;
+		changeCustomMaterial(l_type->m_name, p_code);
 	}
 	return l_type;
+}
+
+std::string Scene::changeCustomNode(const std::string& p_name, const std::string& p_code)
+{
+	const NodeTypePointer l_type = makeCustomNodeType(p_code);
+	if (!l_type)
+	{
+		return custom::describe(p_code, false).m_problem;
+	}
+	if (l_type->m_name != p_name && m_customNodes.count(l_type->m_name))
+	{
+		return "There already is a node called " + l_type->m_name + ".";
+	}
+	if (l_type->m_name != p_name)
+	{
+		m_customNodes.erase(p_name);
+	}
+	m_customNodes[l_type->m_name] = p_code;
+	for (Node* l_node : m_nodes)
+	{
+		if (l_node->m_type->m_isCustom && l_node->m_type->m_name == p_name)
+		{
+			l_node->changeType(l_type);
+		}
+	}
+	m_hasChanged = true;
+	return "";
+}
+
+std::string Scene::changeCustomMaterial(const std::string& p_name, const std::string& p_code)
+{
+	const MaterialTypePointer l_type = makeCustomMaterialType(p_code);
+	if (!l_type)
+	{
+		return custom::describe(p_code, true).m_problem;
+	}
+	if (l_type->m_name != p_name && m_customMaterials.count(l_type->m_name))
+	{
+		return "There already is a material called " + l_type->m_name + ".";
+	}
+	if (l_type->m_name != p_name)
+	{
+		m_customMaterials.erase(p_name);
+	}
+	m_customMaterials[l_type->m_name] = p_code;
+	for (Material* l_material : m_materials)
+	{
+		if (l_material->m_type->isCode() && l_material->m_type->m_name == p_name)
+		{
+			if (l_material->m_name == p_name)
+			{
+				l_material->m_name = l_type->m_name;
+			}
+			l_material->changeType(l_type);
+		}
+	}
+	m_hasChanged = true;
+	return "";
 }
 
 Parameter& Scene::getSetting(const std::string& p_group, const std::string& p_key)

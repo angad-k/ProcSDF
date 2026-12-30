@@ -250,17 +250,20 @@ function updateViewerStatus() {
   play.hidden = !status.hasMotion;
   play.setAttribute('aria-label', status.isPlaying ? 'Pause' : 'Play');
   setIcon(play, status.isPlaying ? 'pause' : 'play');
+
+  [...element('viewer-scenes').children].forEach((button, i) => {
+    if (i === status.example) {
+      button.setAttribute('aria-current', 'true');
+    } else {
+      button.removeAttribute('aria-current');
+    }
+  });
 }
 
 element('viewer-play').onclick = () => {
   app._procsdf_set_playing(!getStatus().isPlaying);
   updateViewerStatus();
 };
-
-function markViewerScene(button) {
-  element('viewer-scenes').querySelector('[aria-current]')?.removeAttribute('aria-current');
-  button?.setAttribute('aria-current', 'true');
-}
 
 function addViewerScenes() {
   for (let i = 0; i < app._procsdf_example_count(); i++) {
@@ -275,7 +278,7 @@ function addViewerScenes() {
     button.append(picture, name);
     button.onclick = () => {
       app._procsdf_open_example(i);
-      markViewerScene(button);
+      updateViewerStatus();
     };
     element('viewer-scenes').append(button);
   }
@@ -283,7 +286,7 @@ function addViewerScenes() {
 
 element('viewer-surprise').onclick = () => {
   app._procsdf_surprise();
-  markViewerScene(null);
+  updateViewerStatus();
 };
 
 const fingers = new Map();

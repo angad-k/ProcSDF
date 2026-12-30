@@ -43,6 +43,12 @@ static std::vector<NodeTypePointer> makeNodeTypes()
 		Parameter::number("radius", "Radius", 1.0f).describe("Below 0 it becomes a spindle, if the tube is thick enough."),
 		Parameter::number("tube", "Tube radius", 0.3f, 0.0f, 1000.0f),
 	}, "ring donut");
+	l_add("Text", "3D text", NodeKind::SHAPE, "Shapes", "Solid letters. Type whatever you like.", {}, {
+		Parameter::number("size", "Size", 0.8f, 0.0f, 100.0f).describe("How tall the capital letters are."),
+		Parameter::number("depth", "Depth", 0.3f, 0.0f, 100.0f),
+		Parameter::number("corner", "Roundness", 0.03f, 0.0f, 10.0f).describe("How much of the edges is rounded off."),
+	}, "letters word name font write type");
+	std::const_pointer_cast<NodeType>(l_types.back())->m_hasText = true;
 
 	l_add("Union", "Union", NodeKind::OPERATION, "Combine", "Both shapes together.", { "First", "Second" }, { l_blend }, "add join merge melt smooth");
 	l_add("Subtraction", "Subtraction", NodeKind::OPERATION, "Combine", "The first shape, with the second one cut out of it.", { "Shape", "Cut out" }, { l_blend }, "cut minus hole difference");
@@ -113,31 +119,22 @@ NodeTypePointer findNodeType(const std::string& p_name)
 
 NodeTypePointer makeCustomNodeType(const std::string& p_code)
 {
-	const custom::Header l_header = custom::parseHeader(p_code);
-	if (!l_header.isValidNode())
+	const custom::Description l_description = custom::describe(p_code, false);
+	const custom::Kind l_kind = l_description.m_kind;
+	if (l_kind != custom::Kind::SHAPE && l_kind != custom::Kind::OPERATION && l_kind != custom::Kind::TRANSFORM)
 	{
 		return nullptr;
 	}
 	NodeType l_type;
-	l_type.m_name = l_header.name;
-	l_type.m_label = l_header.name;
-	l_type.m_kind = l_header.type == "primitive" ? NodeKind::SHAPE : l_header.type == "operation" ? NodeKind::OPERATION : NodeKind::TRANSFORM;
-	l_type.m_group = "Custom";
-	l_type.m_description = "Made with your own GLSL code.";
-	l_type.m_inputs = l_header.inputPins;
-	if (l_type.m_kind == NodeKind::TRANSFORM && l_type.m_inputs.empty())
-	{
-		l_type.m_inputs = { "Shape" };
-	}
-	// Not 0, because most shapes would be invisible with that.
-	for (const std::string& l_label : l_header.vec3Params)
-	{
-		l_type.m_parameters.push_back(Parameter::vector(l_label, l_label, 1.0f, 1.0f, 1.0f));
-	}
-	for (const std::string& l_label : l_header.floatParams)
-	{
-		l_type.m_parameters.push_back(Parameter::number(l_label, l_label, 1.0f));
-	}
+	l_type.m_name = l_description.m_name;
+	l_type.m_label = l_description.m_name;
+	l_type.m_kind = l_kind == custom::Kind::SHAPE ? NodeKind::SHAPE : l_kind == custom::Kind::OPERATION ? NodeKind::OPERATION : NodeKind::TRANSFORM;
+	l_type.m_group = "Your own";
+	l_type.m_description = "Made with your own code.";
+	l_type.m_inputs = l_description.m_inputs;
+	l_type.m_parameters = l_description.m_parameters;
 	l_type.m_isCustom = true;
+	l_type.m_argumentTypes = l_description.m_types;
+	l_type.m_isFlat = l_description.m_isFlat;
 	return std::make_shared<NodeType>(l_type);
 }

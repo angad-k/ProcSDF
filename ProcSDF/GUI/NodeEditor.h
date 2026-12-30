@@ -125,6 +125,8 @@ private:
 	ImVec2 getPinPosition(const Pin& p_pin) const;
 	bool isInView(const ImVec2& p_min, const ImVec2& p_max) const;
 	View getFittingView(const std::vector<int>& p_IDs) const;
+	// Where the view is when a scene opens.
+	void startView();
 	void keepViewOnResize(const ImVec2& p_newSize);
 	void moveView();
 	void zoomAt(const ImVec2& p_screenPosition, float p_factor);
@@ -171,7 +173,7 @@ public:
 
 	// Fills the space that is available.
 	void draw();
-	// Forgets what is selected and shows all nodes, for when another scene was opened.
+	// Forgets what is selected and where the view is, for when another scene was opened.
 	void reset();
 
 	// The IDs of the selected nodes. All of them exist.

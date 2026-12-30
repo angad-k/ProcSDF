@@ -184,8 +184,18 @@ struct surroundings_info
     int glass_index;
     // The glass that the position is in, or 0.
     int medium;
-    // Objects that shine count as solid too. This is how far away the one is that was asked for.
-    float lamp_distance;
+};
+
+// An object that shines, with the box that it fits into.
+struct lamp_info
+{
+    vec3 center;
+    // Half of the size of the box.
+    vec3 reach;
+    // How much of the box one sees it fill, from 0 to 1. Below 0 for a ball.
+    float fill;
+    vec3 color;
+    float energy;
 };
 // END OF STRUCTS
 )""

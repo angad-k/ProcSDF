@@ -156,6 +156,7 @@
   </ItemDefinitionGroup>
   <ItemGroup>
     <ClCompile Include="Common\Clipboard.cpp" />
+    <ClCompile Include="Common\custom.cpp" />
     <ClCompile Include="Common\Examples.cpp" />
     <ClCompile Include="Common\History.cpp" />
     <ClCompile Include="Common\MotionMaker.cpp" />
@@ -165,10 +166,13 @@
     <ClCompile Include="Common\ProjectSaver.cpp" />
     <ClCompile Include="Common\ShareLink.cpp" />
     <ClCompile Include="Common\Timeline.cpp" />
+    <ClCompile Include="Common\VideoFile.cpp" />
     <ClCompile Include="Common\WebInterface.cpp" />
     <ClCompile Include="Common\WindowsInterface.cpp" />
     <ClCompile Include="glad.c" />
     <ClCompile Include="GUI\AddMenu.cpp" />
+    <ClCompile Include="GUI\CodeEditor.cpp" />
+    <ClCompile Include="GUI\CodeField.cpp" />
     <ClCompile Include="GUI\ColorPicker.cpp" />
     <ClCompile Include="GUI\Dialogs.cpp" />
     <ClCompile Include="GUI\Field.cpp" />
@@ -186,11 +190,14 @@
     <ClCompile Include="GUI\PlayBar.cpp" />
     <ClCompile Include="GUI\Theme.cpp" />
     <ClCompile Include="GUI\TopBar.cpp" />
+    <ClCompile Include="GUI\Tour.cpp" />
     <ClCompile Include="GUI\VideoDialog.cpp" />
     <ClCompile Include="Main.cpp" />
     <ClCompile Include="Rendering\Camera.cpp" />
+    <ClCompile Include="Rendering\Lamp.cpp" />
     <ClCompile Include="Rendering\Renderer.cpp" />
     <ClCompile Include="Rendering\ShaderGenerator.cpp" />
+    <ClCompile Include="Rendering\TextAtlas.cpp" />
     <ClCompile Include="Scene\Extent.cpp" />
     <ClCompile Include="Scene\Material.cpp" />
     <ClCompile Include="Scene\Node.cpp" />
@@ -222,10 +229,14 @@
     <ClInclude Include="Common\parameter.h" />
     <ClInclude Include="Common\ProjectSaver.h" />
     <ClInclude Include="Common\ShareLink.h" />
+    <ClInclude Include="Common\ShareLinkPrimer.h" />
     <ClInclude Include="Common\Timeline.h" />
     <ClInclude Include="Common\Vec3.h" />
+    <ClInclude Include="Common\VideoFile.h" />
     <ClInclude Include="Common\WindowsInterface.h" />
     <ClInclude Include="GUI\AddMenu.h" />
+    <ClInclude Include="GUI\CodeEditor.h" />
+    <ClInclude Include="GUI\CodeField.h" />
     <ClInclude Include="GUI\ColorPicker.h" />
     <ClInclude Include="GUI\Dialogs.h" />
     <ClInclude Include="GUI\Field.h" />
@@ -244,10 +255,13 @@
     <ClInclude Include="GUI\PlayBar.h" />
     <ClInclude Include="GUI\Theme.h" />
     <ClInclude Include="GUI\TopBar.h" />
+    <ClInclude Include="GUI\Tour.h" />
     <ClInclude Include="GUI\VideoDialog.h" />
     <ClInclude Include="Rendering\Camera.h" />
+    <ClInclude Include="Rendering\Lamp.h" />
     <ClInclude Include="Rendering\Renderer.h" />
     <ClInclude Include="Rendering\ShaderGenerator.h" />
+    <ClInclude Include="Rendering\TextAtlas.h" />
     <ClInclude Include="Scene\Extent.h" />
     <ClInclude Include="Scene\Material.h" />
     <ClInclude Include="Scene\Node.h" />

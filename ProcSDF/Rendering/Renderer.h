@@ -5,6 +5,7 @@
 #include <unordered_map>
 #include <vector>
 #include "Common/gl.h"
+#include "Rendering/ShaderGenerator.h"
 
 // Something that gets drawn at a size of its own: a picture, or the frames of a video.
 struct Export
@@ -69,6 +70,7 @@ private:
 	std::vector<GLuint> m_abandonedPrograms;
 	bool m_canPollCompilation = false;
 	std::string m_shaderError;
+	ShaderProblem m_shaderProblem;
 	// Set while the picture belongs to a scene that is no longer open.
 	bool m_isOutdated = true;
 	bool m_isReady = false;
@@ -159,6 +161,11 @@ public:
 	// Stops showing the current picture, because it belongs to a scene that is no longer open.
 	void startNewScene();
 
+	// Whether there was a first picture already, or a message about why there is none.
+	bool isReady() const
+	{
+		return m_isReady;
+	}
 	bool isCompiling() const
 	{
 		return m_nextProgram != 0;
@@ -167,6 +174,11 @@ public:
 	const std::string& getShaderError() const
 	{
 		return m_shaderError;
+	}
+	// Says more about the error, while there is one.
+	const ShaderProblem& getShaderProblem() const
+	{
+		return m_shaderProblem;
 	}
 	// How much of the picture is there, from 0 to 1.
 	float getProgress() const;

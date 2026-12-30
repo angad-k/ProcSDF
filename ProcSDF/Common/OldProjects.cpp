@@ -46,11 +46,18 @@ static std::vector<std::string> findKeys(const std::map<std::string, std::vector
 	return l_keys->second;
 }
 
-static std::vector<std::string> getCustomKeys(const std::string& p_code)
+static std::vector<std::string> getCustomKeys(const std::string& p_code, bool p_isMaterial)
 {
-	const custom::Header l_header = custom::parseHeader(p_code);
-	std::vector<std::string> l_keys = l_header.vec3Params;
-	l_keys.insert(l_keys.end(), l_header.floatParams.begin(), l_header.floatParams.end());
+	std::vector<std::string> l_keys;
+	for (const Parameter& l_parameter : custom::describe(p_code, p_isMaterial).m_parameters)
+	{
+		l_keys.push_back(l_parameter.m_key);
+	}
+	if (p_isMaterial && !l_keys.empty())
+	{
+		// The first one is the color, and that is somewhere else.
+		l_keys.erase(l_keys.begin());
+	}
 	return l_keys;
 }
 
@@ -138,7 +145,7 @@ static Json::Value upgradeNode(const Json::Value& p_old, const Json::Value& p_cu
 	if (p_old.isMember("fileName"))
 	{
 		l_node["custom"] = true;
-		l_node["values"] = upgradeValues(p_old, getCustomKeys(p_customCode[p_old["fileName"].asString()].asString()));
+		l_node["values"] = upgradeValues(p_old, getCustomKeys(p_customCode[p_old["fileName"].asString()].asString(), false));
 		return l_node;
 	}
 
@@ -246,7 +253,7 @@ static void upgradeMaterials(const Json::Value& p_old, int p_version, Json::Valu
 		{
 			l_material["type"] = l_old["customName"];
 			l_material["custom"] = true;
-			l_material["values"] = upgradeValues(l_old, getCustomKeys(p_old["customFileContent"][l_old["fileName"].asString()].asString()));
+			l_material["values"] = upgradeValues(l_old, getCustomKeys(p_old["customFileContent"][l_old["fileName"].asString()].asString(), true));
 		}
 		else
 		{

@@ -2,7 +2,15 @@
 #include <algorithm>
 #include <cmath>
 #include "Rendering/ShaderGenerator.h"
+#include "Rendering/TextAtlas.h"
 #include "Scene/Extent.h"
+
+void Node::changeType(const NodeTypePointer& p_type)
+{
+	m_parameters = takeOverValues(p_type->m_parameters, m_parameters, m_type->m_parameters);
+	m_inputs.resize(p_type->m_inputs.size(), nullptr);
+	m_type = p_type;
+}
 
 std::string Node::getVariableName() const
 {
@@ -14,6 +22,11 @@ std::string Node::getUniformName(const Parameter& p_parameter) const
 	return ShaderGenerator::toIdentifier("u_" + getVariableName() + "_" + p_parameter.m_key);
 }
 
+std::string Node::getTextUniformName() const
+{
+	return ShaderGenerator::toIdentifier("u_" + getVariableName() + "_text");
+}
+
 // Compilers need a lot of time and memory for what a shader works out again and again although it is the same for every
 // position. So some functions get such numbers instead of their parameters.
 std::vector<Uniform> Node::getUniforms() const
@@ -23,6 +36,10 @@ std::vector<Uniform> Node::getUniforms() const
 		return getTransformUniforms(this);
 	}
 	std::vector<Uniform> l_uniforms;
+	if (m_type->m_hasText)
+	{
+		l_uniforms.push_back(TextAtlas::getSingleton()->getPlace(getTextUniformName(), m_text));
+	}
 	for (const Parameter& l_parameter : m_parameters)
 	{
 		l_uniforms.push_back(l_parameter.getUniform(getUniformName(l_parameter)));
@@ -55,7 +72,7 @@ std::vector<Uniform> Node::getUniforms() const
 		const float* l_size = l_uniforms[0].m_values;
 		// The corners can't be rounder than half of the shortest side.
 		const float l_corner = std::min(l_uniforms[1].m_values[0], 0.5f * std::min({ l_size[0], l_size[1], l_size[2] }));
-		return { l_make("inside", l_size[0] - 2.0f * l_corner, l_size[1] - 2.0f * l_corner, l_size[2] - 2.0f * l_corner), l_make("corner", l_corner) };
+		return { l_make("corner", l_corner), l_make("inside", l_size[0] - 2.0f * l_corner, l_size[1] - 2.0f * l_corner, l_size[2] - 2.0f * l_corner) };
 	}
 	if (l_type == "Cone")
 	{
