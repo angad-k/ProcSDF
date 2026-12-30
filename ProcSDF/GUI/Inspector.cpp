@@ -14,6 +14,7 @@
 #include "GUI/ParameterEditor.h"
 #include "GUI/Theme.h"
 #include "Rendering/ShaderGenerator.h"
+#include "Rendering/TextAtlas.h"
 #include "Scene/Scene.h"
 
 static const float PADDING = 16.0f;
@@ -193,6 +194,11 @@ void Inspector::drawNode(Node& p_node)
 			p_node.m_text = l_text;
 		}
 		ItemFinder::add("Text", ImGui::GetItemRectMin(), ImGui::GetItemRectMax());
+		if (!TextAtlas::hasLetters(p_node.m_text))
+		{
+			drawHint("Some of these characters don't show, because the font only has Latin letters.");
+			ItemFinder::add("Missing letters", ImGui::GetItemRectMin(), ImGui::GetItemRectMax());
+		}
 	}
 	ParameterEditor::draw(p_node.m_parameters, p_node.m_type->m_parameters);
 	if (p_node.is(NodeKind::OBJECT))

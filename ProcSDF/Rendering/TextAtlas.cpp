@@ -223,9 +223,14 @@ ImVec2 TextAtlas::getReach(const std::string& p_text)
 	return ImVec2(0.5f * l_length / CAPITAL_HEIGHT + PADDING / l_letterSize, 0.5f * STRIP_HEIGHT / l_letterSize);
 }
 
+bool TextAtlas::hasLetters(const std::string& p_text)
+{
+	const std::vector<int> l_characters = getCharacters(p_text);
+	return std::all_of(l_characters.begin(), l_characters.end(), [](int p_character) { return stbtt_FindGlyphIndex(&getFont(), p_character) != 0; });
+}
+
 void TextAtlas::draw()
 {
-
 	m_places.clear();
 	std::vector<std::vector<float>> l_strips;
 	int l_width = 1;

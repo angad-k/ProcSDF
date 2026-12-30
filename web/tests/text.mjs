@@ -43,6 +43,16 @@ export default {
     assert.equal(JSON.parse(await page.save()).nodes.find(node => node.type === 'Text').text, 'Hi you');
   },
 
+  async 'letters that the font misses are explained'(page) {
+    for (const [text, isMissing] of [['Größe', false], ['Привет', true]]) {
+      await page.openFile('text.procsdf', makeScene(text));
+      await page.waitForPicture();
+      await page.click('node 0');
+      await page.findArea('Text');
+      assert.equal((await page.findAll('Missing letters')).length > 0, isMissing, text);
+    }
+  },
+
   async 'a click on a letter selects the text'(page) {
     await page.openFile('text.procsdf', makeScene('I').replace('"yaw":30', '"yaw":0').replace('[2,0,3.46]', '[0,0,4]'));
     await page.waitForPicture();
