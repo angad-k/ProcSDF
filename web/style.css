@@ -351,6 +351,21 @@ body:not(.viewing) .viewer {
   border-radius: 0 0 20px 20px;
 }
 
+/* Inside another page the picture is all there is, with a button to stop it. */
+.embedded #stage {
+  border-radius: 0;
+}
+
+.embedded footer,
+.embedded #viewer-share,
+.embedded #stage header :is(h1, img) {
+  display: none;
+}
+
+.embedded #stage header {
+  justify-content: flex-end;
+}
+
 #gestures {
   position: absolute;
   inset: 0;
