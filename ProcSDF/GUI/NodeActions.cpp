@@ -379,6 +379,45 @@ static void addModifier(Node* p_node, Node* p_from)
 	placeBehind(p_node, p_from);
 }
 
+// The shapes that someone means who selected these: what the objects show, and without those that others already use.
+static std::vector<Node*> findShapes(const std::vector<Node*>& p_nodes)
+{
+	std::vector<Node*> l_shapes;
+	std::unordered_set<const Node*> l_known = { nullptr };
+	for (Node* l_node : p_nodes)
+	{
+		Node* l_shape = l_node->is(NodeKind::OBJECT) ? l_node->m_inputs[0] : l_node;
+		if (l_known.insert(l_shape).second)
+		{
+			l_shapes.push_back(l_shape);
+		}
+	}
+	l_shapes.erase(std::remove_if(l_shapes.begin(), l_shapes.end(), [&](const Node* p_shape) {
+		const std::vector<Node*> l_behind = findBehind(p_shape);
+		return std::any_of(l_behind.begin(), l_behind.end(), [&](const Node* p_other) { return l_known.count(p_other); });
+	}), l_shapes.end());
+	return l_shapes;
+}
+
+// Makes one shape out of several, with an operation for every two of them.
+static int combine(const NodeTypePointer& p_type, const std::vector<Node*>& p_shapes)
+{
+	Node* l_result = p_shapes[0];
+	for (size_t i = 1; i < p_shapes.size(); i++)
+	{
+		Node* l_node = Scene::getSingleton()->addNode(p_type);
+		const ImVec2 l_from = l_result->m_position, l_other = p_shapes[i]->m_position;
+		addModifier(l_node, l_result);
+		NodeActions::connect(p_shapes[i]->m_ID, l_node->m_ID, 1);
+		l_node->m_position = ImVec2(std::max(l_from.x, l_other.x) + COLUMN_WIDTH, (l_from.y + l_other.y) * 0.5f);
+		makeRoomBehind(l_node);
+		l_node->m_position = findFreeSpot(l_node->m_position, NodePainter::getSize(*l_node), l_node);
+		l_result = l_node;
+	}
+	NodeActions::show(l_result->m_ID);
+	return l_result->m_ID;
+}
+
 int NodeActions::add(const NodeTypePointer& p_type, const std::vector<int>& p_selection, const ImVec2& p_position)
 {
 	Scene* l_scene = Scene::getSingleton();
@@ -392,36 +431,26 @@ int NodeActions::add(const NodeTypePointer& p_type, const std::vector<int>& p_se
 		return addShape(p_type, l_selected.size() == 1 ? l_selected[0] : nullptr, p_position);
 	}
 
-	// Operations take everything that is selected.
-	l_selected.erase(std::remove_if(l_selected.begin(), l_selected.end(), [&](const Node* p_node) { return l_selected.size() > 1 && p_node->is(NodeKind::OBJECT); }), l_selected.end());
 	if (l_selected.empty() && p_type->m_kind != NodeKind::OBJECT)
 	{
-		// Without a selection it is still clear what is meant if there is only one object.
+		// Without a selection it is still clear what is meant if there is only one object, or two of them to combine.
 		std::copy_if(l_scene->m_nodes.begin(), l_scene->m_nodes.end(), std::back_inserter(l_selected), [](const Node* p_node) { return p_node->is(NodeKind::OBJECT); });
-		if (l_selected.size() > 1)
+		if (l_selected.size() > p_type->m_inputs.size())
 		{
 			l_selected.clear();
 		}
 	}
+	if (l_selected.size() > 1)
+	{
+		l_selected = findShapes(l_selected);
+	}
+	if (l_selected.size() > 1 && p_type->m_inputs.size() > 1)
+	{
+		return combine(p_type, l_selected);
+	}
 
 	Node* l_node = l_scene->addNode(p_type);
 	l_node->m_position = p_position;
-	if (l_selected.size() > 1 && p_type->m_inputs.size() > 1)
-	{
-		l_selected.resize(std::min(l_selected.size(), p_type->m_inputs.size()));
-		float l_x = l_selected[0]->m_position.x, l_y = 0.0f;
-		for (size_t i = 0; i < l_selected.size(); i++)
-		{
-			l_x = std::max(l_x, l_selected[i]->m_position.x);
-			l_y += l_selected[i]->m_position.y / l_selected.size();
-			connect(l_selected[i]->m_ID, l_node->m_ID, (int)i);
-		}
-		l_node->m_position = ImVec2(l_x + COLUMN_WIDTH, l_y);
-		makeRoomBehind(l_node);
-		l_node->m_position = findFreeSpot(l_node->m_position, NodePainter::getSize(*l_node), l_node);
-		show(l_node->m_ID);
-		return l_node->m_ID;
-	}
 
 	// A transform goes behind the last one of them.
 	Node* l_from = nullptr;

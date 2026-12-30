@@ -9,13 +9,15 @@
 
 static const float PIN_DISTANCE = 22.0f;
 static const float PIN_RADIUS = 6.5f;
-static const float ICON_RADIUS = 20.0f;
-static const float ICON_MIDDLE = 31.0f;
-static const float TEXT_START = 60.0f;
+static const float ICON_RADIUS = 19.0f;
+static const float ICON_MIDDLE = 28.0f;
+static const float TEXT_START = 55.0f;
 static const float SUMMARY_SIZE = 16.0f;
-// Text that is smaller than this can't be read anyway.
-static const float ZOOM_FOR_NAMES = 0.42f;
-static const float ZOOM_FOR_SUMMARIES = 0.62f;
+// Smaller text can't be read, so nodes show less when they are small, but always something.
+static const float SMALLEST_TEXT = 13.5f;
+static const float ZOOM_FOR_EVERYTHING = 0.7f;
+static const float ZOOM_FOR_ICONS = 0.6f;
+static const float ZOOM_FOR_NAMES = 0.34f;
 
 ImVec2 NodePainter::getSize(const Node& p_node)
 {
@@ -110,12 +112,12 @@ void NodePainter::drawNode(ImDrawList* p_drawList, const Node& p_node, const ImV
 	const ImVec2 l_end = p_corner + l_size;
 	const ImU32 l_color = theme::getColor(*p_node.m_type);
 	const float l_rounding = theme::NODE_ROUNDING * p_zoom;
-	const bool l_hasName = p_zoom >= ZOOM_FOR_NAMES;
+	const bool l_hasIcon = p_zoom >= ZOOM_FOR_ICONS, l_hasName = p_zoom >= ZOOM_FOR_NAMES;
 	const auto l_dim = [&](ImU32 p_color) {
 		return ImGui::GetColorU32(theme::mix(theme::CANVAS, p_color, p_look.m_presence));
 	};
 
-	if (l_hasName)
+	if (l_hasIcon)
 	{
 		// A few layers look like a soft shadow, and they are a lot cheaper than one.
 		for (float l_grow = 6.0f; l_grow > 0.0f; l_grow -= 2.0f)
@@ -131,37 +133,43 @@ void NodePainter::drawNode(ImDrawList* p_drawList, const Node& p_node, const ImV
 		p_drawList->AddRectFilled(p_corner - l_ring, l_end + l_ring, ImGui::GetColorU32(theme::fade(theme::PINK, p_look.m_selection)), l_rounding + l_ring.x);
 	}
 
-	p_drawList->AddRectFilled(p_corner, l_end, l_dim(theme::mix(theme::PANEL, l_color, (l_hasName ? 0.13f : 0.6f) + 0.09f * p_look.m_hover)), l_rounding);
+	const float l_strength = (l_hasIcon ? 0.14f : l_hasName ? 0.42f : 0.8f) + 0.09f * p_look.m_hover;
+	p_drawList->AddRectFilled(p_corner, l_end, l_dim(theme::mix(theme::PANEL, l_color, l_strength)), l_rounding);
+	const bool l_isObject = p_node.is(NodeKind::OBJECT);
+	const ImVec2 l_iconMiddle = p_corner + ImVec2(l_hasName ? ICON_MIDDLE * p_zoom : l_size.x * 0.5f, l_size.y * 0.5f);
+	if (l_isObject)
+	{
+		theme::drawBall(p_drawList, l_iconMiddle, ICON_RADIUS * p_zoom, *Scene::getSingleton()->getMaterial(p_node.m_materialID));
+	}
+	else if (l_hasIcon)
+	{
+		p_drawList->AddCircleFilled(l_iconMiddle, ICON_RADIUS * p_zoom, l_dim(l_color));
+		theme::drawTextCentered(p_drawList, l_iconMiddle, l_dim(theme::INK), theme::getIcon(*p_node.m_type), 25.0f * p_zoom);
+	}
+	else if (!l_hasName)
+	{
+		theme::drawTextCentered(p_drawList, l_iconMiddle, l_dim(theme::INK), theme::getIcon(*p_node.m_type), 46.0f * p_zoom);
+	}
 	if (!l_hasName)
 	{
-		theme::drawTextCentered(p_drawList, p_corner + l_size * 0.5f, l_dim(theme::INK), theme::getIcon(*p_node.m_type), 46.0f * p_zoom);
 		return;
 	}
 	if (p_look.m_selection < 1.0f)
 	{
-		p_drawList->AddRect(p_corner + ImVec2(0.5f, 0.5f), l_end - ImVec2(0.5f, 0.5f), l_dim(theme::mix(theme::PANEL, l_color, 0.38f + 0.3f * p_look.m_hover)), l_rounding, 0, 1.0f);
+		p_drawList->AddRect(p_corner + ImVec2(0.5f, 0.5f), l_end - ImVec2(0.5f, 0.5f), l_dim(theme::mix(theme::PANEL, l_color, l_strength + 0.24f)), l_rounding, 0, 1.0f);
 	}
 
-	const ImVec2 l_iconMiddle = p_corner + ImVec2(ICON_MIDDLE * p_zoom, l_size.y * 0.5f);
-	if (p_node.is(NodeKind::OBJECT))
-	{
-		theme::drawBall(p_drawList, l_iconMiddle, ICON_RADIUS * p_zoom, *Scene::getSingleton()->getMaterial(p_node.m_materialID));
-	}
-	else
-	{
-		p_drawList->AddCircleFilled(l_iconMiddle, ICON_RADIUS * p_zoom, l_dim(l_color));
-		theme::drawTextCentered(p_drawList, l_iconMiddle, l_dim(theme::INK), theme::getIcon(*p_node.m_type), 26.0f * p_zoom);
-	}
-
-	const std::string l_summary = p_zoom >= ZOOM_FOR_SUMMARIES ? summarize(p_node) : "";
-	const float l_nameSize = theme::TEXT_SIZE * p_zoom, l_summarySize = SUMMARY_SIZE * p_zoom;
-	const float l_textWidth = l_size.x - (TEXT_START + 12.0f) * p_zoom;
-	const float l_top = p_corner.y + (l_size.y - l_nameSize - (l_summary.empty() ? 0.0f : l_summarySize + 1.0f)) * 0.5f;
-	const float l_left = p_corner.x + TEXT_START * p_zoom;
-	theme::drawText(p_drawList, ImVec2(l_left, l_top), l_dim(theme::TEXT), theme::shorten(p_node.m_type->m_label, l_textWidth, l_nameSize, true), l_nameSize, true);
+	const std::string l_summary = p_zoom >= ZOOM_FOR_EVERYTHING ? summarize(p_node) : "";
+	const float l_nameSize = std::max(theme::TEXT_SIZE * p_zoom, SMALLEST_TEXT), l_summarySize = std::max(SUMMARY_SIZE * p_zoom, SMALLEST_TEXT);
+	const bool l_isBeside = l_hasIcon || l_isObject;
+	const float l_left = p_corner.x + (l_isBeside ? TEXT_START * p_zoom : 3.0f), l_textWidth = l_end.x - l_left - (l_isBeside ? 9.0f * p_zoom : 3.0f);
+	const float l_top = p_corner.y + (l_size.y - l_nameSize - (l_summary.empty() ? 0.0f : l_summarySize)) * 0.5f;
+	const std::string l_name = theme::shorten(p_node.m_type->m_label, l_textWidth, l_nameSize, true);
+	const float l_indent = l_isBeside ? 0.0f : (l_textWidth - theme::getTextSize(l_name, l_nameSize, true).x) * 0.5f;
+	theme::drawText(p_drawList, ImVec2(l_left + l_indent, l_top), l_dim(theme::TEXT), l_name, l_nameSize, true);
 	if (!l_summary.empty())
 	{
-		theme::drawText(p_drawList, ImVec2(l_left, l_top + l_nameSize + 1.0f), l_dim(theme::QUIET), theme::shorten(l_summary, l_textWidth, l_summarySize), l_summarySize);
+		theme::drawText(p_drawList, ImVec2(l_left, l_top + l_nameSize), l_dim(theme::QUIET), theme::shorten(l_summary, l_textWidth, l_summarySize), l_summarySize);
 	}
 
 	ImVec2 l_badge(l_end.x - 14.0f * p_zoom, p_corner.y + 1.0f * p_zoom);
@@ -181,7 +189,7 @@ void NodePainter::drawPin(ImDrawList* p_drawList, const ImVec2& p_middle, float 
 	const auto l_dim = [&](ImU32 p_color) {
 		return ImGui::GetColorU32(theme::mix(theme::CANVAS, p_color, p_presence));
 	};
-	const float l_radius = PIN_RADIUS * p_zoom * (1.0f + 0.45f * p_glow);
+	const float l_radius = std::max(PIN_RADIUS * p_zoom, 2.5f) * (1.0f + 0.45f * p_glow);
 	if (p_glow > 0.0f)
 	{
 		p_drawList->AddCircleFilled(p_middle, l_radius + 6.0f * p_zoom * p_glow, ImGui::GetColorU32(theme::fade(p_nodeColor, 0.3f * p_glow)));

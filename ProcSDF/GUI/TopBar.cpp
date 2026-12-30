@@ -1,6 +1,7 @@
 #define IMGUI_DEFINE_MATH_OPERATORS
 #include "GUI/TopBar.h"
 #include <algorithm>
+#include <cmath>
 #include <string>
 #include "ImGUI/imgui_internal.h"
 #include "Common/History.h"
@@ -20,7 +21,9 @@ static const float BUTTON_GAP = 4.0f;
 static const float GROUP_GAP = 14.0f;
 // The space that a button has around its text, and its width without a text.
 static const float BUTTON_PADDING = 26.0f;
-static const float ICON_BUTTON = 42.0f;
+static const float BUTTON_WITHOUT_TEXT = 42.0f;
+// The other buttons are this high because of their edge at the bottom.
+static const float ICON_BUTTON_SIZE = theme::ROW_SIZE + 3.0f;
 static const char* const NAME = "ProcSDF";
 static const float NAME_SIZE = 25.0f;
 
@@ -38,7 +41,7 @@ enum Part
 
 static float getWidth(const char* p_label, bool p_hasLabel)
 {
-	return p_hasLabel ? theme::getTextSize(std::string(ICON_PLUS "  ") + p_label, theme::TEXT_SIZE, true).x + BUTTON_PADDING : ICON_BUTTON;
+	return p_hasLabel ? theme::getTextSize(std::string(ICON_PLUS "  ") + p_label, theme::TEXT_SIZE, true).x + BUTTON_PADDING : BUTTON_WITHOUT_TEXT;
 }
 
 // Without the label, resting on the button tells what it does.
@@ -51,7 +54,7 @@ static bool drawButton(const char* p_icon, const std::string& p_label, bool p_ha
 
 static void startGroup(float& p_x, float p_width)
 {
-	ImGui::SetCursorPos(ImVec2(p_x, (TopBar::HEIGHT - theme::ROW_SIZE) * 0.5f - 1.0f));
+	ImGui::SetCursorPos(ImVec2(p_x, std::floor((TopBar::HEIGHT - ICON_BUTTON_SIZE) * 0.5f)));
 	p_x += p_width;
 }
 
@@ -111,9 +114,9 @@ void TopBar::draw(float p_width)
 		}
 		l_leftWidth = LOGO_SIZE + (l_hasLabel[TITLE] ? 8.0f + l_nameWidth : 0.0f) + GROUP_GAP
 			+ getWidth("New", l_hasLabel[FILES]) + getWidth("Open", l_hasLabel[FILES]) + getWidth("Save", l_hasLabel[FILES]) + getWidth("Examples", l_hasLabel[EXAMPLES]) + 3.0f * BUTTON_GAP
-			+ GROUP_GAP + 2.0f * theme::ROW_SIZE + BUTTON_GAP;
-		l_rightWidth = getWidth("Surprise me", l_hasLabel[SURPRISE]) + theme::ROW_SIZE + getWidth("Export", l_hasLabel[EXPORT]) + getWidth("Share", l_hasLabel[SHARE])
-			+ theme::ROW_SIZE + 4.0f * BUTTON_GAP + GROUP_GAP;
+			+ GROUP_GAP + 2.0f * ICON_BUTTON_SIZE + BUTTON_GAP;
+		l_rightWidth = getWidth("Surprise me", l_hasLabel[SURPRISE]) + getWidth("Export", l_hasLabel[EXPORT]) + getWidth("Share", l_hasLabel[SHARE])
+			+ 2.0f * ICON_BUTTON_SIZE + 3.0f * BUTTON_GAP + GROUP_GAP;
 		if (2.0f * MARGIN + l_leftWidth + l_rightWidth + GROUP_GAP <= p_width)
 		{
 			break;
@@ -156,14 +159,14 @@ void TopBar::draw(float p_width)
 	startGroup(l_x, 0.0f);
 	History* l_history = History::getSingleton();
 	ImGui::BeginDisabled(!l_history->canUndo());
-	if (theme::iconButton(ICON_ARROW_U_UP_LEFT, "Undo", false, GUI::getShortcut("Z")))
+	if (theme::iconButton(ICON_ARROW_U_UP_LEFT, "Undo", false, GUI::getShortcut("Z"), ICON_BUTTON_SIZE))
 	{
 		l_history->undo();
 	}
 	ImGui::EndDisabled();
 	ImGui::SameLine();
 	ImGui::BeginDisabled(!l_history->canRedo());
-	if (theme::iconButton(ICON_ARROW_U_UP_RIGHT, "Redo", false, GUI::getShortcut("Y")))
+	if (theme::iconButton(ICON_ARROW_U_UP_RIGHT, "Redo", false, GUI::getShortcut("Y"), ICON_BUTTON_SIZE))
 	{
 		l_history->redo();
 	}
@@ -176,7 +179,7 @@ void TopBar::draw(float p_width)
 		Surprise::makeScene();
 	}
 	ImGui::SameLine();
-	if (theme::iconButton(ICON_SHUFFLE, "Remix"))
+	if (theme::iconButton(ICON_SHUFFLE, "Remix this scene##Remix", false, "", ICON_BUTTON_SIZE))
 	{
 		Surprise::remixScene();
 	}
@@ -185,7 +188,7 @@ void TopBar::draw(float p_width)
 	{
 		ImGui::OpenPopup("Export menu");
 	}
-	ImGui::SetNextWindowPos(ImGui::GetItemRectMin() + ImVec2(0.0f, theme::ROW_SIZE + 8.0f));
+	ImGui::SetNextWindowPos(ImVec2(ImGui::GetItemRectMin().x, ImGui::GetItemRectMax().y + 6.0f));
 	drawExportMenu();
 	ImGui::SameLine();
 	if (drawButton(ICON_SHARE_NETWORK, "Share", l_hasLabel[SHARE], "", theme::Look::PRIMARY))
@@ -193,11 +196,11 @@ void TopBar::draw(float p_width)
 		OS::shareScene(ShareLink::pack(ProjectSaver::save(true)));
 	}
 	ImGui::SameLine();
-	if (theme::iconButton(ICON_QUESTION, "Help"))
+	if (theme::iconButton(ICON_QUESTION, "Help", false, "", ICON_BUTTON_SIZE))
 	{
 		ImGui::OpenPopup("Help menu");
 	}
-	ImGui::SetNextWindowPos(ImGui::GetItemRectMax() + ImVec2(0.0f, 8.0f), ImGuiCond_Always, ImVec2(1.0f, 0.0f));
+	ImGui::SetNextWindowPos(ImGui::GetItemRectMax() + ImVec2(0.0f, 6.0f), ImGuiCond_Always, ImVec2(1.0f, 0.0f));
 	drawHelpMenu();
 	ImGui::PopStyleVar();
 }

@@ -158,6 +158,8 @@ private:
 	void drawNode(ImDrawList* p_drawList, const Node& p_node);
 	void drawVanishing(ImDrawList* p_drawList);
 	void drawControls();
+	// What people can do right now, in a few words.
+	std::string getHint() const;
 	void drawEmptyState();
 	void drawMenus();
 public:

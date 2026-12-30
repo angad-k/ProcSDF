@@ -1212,6 +1212,27 @@ void NodeEditor::drawEmptyState()
 	}
 }
 
+std::string NodeEditor::getHint() const
+{
+	if (m_action == Action::WIRING || m_isWireWaiting)
+	{
+		return m_isWireWaiting || m_wireTarget.exists() ? "" : m_isWireLoose ? "Click where the wire should go" : "Drop it on a node, or on nothing to add one";
+	}
+	if (m_action == Action::MOVING && m_hasDragged)
+	{
+		return m_insertion.exists() ? "Let go to put it in between" : "";
+	}
+	if (m_selectedWire.exists())
+	{
+		return "Press Delete to take the wire off";
+	}
+	if (m_hoveredPin.exists())
+	{
+		return m_hoveredPin.isInput() ? "Drag from here to choose what goes in" : "Drag from here to use this somewhere else";
+	}
+	return m_selection.empty() && !Scene::getSingleton()->m_nodes.empty() ? "Click a node to change it, right click to add more" : "";
+}
+
 void NodeEditor::drawControls()
 {
 	ImGui::SetCursorScreenPos(m_corner + ImVec2(14.0f, 14.0f));
@@ -1220,6 +1241,13 @@ void NodeEditor::drawControls()
 		openAddMenu(m_corner + ImVec2(14.0f, 58.0f), findPositionForNew());
 	}
 	theme::tooltip("Everything you can add. A right click opens this too.");
+	const std::string l_hint = getHint();
+	const float l_hintStart = ImGui::GetItemRectMax().x + 14.0f;
+	if (!l_hint.empty() && l_hintStart + theme::getTextSize(l_hint, 16.0f).x + 14.0f < m_corner.x + m_size.x)
+	{
+		const float l_opacity = theme::animate(ImGui::GetID(l_hint.c_str()), 1.0f, 0.0f, 10.0f);
+		theme::drawText(ImGui::GetWindowDrawList(), ImVec2(l_hintStart, m_corner.y + 14.0f + (theme::ROW_SIZE - 16.0f) * 0.5f), theme::fade(theme::QUIET, l_opacity), l_hint, 16.0f);
+	}
 
 	const float l_size = 30.0f;
 	const ImVec2 l_corner(m_corner.x + 14.0f, m_corner.y + m_size.y - l_size - 18.0f);

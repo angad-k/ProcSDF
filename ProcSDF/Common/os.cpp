@@ -61,15 +61,15 @@ bool OS::saveFile(const std::string& p_suggestedName, const std::string& p_exten
 	return true;
 }
 
+void OS::openLink(const std::string& p_address)
+{
+	WindowsInterface::openLink(p_address);
+}
+
 void OS::shareScene(const std::string& p_packedScene)
 {
 	ImGui::SetClipboardText(("https://sdf.angadkambli.com/#s=" + p_packedScene).c_str());
 	GUI::getSingleton()->notify("Link copied. It opens this scene in a browser.");
-}
-
-void OS::openLink(const std::string& p_address)
-{
-	WindowsInterface::openLink(p_address);
 }
 
 void OS::onReady() {}
