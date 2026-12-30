@@ -394,7 +394,11 @@ async function start() {
   }
 }
 
-start().catch(error => {
+start().catch(async error => {
   console.error(error);
+  // From the page itself, which deals with files that aren't there.
+  if (await askForMissingFiles()) {
+    return;
+  }
   showCover('ProcSDF couldn\'t start', 'Reloading the page might help.', 'Reload', () => location.reload());
 });

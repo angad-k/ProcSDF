@@ -15,12 +15,21 @@ const TYPES = {
   '.woff2': 'font/woff2',
 };
 
+// Addresses that aren't found the next time, as on a server that doesn't have a new release yet. For the tests.
+export const notThereYet = new Set();
+
 export function serve(folder, port) {
   const root = resolve(folder);
   const server = createServer(async (request, response) => {
     const { pathname } = new URL(request.url, 'http://localhost');
     const file = join(root, decodeURIComponent(pathname.endsWith('/') ? `${pathname}index.html` : pathname));
+    if (pathname.startsWith('/assets/')) {
+      response.setHeader('Cache-Control', 'public, max-age=86400');
+    }
     try {
+      if (notThereYet.delete(pathname)) {
+        throw new Error('not there yet');
+      }
       if (!file.startsWith(root + sep)) {
         throw new Error('outside of the site');
       }
