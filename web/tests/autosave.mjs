@@ -11,6 +11,7 @@ export default {
     await page.waitForPicture();
     // It takes a moment to notice that nobody is in the middle of a change.
     await page.sleep(500);
+    await page.settle();
     const saved = await page.save();
     await page.open('', { isFresh: false });
     assert.equal(await page.save(), saved);
