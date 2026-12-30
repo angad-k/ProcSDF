@@ -499,6 +499,45 @@ void theme::tooltip(const std::string& p_text)
 	ImGui::PopStyleVar(4);
 }
 
+int theme::options(const std::string& p_label, const std::vector<std::string>& p_options, int p_chosen)
+{
+	const ImRect l_rect(ImGui::GetCursorScreenPos(), ImGui::GetCursorScreenPos() + ImVec2(ImGui::GetContentRegionAvail().x, ROW_SIZE));
+	ImDrawList* l_drawList = ImGui::GetWindowDrawList();
+	l_drawList->AddRectFilled(l_rect.Min, l_rect.Max, ImGui::GetColorU32(FIELD), FIELD_ROUNDING);
+	drawText(l_drawList, ImVec2(l_rect.Min.x + 10.0f, l_rect.GetCenter().y - TEXT_SIZE * 0.5f), QUIET, p_label);
+
+	ImGui::PushID(p_label.c_str());
+	std::vector<ImRect> l_places(p_options.size());
+	float l_end = l_rect.Max.x - 4.0f;
+	for (int i = (int)p_options.size() - 1; i >= 0; i--)
+	{
+		const float l_width = getTextSize(p_options[i], TEXT_SIZE, true).x + 20.0f;
+		l_places[i] = ImRect(l_end - l_width, l_rect.Min.y + 4.0f, l_end, l_rect.Max.y - 4.0f);
+		l_end -= l_width + 2.0f;
+	}
+	// What marks the chosen one slides to it.
+	const ImRect& l_target = l_places[p_chosen];
+	const float l_left = spring(ImGui::GetID("left"), l_target.Min.x, l_target.Min.x), l_right = spring(ImGui::GetID("right"), l_target.Max.x, l_target.Max.x);
+	l_drawList->AddRectFilled(ImVec2(l_left, l_target.Min.y), ImVec2(l_right, l_target.Max.y), ImGui::GetColorU32(PINK), 8.0f);
+	int l_chosen = p_chosen;
+	for (int i = 0; i < (int)p_options.size(); i++)
+	{
+		ImGui::SetCursorScreenPos(l_places[i].Min);
+		if (ImGui::InvisibleButton(p_options[i].c_str(), l_places[i].GetSize()))
+		{
+			l_chosen = i;
+		}
+		const float l_hover = animate(ImGui::GetItemID(), ImGui::IsItemHovered() ? 1.0f : 0.0f, 0.0f);
+		const float l_choice = animate(ImHashStr("chosen", 0, ImGui::GetItemID()), i == p_chosen ? 1.0f : 0.0f, i == p_chosen ? 1.0f : 0.0f);
+		drawTextCentered(l_drawList, l_places[i].GetCenter(), mix(mix(QUIET, TEXT, l_hover), INK, l_choice), p_options[i], TEXT_SIZE, true);
+		ItemFinder::add(p_options[i], l_places[i].Min, l_places[i].Max);
+	}
+	ImGui::PopID();
+	ImGui::SetCursorScreenPos(l_rect.Min);
+	ImGui::Dummy(l_rect.GetSize());
+	return l_chosen;
+}
+
 void theme::heading(const std::string& p_text)
 {
 	pushFont(Font::BOLD);

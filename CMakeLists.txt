@@ -34,6 +34,7 @@ add_executable(ProcSDF
 	ProcSDF/GUI/Handles.cpp
 	ProcSDF/GUI/Inspector.cpp
 	ProcSDF/GUI/ItemFinder.cpp
+	ProcSDF/GUI/MeshDialog.cpp
 	ProcSDF/GUI/MotionCard.cpp
 	ProcSDF/GUI/NodeActions.cpp
 	ProcSDF/GUI/NodeEditor.cpp
