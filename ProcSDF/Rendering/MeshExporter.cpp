@@ -1049,6 +1049,8 @@ void MeshExporter::placeCorner(const std::array<int, 3>& p_cell, const Pieces& p
 {
 	std::vector<std::array<double, 3>> l_points, l_normals;
 	std::vector<std::pair<int, uint32_t>> l_edges;
+	std::array<double, 3> l_way = {};
+	bool l_isRough = false;
 	for (int i = 0; i < 12; i++)
 	{
 		if (p_pieces[i] != p_piece)
@@ -1064,6 +1066,27 @@ void MeshExporter::placeCorner(const std::array<int, 3>& p_cell, const Pieces& p
 		l_points.push_back(l_point);
 		l_normals.push_back({ l_surface[1], l_surface[2], l_surface[3] });
 		l_edges.emplace_back(i, l_edge);
+		// The surface has to face the end of the edge that is outside.
+		const double l_outside = m_items[4 * (size_t)l_edge + 3] > 3.5f ? 1.0 : -1.0;
+		l_way[l_axis] += l_outside;
+		l_isRough = l_isRough || l_outside * l_surface[1 + l_axis] < -0.05;
+	}
+	const double l_wayLength = std::sqrt(l_way[0] * l_way[0] + l_way[1] * l_way[1] + l_way[2] * l_way[2]);
+	if (l_isRough && l_wayLength > 0.0)
+	{
+		// Fractals have details that are a lot smaller than a cell, so where they face says nothing. The corner goes in the
+		// middle then.
+		std::array<double, 3> l_middle = {};
+		for (int i = 0; i < 3; i++)
+		{
+			l_way[i] /= l_wayLength;
+			for (const std::array<double, 3>& l_point : l_points)
+			{
+				l_middle[i] += l_point[i] / l_points.size();
+			}
+		}
+		std::fill(l_points.begin(), l_points.end(), l_middle);
+		std::fill(l_normals.begin(), l_normals.end(), l_way);
 	}
 
 	const std::array<double, 3> l_best = findClosestPlace(l_points, l_normals);
@@ -1190,6 +1213,10 @@ void MeshExporter::startWriting()
 	m_edges.shrink_to_fit();
 	m_next = 0;
 	const size_t l_quadCount = m_edges.size(), l_cornerCount = m_places.size() / 3;
+	for (size_t i = 0; i < l_quadCount; i++)
+	{
+		m_objects[(size_t)(0.5f * m_surface[4 * i]) - 1].m_quadCount++;
+	}
 	if (m_settings.m_format == MeshSettings::Format::STL)
 	{
 		m_file.reserve(84 + 100 * l_quadCount);
@@ -1218,10 +1245,6 @@ void MeshExporter::startWriting()
 			l_object.m_min[j] = std::min(l_object.m_min[j], l_place);
 			l_object.m_max[j] = std::max(l_object.m_max[j], l_place);
 		}
-	}
-	for (size_t i = 0; i < l_quadCount; i++)
-	{
-		m_objects[(size_t)(0.5f * m_surface[4 * i]) - 1].m_quadCount++;
 	}
 	std::vector<uint32_t> l_nextCorners;
 	uint32_t l_firstCorner = 0, l_firstQuad = 0;
@@ -1460,6 +1483,13 @@ void MeshExporter::save()
 	if (m_isCut)
 	{
 		l_message += " The scene goes on forever, so it only has the part around what the camera looks at.";
+	}
+
+	const auto l_lost = std::count_if(m_objects.begin(), m_objects.end(), [](const MeshObject& p_object) { return p_object.m_quadCount == 0; });
+	if (l_lost > 0)
+	{
+		l_message += (l_lost == 1 ? " One object isn't in it, because it is" : " " + std::to_string(l_lost) + " objects aren't in it, because they are")
+			+ std::string(" inside of another one or too thin for this level of detail.");
 	}
 
 	const std::vector<unsigned char> l_file = std::move(m_file);

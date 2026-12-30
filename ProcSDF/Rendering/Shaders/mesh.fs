@@ -69,7 +69,7 @@ void main()
 
         if(!u_mesh_has_edges)
         {
-            result[i] = dist;
+            result = mix(result, vec4(dist), equal(ivec4(i), ivec4(0, 1, 2, 3)));
         }
         else if(i < MESH_HALVINGS)
         {
@@ -96,7 +96,7 @@ void main()
 
     if(u_mesh_part >= 0)
     {
-        uint bits = floatBitsToUint(result[u_mesh_part]);
+        uint bits = floatBitsToUint(u_mesh_part == 0 ? result.x : u_mesh_part == 1 ? result.y : u_mesh_part == 2 ? result.z : result.w);
         FragColor = vec4(uvec4(bits, bits >> 8u, bits >> 16u, bits >> 24u) & 255u)/255.0;
     }
     else
