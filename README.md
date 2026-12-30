@@ -4,6 +4,10 @@
 
 | Nope. This wasn't rendered in ProcSDF (yet :p) but in Blender. Hopefully we'll be able to render something like this in ProcSDF pretty soon. Godspeed, I guess.
 
+| Update: we got there. This one is the Logo example, straight out of ProcSDF.
+
+![The logo made in ProcSDF](Assets/ExampleRenders/logo.jpg)
+
 ---
 
 # What is ProcSDF ⁉️
@@ -50,7 +54,10 @@ Feeling nostalgic? ProcSDF as we made it for our BTP lives on at [sdf-archive.an
     - Click something in the picture to move, turn or resize it right there.
     - Any number can move. Click the wave next to it and pick a motion. It loops perfectly.
     - Materials like glass, metal and candy, and a sun with soft shadows.
-    - Adding your own custom SDFs and materials (it's just GLSL!)
+    - Adding your own custom SDFs and materials (it's just GLSL!), with an editor that shows changes while you type.
+    - 3D text.
+    - Saving your loops as MP4 videos.
+    - Exporting 3D models as STL for 3D printing or GLB for Blender and games. [Here's how distances turn into triangles](docs/sdf-to-triangles.md).
     - Undo, redo and autosave, so go ahead and break things.
     - Surprise me and Remix, for when you have no idea what to make.
     - Sharing a whole scene as a link.
