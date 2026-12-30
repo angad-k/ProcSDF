@@ -52,10 +52,13 @@ vec3 get_light(in vec3 origin, in vec3 direction)
     // The object with a custom material that the ray is in, or 0.
     int inside = 0;
 
+#if LIGHTS > 0
     int lamp = SUN;
+#endif
     vec3 lamp_light = vec3(0.0);
     float lamp_size = sun_size;
     float visibility = 1.0;
+#if LIGHTS > 0
     // For lamps that are objects. A surface is shaded when only the light of more lamps is missing.
     bool is_shaded = false;
     int lamp_object = 0;
@@ -64,6 +67,7 @@ vec3 get_light(in vec3 origin, in vec3 direction)
     // How likely that surface was to send the ray where it goes. It already got the light of the lamps, so if the ray
     // meets one by chance, that only counts in part. 0 if it counts in full, and -1 if it doesn't count.
     float likely = 0.0;
+#endif
     // For glass in front of a lamp.
     int last_medium = 0;
     float last_glass_distance = 0.0;
@@ -101,11 +105,18 @@ vec3 get_light(in vec3 origin, in vec3 direction)
             position += mix(close*corner, height*normal, bvec3(probe >= OPENNESS_PROBES));
         }
 
-        surroundings_info around = get_surroundings(position, inside, !u_is_preview || mode != MARCHING || likely == 0.0);
+        bool has_lamps = true;
+#if LIGHTS > 0
+        has_lamps = !u_is_preview || mode != MARCHING || likely == 0.0;
+#endif
+        surroundings_info around = get_surroundings(position, inside, has_lamps);
         bool is_at_glass = HAS_GLASS && around.glass_distance < around.solid_distance;
         float dist = min(around.solid_distance, around.glass_distance);
         // Whether everything about a point is known, and whether nothing is left to do there.
-        bool is_ready = HAS_LIGHT && mode == WAITING;
+        bool is_ready = false;
+#if LIGHTS > 0
+        is_ready = mode == WAITING;
+#endif
         bool is_done = false;
         int tinted_by = 0;
         float tinted_way = 0.0;
@@ -129,11 +140,10 @@ vec3 get_light(in vec3 origin, in vec3 direction)
                 is_ready = !is_close && (probe == PROBES_END || end >= u_quality_distance);
                 tinted_by = around.medium;
                 tinted_way = travelled;
-                if(HAS_LIGHT)
-                {
-                    lamp = 1;
-                    is_shaded = false;
-                }
+#if LIGHTS > 0
+                lamp = 1;
+                is_shaded = false;
+#endif
                 if(u_picked_pixel.z > 0.5)
                 {
                     light = vec3(float(object & 255), float(object >> 8), 0.0)/255.0;
@@ -167,17 +177,20 @@ vec3 get_light(in vec3 origin, in vec3 direction)
             }
             is_ready = probe == PROBES_END;
         }
-        else if(!HAS_LIGHT || mode == SHADOWING)
+#if LIGHTS > 0
+        else if(mode == SHADOWING)
+#else
+        else
+#endif
         {
             // The preview finds out how much of the lamp can be seen past what is in the way, from 1 for all of it to -1
             // for nothing (after Sebastian Aaltonen and Inigo Quilez). Otherwise this is a ray to one place on the lamp.
             bool is_blocked = around.solid_distance < min(close, 0.25*travelled);
             float wide = lamp_size*travelled;
-            if(HAS_LIGHT)
-            {
-                // What is as far away as the lamp could also be behind it.
-                wide = min(wide, max(end - travelled, close));
-            }
+#if LIGHTS > 0
+            // What is as far away as the lamp could also be behind it.
+            wide = min(wide, max(end - travelled, close));
+#endif
             visibility = max(min(visibility, mix(1.0 - 2.0*float(is_blocked), around.solid_distance/max(wide, 1e-9), u_is_preview)), -1.0);
             float stride = mix(around.solid_distance, max(abs(around.solid_distance), 0.3*wide), u_is_preview);
             int before = last_medium;
@@ -198,11 +211,13 @@ vec3 get_light(in vec3 origin, in vec3 direction)
             steps++;
             is_done = visibility <= -1.0 || travelled > end || steps >= int(u_quality_steps);
             tinted_by = before*int(around.medium == 0 || is_done);
-            if(HAS_LIGHT && is_done && lamp != SUN && !u_is_preview)
+#if LIGHTS > 0
+            if(is_done && lamp != SUN && !u_is_preview)
             {
                 // It only counts if this is where the ray ended.
                 visibility = mix(-1.0, 1.0, is_blocked && around.solid_index == lamp_object);
             }
+#endif
         }
 
         if(HAS_GLASS && tinted_by != 0)
@@ -214,13 +229,16 @@ vec3 get_light(in vec3 origin, in vec3 direction)
 
         if(is_ready)
         {
+#if LIGHTS > 0
             // How likely this surface sends light on like chalk and like a mirror, apart from the direction.
             vec2 chances = vec2(0.0);
             if(!is_shaded)
+#endif
             {
                 material_info made_of = get_material(object);
                 bool is_lost = object == 0 && end >= u_quality_distance;
-                if(HAS_LIGHT && made_of.kind == LIGHT)
+#if LIGHTS > 0
+                if(made_of.kind == LIGHT)
                 {
                     // The more likely it was that the last surface looked for light in this direction anyway, the less this
                     // counts (the balance heuristic by Eric Veach).
@@ -232,6 +250,7 @@ vec3 get_light(in vec3 origin, in vec3 direction)
                     light += get_limited(weight*share*get_shine(made_of.color, made_of.energy), bounces - int(likely == 0.0));
                     break;
                 }
+#endif
                 if(object == 0)
                 {
                     // The ground disappears in the haze at the horizon.
@@ -245,7 +264,9 @@ vec3 get_light(in vec3 origin, in vec3 direction)
                     break;
                 }
 
-                is_shaded = HAS_LIGHT;
+#if LIGHTS > 0
+                is_shaded = true;
+#endif
                 arrival = direction;
                 arrival_weight = weight;
                 origin += travelled*direction;
@@ -269,10 +290,12 @@ vec3 get_light(in vec3 origin, in vec3 direction)
                 from_front = mix(vec3(0.04*float(made_of.kind == SHINY) + shine*shine*float(is_ground)), color, bvec3(is_metal));
                 along = mix(float(made_of.kind != MATTE && made_of.kind != CUSTOM), sqrt(shine), is_ground);
                 spread = mix(made_of.roughness*made_of.roughness, 0.1*(1.0 - shine), is_ground);
-                if(HAS_LIGHT && !u_is_preview)
+#if LIGHTS > 0
+                if(!u_is_preview)
                 {
                     spread = max(spread, blur);
                 }
+#endif
 
 )"" /* Visual Studio takes at most 16380 bytes in one piece. */ R""(
                 vec3 ambient = get_sky_light(facing);
@@ -307,7 +330,9 @@ vec3 get_light(in vec3 origin, in vec3 direction)
                     goes_through = dot(next_direction, facing) < 0.0;
                     weight *= scattered;
                     scattered = vec3(0.0);
+#if LIGHTS > 0
                     likely = 0.0;
+#endif
                 }
                 else if(u_is_preview)
                 {
@@ -328,8 +353,10 @@ vec3 get_light(in vec3 origin, in vec3 direction)
                             *get_far_light(mix(next_direction, mirrored, bvec3(is_front_of_glass)), sun_width*float(!is_front_of_glass), 1.0);
                     }
                     weight = further*(1.0 - blurred);
+#if LIGHTS > 0
                     // Lamps get a soft highlight instead, and then the ray looks past them.
                     likely = float(spread > 0.02 && !goes_through);
+#endif
                 }
                 else
                 {
@@ -353,14 +380,13 @@ vec3 get_light(in vec3 origin, in vec3 direction)
                     // Light that a rough surface sends into itself bounces off it once more.
                     float side = dot(next_direction, facing);
                     next_direction -= 2.0*side*float((side < 0.0) != goes_through)*facing;
-                    if(HAS_LIGHT)
-                    {
-                        // Glass lets the light of lamps through already, see above. So behind it a lamp only counts if nothing
-                        // but glass and mirrors was in between.
-                        chances = vec2((1.0 - share)*float(!is_glass)/PI, share*float(spread > SMOOTH));
-                        likely = mix(get_likelihood(chances, facing, -direction, spread, next_direction)*float(spread > SMOOTH || !is_mirrored),
-                            -float(likely != 0.0), is_glass && (goes_through || !is_front));
-                    }
+#if LIGHTS > 0
+                    // Glass lets the light of lamps through already, see above. So behind it a lamp only counts if nothing
+                    // but glass and mirrors was in between.
+                    chances = vec2((1.0 - share)*float(!is_glass)/PI, share*float(spread > SMOOTH));
+                    likely = mix(get_likelihood(chances, facing, -direction, spread, next_direction)*float(spread > SMOOTH || !is_mirrored),
+                        -float(likely != 0.0), is_glass && (goes_through || !is_front));
+#endif
                     // Rays that hardly matter anymore stop at random, and the others count for them.
                     float survival = mix(1.0, min(2.0*get_strongest(weight), 1.0), bounces > 3);
                     weight *= float(chance.y < survival)/max(survival, 1e-6);
@@ -388,7 +414,8 @@ vec3 get_light(in vec3 origin, in vec3 direction)
             lamp_light = sun_light;
             direction = mix(normalize(turn_to(vec3(lamp_size*sqrt(chance.x)*vec2(cos(angle), sin(angle)), 1.0), to_lamp)), to_lamp, bvec3(u_is_preview));
             end = u_quality_distance;
-            if(HAS_LIGHT && lamp != SUN)
+#if LIGHTS > 0
+            if(lamp != SUN)
             {
                 // The preview goes through the lamps one by one, the other picture picks one of them.
                 float pick = get_random_pair().x;
@@ -430,6 +457,7 @@ vec3 get_light(in vec3 origin, in vec3 direction)
                     lamp_light *= float(covered > 0.0)/(PI*max(planned + get_likelihood(chances, facing, -arrival, spread, direction), 1e-9));
                 }
             }
+#endif
 
             // How much of the lamp's light this surface sends to where the ray came from, if nothing is in the way.
             float to_side = dot(facing, direction);
@@ -441,12 +469,14 @@ vec3 get_light(in vec3 origin, in vec3 direction)
             float wide = max(spread, blur);
             wide = min(sqrt(wide*wide + 0.25*lamp_size*lamp_size) + 0.01, 1.0);
             float shown = 1.0;
-            if(HAS_LIGHT && lamp != SUN)
+#if LIGHTS > 0
+            if(lamp != SUN)
             {
                 // The next ray sees the lamp in a clear mirror image already.
                 shown = mix(float(spread > SMOOTH), mix(1.0, likely, ratio == 0.0), u_is_preview);
                 wide = mix(max(spread, SMOOTH), wide, u_is_preview);
             }
+#endif
             float highlight = shown*get_highlight(facing, -arrival, wide, to_lamp)*float(to_side > 0.0);
             lamp_light *= arrival_weight*(scattered*(1.0 - reflected)*to_side + reflected*highlight);
 
@@ -458,34 +488,36 @@ vec3 get_light(in vec3 origin, in vec3 direction)
             last_medium = 0;
             glass_way = 0.0;
             is_done = get_strongest(lamp_light) <= 0.002;
-            if(HAS_LIGHT && !u_is_preview)
+#if LIGHTS > 0
+            if(!u_is_preview)
             {
                 // Faint light isn't worth a ray every time, so the rays that look for it count for the others too.
                 float needed = min(10.0*u_camera_exposure*get_strongest(lamp_light), 1.0);
                 is_done = get_random_pair().x >= needed;
                 lamp_light *= float(!is_done)/max(needed, 1e-6);
             }
+#endif
         }
 
         if(is_done)
         {
             lamp_light *= 0.25*(1.0 + visibility)*(1.0 + visibility)*(2.0 - visibility);
-            bool has_more_lamps = false;
-            if(HAS_LIGHT)
-            {
-                lamp_light = get_limited(lamp_light, bounces);
-                bool was_sun = lamp == SUN;
-                lamp = u_is_preview && lamp < min(LIGHTS, PREVIEW_LIGHTS) ? lamp + 1 : SUN;
-                has_more_lamps = !was_sun && (lamp != SUN || u_sun_strength > 0.0);
-            }
+#if LIGHTS > 0
+            lamp_light = get_limited(lamp_light, bounces);
+            bool was_sun = lamp == SUN;
+            lamp = u_is_preview && lamp < min(LIGHTS, PREVIEW_LIGHTS) ? lamp + 1 : SUN;
+            bool has_more_lamps = !was_sun && (lamp != SUN || u_sun_strength > 0.0);
+#endif
             light += lamp_light;
             steps = 0;
-            if(HAS_LIGHT && has_more_lamps)
+#if LIGHTS > 0
+            if(has_more_lamps)
             {
                 mode = WAITING;
                 travelled = 0.0;
             }
             else
+#endif
             {
                 if(!has_next)
                 {

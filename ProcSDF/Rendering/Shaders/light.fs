@@ -144,6 +144,7 @@ float get_likelihood(in vec2 chances, in vec3 normal, in vec3 to_viewer, in floa
     return dot(chances, vec2(max(dot(normal, direction), 0.0), get_facet_density(normal, to_viewer, spread, direction)));
 }
 
+#if LIGHTS > 0
 // LAMPS
 // Objects that shine are lamps. Nobody knows their shape here, but the box around them. A place gets light from the sides
 // of the box that face it. For all of this the place is given as seen from the middle of the box.
@@ -215,6 +216,7 @@ int pick_lamp(in vec3 position, inout float pick, out float all_lamps)
     }
     return picked;
 }
+#endif
 
 float get_strongest(in vec3 color)
 {
