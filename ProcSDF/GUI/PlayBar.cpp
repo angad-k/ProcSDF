@@ -20,12 +20,16 @@ static const float BUTTON_RADIUS = 17.0f;
 static bool isSpaceTapped()
 {
 	static bool s_isTap = false;
+	static float s_heldTime = 0.0f;
 	const ImGuiIO& l_io = ImGui::GetIO();
+	// A tap must not look long only because a frame took long.
+	s_heldTime += std::min(l_io.DeltaTime, 0.1f);
 	if (ImGui::IsKeyPressed(ImGuiKey_Space, false))
 	{
+		s_heldTime = 0.0f;
 		s_isTap = !l_io.WantTextInput && !l_io.KeyCtrl && !l_io.KeySuper && !l_io.KeyAlt && !ImGui::IsPopupOpen("", ImGuiPopupFlags_AnyPopup);
 	}
-	if (ImGui::IsAnyMouseDown() || ImGui::GetKeyData(ImGuiKey_Space)->DownDuration > 0.4f)
+	if (ImGui::IsAnyMouseDown() || (ImGui::IsKeyDown(ImGuiKey_Space) && s_heldTime > 0.4f))
 	{
 		s_isTap = false;
 	}
