@@ -8,7 +8,11 @@ uniform vec2 u_viewport_size;
 // How many samples this pixel already has. Every pass adds one, and the average is what you see.
 uniform int u_sample;
 // Draws a picture without noise instead, for while something moves. Nothing is random then.
+#ifdef ONLY_PREVIEW
+const bool u_is_preview = true;
+#else
 uniform bool u_is_preview;
+#endif
 // Whether to write colors for the screen instead of light.
 uniform bool u_is_developed;
 // While z is 1, this place in the picture is the only one that counts, and the color says which object is there.

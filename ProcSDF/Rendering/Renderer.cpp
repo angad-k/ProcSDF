@@ -194,6 +194,7 @@ void Renderer::startCompiling()
 		m_abandonedPrograms.push_back(m_nextProgram);
 		m_nextProgram = 0;
 	}
+	m_isCompleting = false;
 	const auto l_known = std::find_if(m_programs.begin(), m_programs.end(), [&](const Program& p_program) { return p_program.m_shader == m_shader; });
 	if (l_known != m_programs.end())
 	{
@@ -203,8 +204,56 @@ void Renderer::startCompiling()
 		m_mustRestart = true;
 		return;
 	}
-	m_nextProgram = createProgram(VERTEX_SHADER, m_shader);
+	// Until there is a picture of a new scene, people only wait. The preview alone compiles a lot faster, so that comes
+	// first. While they edit a scene, its last picture is still there.
+	startCompiling(!m_isOutdated || !m_canPollCompilation);
+}
+
+void Renderer::startCompiling(bool p_isComplete)
+{
+	std::string l_shader = m_shader;
+	if (!p_isComplete)
+	{
+		// The version has to stay in the first line.
+		l_shader.insert(l_shader.find('\n') + 1, "#define ONLY_PREVIEW\n");
+	}
+	m_nextProgram = createProgram(VERTEX_SHADER, l_shader);
+	m_isNextComplete = p_isComplete;
 	m_framesCompiling = 0;
+}
+
+// Draws with the program that just compiled from now on.
+void Renderer::addProgram()
+{
+	Program l_program;
+	l_program.m_ID = m_nextProgram;
+	l_program.m_isComplete = m_isNextComplete;
+	// Undoing a change shouldn't find one that can't draw everything.
+	l_program.m_shader = m_isNextComplete ? m_shader : "";
+	if (m_isCompleting)
+	{
+		// The preview stays, so only what changes from now on may start the picture again.
+		glUseProgram(l_program.m_ID);
+		l_program.m_uniforms = m_programs.front().m_uniforms;
+		for (auto& l_uniform : l_program.m_uniforms)
+		{
+			l_uniform.second.m_location = glGetUniformLocation(l_program.m_ID, l_uniform.first.c_str());
+			sendUniform(l_uniform.second);
+		}
+	}
+	m_programs.remove_if([](const Program& p_program) {
+		if (!p_program.m_isComplete)
+		{
+			glDeleteProgram(p_program.m_ID);
+		}
+		return !p_program.m_isComplete;
+	});
+	m_programs.push_front(l_program);
+	if (m_programs.size() > PROGRAM_LIMIT)
+	{
+		glDeleteProgram(m_programs.back().m_ID);
+		m_programs.pop_back();
+	}
 }
 
 // Compiling can take seconds. Browsers and many drivers do it in the background, so that the interface carries on
@@ -237,18 +286,24 @@ void Renderer::finishCompiling()
 	{
 		m_shaderError.clear();
 		deleteShaders(m_nextProgram);
-		m_programs.emplace_front();
-		m_programs.front().m_shader = m_shader;
-		m_programs.front().m_ID = m_nextProgram;
-		if (m_programs.size() > PROGRAM_LIMIT)
-		{
-			glDeleteProgram(m_programs.back().m_ID);
-			m_programs.pop_back();
-		}
+		addProgram();
 		// It may be a lot more work than the last one.
-		m_previewBudget.m_pixels = std::min(m_previewBudget.m_pixels, STARTING_BUDGET);
 		m_sampleBudget.m_pixels = std::min(m_sampleBudget.m_pixels, STARTING_BUDGET);
 		m_isOutdated = false;
+		if (m_isCompleting)
+		{
+			m_isCompleting = false;
+			m_nextProgram = 0;
+			return;
+		}
+		m_previewBudget.m_pixels = std::min(m_previewBudget.m_pixels, STARTING_BUDGET);
+		if (!m_isNextComplete)
+		{
+			startCompiling(true);
+			m_isCompleting = true;
+			m_mustRestart = true;
+			return;
+		}
 	}
 	else
 	{
@@ -260,6 +315,7 @@ void Renderer::finishCompiling()
 		glDeleteProgram(m_nextProgram);
 		reportReady();
 	}
+	m_isCompleting = false;
 	m_nextProgram = 0;
 	m_mustRestart = true;
 }
@@ -409,7 +465,7 @@ void Renderer::draw(int p_width, int p_height)
 
 	if (m_isExporting)
 	{
-		if (m_export.m_isReady && !m_export.m_isReady())
+		if (!m_programs.front().m_isComplete || (m_export.m_isReady && !m_export.m_isReady()))
 		{
 			return;
 		}
@@ -449,7 +505,7 @@ void Renderer::draw(int p_width, int p_height)
 			sharpenPreview();
 		}
 	}
-	else if (m_sample < l_target)
+	else if (m_sample < l_target && m_programs.front().m_isComplete)
 	{
 		drawSamples(l_target);
 	}
@@ -705,19 +761,24 @@ void Renderer::setUniform(const std::string& p_name, const float* p_values, int 
 		return;
 	}
 	std::copy(p_values, p_values + p_size, l_known.m_values);
+	l_known.m_size = p_size;
 
 	// The shader only has the uniforms that make a difference.
-	if (l_known.m_location < 0)
+	if (l_known.m_location >= 0)
 	{
-		return;
+		m_mustRestart = true;
+		sendUniform(l_known);
 	}
-	m_mustRestart = true;
-	switch (p_size)
+}
+
+void Renderer::sendUniform(const KnownUniform& p_uniform)
+{
+	switch (p_uniform.m_size)
 	{
-	case 1: glUniform1fv(l_known.m_location, 1, p_values); break;
-	case 2: glUniform2fv(l_known.m_location, 1, p_values); break;
-	case 3: glUniform3fv(l_known.m_location, 1, p_values); break;
-	case 9: glUniformMatrix3fv(l_known.m_location, 1, GL_FALSE, p_values); break;
+	case 1: glUniform1fv(p_uniform.m_location, 1, p_uniform.m_values); break;
+	case 2: glUniform2fv(p_uniform.m_location, 1, p_uniform.m_values); break;
+	case 3: glUniform3fv(p_uniform.m_location, 1, p_uniform.m_values); break;
+	case 9: glUniformMatrix3fv(p_uniform.m_location, 1, GL_FALSE, p_uniform.m_values); break;
 	}
 }
 

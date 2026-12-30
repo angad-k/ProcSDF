@@ -25,6 +25,15 @@ extern "C" {
 }
 #endif
 
+static void updateShader()
+{
+	if (Scene::getSingleton()->takeChange() || ShaderGenerator::getSingleton()->isOutdated())
+	{
+		ShaderGenerator::getSingleton()->generate();
+		Renderer::getSingleton()->setShader(ShaderGenerator::getSingleton()->getShader());
+	}
+}
+
 static void drawFrame()
 {
 	static double s_lastFrame = glfwGetTime();
@@ -41,11 +50,7 @@ static void drawFrame()
 	GUI* l_gui = GUI::getSingleton();
 	l_gui->setupFrame();
 	History::getSingleton()->update();
-	if (Scene::getSingleton()->takeChange() || ShaderGenerator::getSingleton()->isOutdated())
-	{
-		ShaderGenerator::getSingleton()->generate();
-		Renderer::getSingleton()->setShader(ShaderGenerator::getSingleton()->getShader());
-	}
+	updateShader();
 	MeshExporter::getSingleton()->update();
 	int l_width = l_gui->getRenderWidth(), l_height = l_gui->getRenderHeight();
 	VideoDialog::changePictureSize(l_width, l_height);
@@ -68,6 +73,8 @@ int main(int, char**)
 	else
 	{
 		History::getSingleton()->openStartScene();
+		// The driver can work on it while the first frame loads the fonts.
+		updateShader();
 	}
 
 #ifdef __EMSCRIPTEN__
