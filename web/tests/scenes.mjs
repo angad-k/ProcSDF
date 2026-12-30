@@ -29,6 +29,58 @@ export default {
     assert(sky[0] > sky[2] + 30 && sky[1] > sky[2] + 30, `The sky should be yellow and is ${sky}`);
   },
 
+  // The first shader of a new scene can only draw the preview, because that is ready sooner.
+  async 'a new scene can be seen and turned before all of its shader is ready'(page) {
+    await page.resize(...SIZE);
+    await page.run(() => {
+      const { shaderSource, attachShader, getProgramParameter } = WebGL2RenderingContext.prototype;
+      const COMPLETION_STATUS = 0x91B1;
+      const complete = new WeakSet();
+      Object.assign(WebGL2RenderingContext.prototype, {
+        shaderSource(shader, source) {
+          if (source.includes('get_surroundings(') && !source.includes('#define ONLY_PREVIEW')) {
+            complete.add(shader);
+          }
+          shaderSource.call(this, shader, source);
+        },
+        attachShader(program, shader) {
+          if (complete.has(shader)) {
+            complete.add(program);
+          }
+          attachShader.call(this, program, shader);
+        },
+        getProgramParameter(program, name) {
+          return name === COMPLETION_STATUS && complete.has(program) && window.isHeldBack ? false : getProgramParameter.call(this, program, name);
+        },
+      });
+      window.isHeldBack = true;
+    });
+    const scene = color => JSON.stringify({
+      version: 3, camera: { origin: [0, 0, 5] }, materials: [{ id: 0, type: 'Diffuse', name: 'Matte', values: { color } }],
+      nodes: [{ id: 0, at: [0, 0], type: 'Box' }, { id: 1, at: [200, 0], type: 'Object node', inputs: [0], material: 0 }],
+    });
+    await page.openFile('red.procsdf', scene([0.9, 0.1, 0.1]));
+    const { x, y, width, height } = await page.findArea('Picture');
+    const getMiddle = async () => (await page.getColors([x + width / 2, y + height / 2]))[0];
+    const isRed = ([red, green, blue]) => red > green + 50 && red > blue + 50;
+    await page.waitFor('the preview', async () => !(await page.status()).isCompiling && isRed(await getMiddle()));
+    assert.equal((await page.status()).samples, 0);
+
+    // Up to the sky, and back.
+    await page.run(() => procsdf._procsdf_move_camera(0, 0, 0, 2, 1));
+    await page.waitFor('the camera to move', async () => !isRed(await getMiddle()));
+    await page.run(() => procsdf._procsdf_move_camera(0, 0, 0, -2, 1));
+    await page.waitFor('the camera to move back', async () => isRed(await getMiddle()));
+    const preview = await getMiddle();
+
+    await page.run(() => {
+      window.isHeldBack = false;
+    });
+    await page.waitForPicture(10);
+    const finished = await getMiddle();
+    assert(finished.every((value, i) => Math.abs(value - preview[i]) < 25), `The preview is ${preview} and the picture ${finished}`);
+  },
+
   async 'every kind of node draws'(page) {
     await page.resize(...SIZE);
     await page.openFile('all_nodes.procsdf', readProject('all_nodes'));

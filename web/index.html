@@ -14,6 +14,33 @@
   <meta property="og:image:width" content="1200">
   <meta property="og:image:height" content="630">
   <meta name="twitter:card" content="summary_large_image">
+  <script>
+    // Right after a release, some servers don't have the new files yet, and browsers remember that for a while.
+    // Asks again, past what the browser remembers, and starts over once every file is there. The answer is whether
+    // one was missing.
+    let asking;
+    const askForMissingFiles = () => asking ??= (async () => {
+      const files = [...document.querySelectorAll('[href^="{{assets}}/"], [src^="{{assets}}/"]')].map(({ href, src }) => href || src);
+      const haveAll = async cache => (await Promise.all(files.map(file => fetch(file, { cache }).then(({ ok }) => ok, () => false)))).every(Boolean);
+      if (await haveAll('default')) {
+        return false;
+      }
+      for (let tries = 0; tries < 20; tries++) {
+        if (await haveAll('reload')) {
+          location.reload();
+          return true;
+        }
+        await new Promise(done => setTimeout(done, 3000));
+      }
+      document.getElementById('cover-message').textContent = 'Some files didn\'t arrive. Reloading the page might help.';
+      return true;
+    })();
+    addEventListener('error', ({ target }) => {
+      if (target instanceof HTMLLinkElement || target instanceof HTMLScriptElement) {
+        askForMissingFiles();
+      }
+    }, true);
+  </script>
   <link rel="icon" href="/icon.png" sizes="192x192">
   <link rel="icon" href="{{assets}}/logo.svg" type="image/svg+xml">
   <link rel="apple-touch-icon" href="/icon.png">
@@ -21,6 +48,8 @@
   <link rel="preload" href="{{assets}}/nunito-regular.woff2" as="font" type="font/woff2" crossorigin>
   <link rel="preload" href="{{assets}}/nunito-bold.woff2" as="font" type="font/woff2" crossorigin>
   <link rel="modulepreload" href="{{assets}}/procsdf.js">
+  <link rel="modulepreload" href="{{assets}}/music.js">
+  <link rel="modulepreload" href="{{assets}}/video.js">
   <link rel="preload" href="{{assets}}/procsdf.wasm" as="fetch" type="application/wasm" crossorigin>
   <script type="module" src="{{assets}}/app.js"></script>
 </head>

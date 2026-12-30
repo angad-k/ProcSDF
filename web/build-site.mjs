@@ -1,6 +1,6 @@
 // Puts the site together: node web/build-site.mjs <folder with procsdf.js and procsdf.wasm> <output folder>
-// Everything but the pages goes into a folder that is named after its content. Browsers can keep that forever,
-// and never mix files of two versions.
+// Everything but the pages goes into a folder that is named after its content. Browsers can keep that,
+// and never mix files of two versions. Only for a day, because they also keep the answer that a file isn't there.
 import { createHash } from 'node:crypto';
 import { cpSync, mkdirSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { basename, dirname, join } from 'node:path';

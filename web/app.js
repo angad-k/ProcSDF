@@ -133,9 +133,16 @@ function getPicture(path) {
   return pictures.get(path);
 }
 
-// What the app keeps for the next time. Browsers can be out of room for it or not allow it.
+// Inside another page there is only the picture to play with.
+const isEmbedded = window.parent !== window;
+
+// What the app keeps for the next time. Browsers can be out of room for it or not allow it. Inside another page it stays
+// away from the scene that people have in the app itself.
 
 function storeText(name, text) {
+  if (isEmbedded) {
+    return;
+  }
   try {
     localStorage.setItem(name, text);
   } catch (error) {
@@ -144,6 +151,9 @@ function storeText(name, text) {
 }
 
 function loadText(name) {
+  if (isEmbedded) {
+    return '';
+  }
   try {
     return localStorage.getItem(name) ?? '';
   } catch {
@@ -242,6 +252,7 @@ async function openSceneInLink() {
 
 // Phones get the picture without the editor, which needs a mouse and a big screen.
 
+const hasFinger = matchMedia('(pointer: coarse)');
 const smallScreen = matchMedia('(pointer: coarse), (max-width: 700px)');
 // Everything else goes by this, because Chrome doesn't report a change when something has asked smallScreen just before.
 let isViewing = false;
@@ -249,7 +260,8 @@ let knowsGestures = false;
 
 // This also changes how much space the app gets, so the first time is before it starts.
 function updateViewer() {
-  isViewing = smallScreen.matches;
+  isViewing = isEmbedded || smallScreen.matches;
+  document.body.classList.toggle('embedded', isEmbedded);
   document.body.classList.toggle('viewing', isViewing);
   app?._procsdf_set_scene_only(isViewing);
 }
@@ -259,7 +271,7 @@ function updateViewerStatus() {
     return;
   }
   const status = getStatus();
-  const text = status.notification || status.error || (status.isCompiling ? 'Getting it ready' : knowsGestures ? '' : 'Drag to turn, pinch to zoom');
+  const text = status.notification || status.error || (status.isCompiling ? 'Getting it ready' : knowsGestures ? '' : `Drag to turn, ${hasFinger.matches ? 'pinch' : 'scroll'} to zoom`);
   const message = element('viewer-status');
   message.classList.toggle('shown', text !== '');
   message.classList.toggle('error', status.notification ? status.isNotificationError : status.error !== '');
@@ -342,7 +354,11 @@ gestures.onpointerdown = event => {
 gestures.onpointermove = moveFinger;
 gestures.onpointerup = event => fingers.delete(event.pointerId);
 gestures.onpointercancel = event => fingers.delete(event.pointerId);
-gestures.onwheel = event => app._procsdf_move_camera(0, 0, 0, 0, 1.001 ** event.deltaY);
+gestures.addEventListener('wheel', event => {
+  // Otherwise the page around it scrolls too.
+  event.preventDefault();
+  app?._procsdf_move_camera(0, 0, 0, 0, 1.001 ** event.deltaY);
+}, { passive: false });
 
 // Start
 
@@ -394,7 +410,11 @@ async function start() {
   }
 }
 
-start().catch(error => {
+start().catch(async error => {
   console.error(error);
+  // From the page itself, which deals with files that aren't there.
+  if (await askForMissingFiles()) {
+    return;
+  }
   showCover('ProcSDF couldn\'t start', 'Reloading the page might help.', 'Reload', () => location.reload());
 });
