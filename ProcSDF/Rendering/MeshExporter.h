@@ -47,6 +47,7 @@ private:
 		FINDING_BOUNDS,
 		FINDING_BLOCKS,
 		MEASURING_BLOCKS,
+		FINDING_THIN_PARTS,
 		MEASURING_EDGES,
 		SEPARATING,
 		PLACING_CORNERS,
@@ -161,6 +162,9 @@ private:
 	// Items for the shader, four numbers for each.
 	std::vector<float> m_items;
 	std::vector<float> m_distances;
+	// Blocks around places where something could be too thin for the grid, and whether that is so anywhere.
+	std::vector<float> m_thinItems;
+	bool m_isMissingParts = false;
 
 	// For every place in the grid the number of its block, or one of the constants in the .cpp file.
 	std::vector<int> m_blockNumbers;
@@ -194,6 +198,9 @@ private:
 	void startGrid();
 	void findBlocks();
 	void measureBlocks();
+	bool isLostPart(const float* p_distances, const std::array<int, 3>& p_point) const;
+	void findThinParts();
+	void startEdges();
 	void measureEdges();
 	void separate();
 	void placeCorners();
