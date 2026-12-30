@@ -2,8 +2,12 @@
 #include <algorithm>
 #include <numeric>
 #include "ImGUI/imgui.h"
+#include "Common/Examples.h"
+#include "Common/os.h"
 #include "Common/ProjectSaver.h"
+#include "Common/ShareLink.h"
 #include "Common/Timeline.h"
+#include "GUI/GUI.h"
 #include "GUI/NodeEditor.h"
 #include "Rendering/Renderer.h"
 #include "Scene/Scene.h"
@@ -11,6 +15,10 @@
 static const size_t STATE_LIMIT = 300;
 static const size_t MEMORY_LIMIT = 20000000;
 static const double SECONDS_BETWEEN_CHECKS = 0.2;
+
+// What is kept for the next time: a project, and whether it was still being opened.
+static const std::string KEPT_SCENE = "scene";
+static const std::string IS_OPENING = "opening";
 
 History* History::s_history = nullptr;
 
@@ -27,6 +35,7 @@ void History::update()
 void History::addOpenedScene()
 {
 	record(true);
+	m_isKept = false;
 }
 
 void History::record(bool p_isOpened)
@@ -56,6 +65,10 @@ void History::record(bool p_isOpened)
 		m_states.erase(m_states.begin());
 	}
 	m_current = m_states.size() - 1;
+	if (!p_isOpened)
+	{
+		keep();
+	}
 }
 
 void History::restore(size_t p_index)
@@ -73,6 +86,7 @@ void History::restore(size_t p_index)
 		NodeEditor::getSingleton()->reset();
 		Renderer::getSingleton()->startNewScene();
 	}
+	keep();
 }
 
 void History::undo()
@@ -91,4 +105,45 @@ void History::redo()
 	{
 		restore(m_current + 1);
 	}
+}
+
+void History::keep()
+{
+	OS::remember(KEPT_SCENE, ProjectSaver::save(true));
+	m_isKept = true;
+}
+
+void History::autosave()
+{
+	if (m_isKept)
+	{
+		keep();
+	}
+}
+
+void History::openStartScene()
+{
+	const std::string l_example = ShareLink::unpack(getExamples()[0].m_packedScene);
+	const std::string l_kept = OS::recall(KEPT_SCENE);
+	if (l_kept.empty() || !ProjectSaver::load(l_kept))
+	{
+		ProjectSaver::load(l_example);
+	}
+	else if (!OS::recall(IS_OPENING).empty())
+	{
+		ProjectSaver::load(l_example);
+		GUI::getSingleton()->notify("Your last scene didn't finish loading last time, so this is a fresh start. Undo brings it back.");
+	}
+	else
+	{
+		m_isKept = true;
+		OS::remember(IS_OPENING, "yes");
+		return;
+	}
+	OS::remember(IS_OPENING, "");
+}
+
+void History::onReady()
+{
+	OS::remember(IS_OPENING, "");
 }

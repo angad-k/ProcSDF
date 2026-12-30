@@ -18,10 +18,8 @@ class Scene;
 //   { "value": 1, "motion": "swing", "from": 0, "to": 1, "repeats": 1, "offset": 0 }
 class ProjectSaver {
 private:
-	// Where the camera was and what the scene was like when the project was opened or saved.
+	// Where the camera was when the project was opened or saved.
 	static Camera s_savedCamera;
-	static std::string s_savedScene;
-	static void rememberScene();
 public:
 	static const int CURRENT_VERSION = 3;
 
@@ -44,8 +42,6 @@ public:
 	static void saveProject();
 	static void openProject();
 
-	// Whether the scene is different than when it was opened or saved. Moving nodes or the camera doesn't count.
-	static bool hasUnsavedChanges();
 	static const Camera& getSavedCamera()
 	{
 		return s_savedCamera;

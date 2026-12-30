@@ -4,6 +4,7 @@
 #include <GLFW/glfw3.h>
 #define GLFW_EXPOSE_NATIVE_WIN32
 #include <GLFW/glfw3native.h>
+#include <ShlObj.h>
 
 // Credits to   : xCENTx 
 // from         : https://stackoverflow.com/questions/68601080/how-do-you-open-a-file-explorer-dialogue-in-c
@@ -103,5 +104,17 @@ std::pair<bool, std::string> WindowsInterface::saveFile(const std::string& p_sug
     }
 
     return std::make_pair(false, std::string());
+}
+
+std::filesystem::path WindowsInterface::getDataFolder()
+{
+    PWSTR l_path = nullptr;
+    std::filesystem::path l_folder;
+    if (SUCCEEDED(SHGetKnownFolderPath(FOLDERID_LocalAppData, 0, NULL, &l_path)))
+    {
+        l_folder = l_path;
+    }
+    CoTaskMemFree(l_path);
+    return l_folder / "ProcSDF";
 }
 #endif

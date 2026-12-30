@@ -1,5 +1,6 @@
 #pragma once
 #include <Windows.h>
+#include <filesystem>
 #include <string>
 #include <utility>
 #include <shobjidl.h>
@@ -9,4 +10,6 @@ class WindowsInterface {
 public:
     static std::pair<bool, std::string> openFile();
     static std::pair<bool, std::string> saveFile(const std::string& p_suggestedName, const std::string& p_extension);
+    // Where the app can keep things between two runs.
+    static std::filesystem::path getDataFolder();
 };

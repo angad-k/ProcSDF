@@ -19,7 +19,6 @@ static const Json::ArrayIndex MATERIAL_LIMIT = 500;
 static const int REPEAT_LIMIT = 32;
 
 Camera ProjectSaver::s_savedCamera;
-std::string ProjectSaver::s_savedScene;
 
 // Saving
 
@@ -400,7 +399,7 @@ bool ProjectSaver::load(const std::string& p_text)
 		NodeEditor::getSingleton()->reset();
 		Renderer::getSingleton()->startNewScene();
 		History::getSingleton()->addOpenedScene();
-		rememberScene();
+		s_savedCamera = Scene::getSingleton()->m_camera;
 		return true;
 	}
 	catch (const std::exception& l_error)
@@ -439,35 +438,14 @@ void ProjectSaver::newProject()
 	NodeEditor::getSingleton()->reset();
 	Renderer::getSingleton()->startNewScene();
 	History::getSingleton()->addOpenedScene();
-	rememberScene();
-}
-
-static std::string describeScene()
-{
-	Json::Value l_scene = ProjectSaver::toJson(*Scene::getSingleton());
-	for (Json::Value& l_node : l_scene["nodes"])
-	{
-		l_node.removeMember("at");
-	}
-	return ProjectSaver::write(l_scene, true);
-}
-
-void ProjectSaver::rememberScene()
-{
 	s_savedCamera = Scene::getSingleton()->m_camera;
-	s_savedScene = describeScene();
-}
-
-bool ProjectSaver::hasUnsavedChanges()
-{
-	return describeScene() != s_savedScene;
 }
 
 void ProjectSaver::saveProject()
 {
 	if (OS::saveFile("scene" + file_extension::PROCSDF, file_extension::PROCSDF, save()))
 	{
-		rememberScene();
+		s_savedCamera = Scene::getSingleton()->m_camera;
 	}
 }
 

@@ -79,8 +79,27 @@ addEventListener('drop', async event => {
   }
 });
 
+// What the app keeps for the next time. Browsers can be out of room for it or not allow it.
+
+function storeText(name, text) {
+  try {
+    localStorage.setItem(name, text);
+  } catch (error) {
+    console.info('This browser didn\'t keep the scene:', error.message);
+  }
+}
+
+function loadText(name) {
+  try {
+    return localStorage.getItem(name) ?? '';
+  } catch {
+    return '';
+  }
+}
+
 // Links
 
+const hasLink = () => location.hash.startsWith('#s=');
 const makeLink = packedScene => `${location.origin}${location.pathname}#s=${packedScene}`;
 
 function showShareDialog(packedScene) {
@@ -134,16 +153,18 @@ function askForConsent() {
   });
 }
 
+// Resolves to whether there is a new scene now.
 async function openSceneInLink() {
   const packedScene = location.hash.match(/^#s=(.+)$/)?.[1];
   if (!packedScene) {
-    return;
+    return false;
   }
   const NEEDS_CONSENT = 2;
   const result = withTexts([packedScene], text => app._procsdf_open_link(text, 0));
-  if (result === NEEDS_CONSENT && await askForConsent()) {
-    withTexts([packedScene], text => app._procsdf_open_link(text, 1));
+  if (result !== NEEDS_CONSENT) {
+    return result !== 0;
   }
+  return await askForConsent() && withTexts([packedScene], text => app._procsdf_open_link(text, 1)) !== 0;
 }
 
 // Phones get the picture without the editor, which needs a mouse and a big screen.
@@ -228,23 +249,26 @@ async function start() {
     showCover('Your graphics card stopped working on this page. The scene may be too much for it.', 'Reload', () => location.reload());
   });
 
-  app = await createProcSDF({ canvas, askForFile, downloadFile, showShareDialog, hideLoadingScreen: hideCover });
+  app = await createProcSDF({
+    canvas, askForFile, downloadFile, showShareDialog, storeText, loadText, hasLink, hideLoadingScreen: hideCover,
+  });
 
   addViewerScenes();
   updateViewer();
   smallScreen.addEventListener('change', updateViewer);
   setInterval(updateViewerStatus, 250);
-  document.addEventListener('visibilitychange', () => app._procsdf_wake_up());
-  addEventListener('hashchange', openSceneInLink);
-  addEventListener('beforeunload', event => {
-    if (app._procsdf_has_unsaved_changes()) {
-      event.preventDefault();
-    }
+  document.addEventListener('visibilitychange', () => {
+    app._procsdf_autosave();
+    app._procsdf_wake_up();
   });
+  addEventListener('hashchange', openSceneInLink);
+  addEventListener('pagehide', () => app._procsdf_autosave());
 
   // For the tests, and for anyone who likes to look around in the console.
   window.procsdf = app;
-  await openSceneInLink();
+  if (hasLink() && !await openSceneInLink()) {
+    app._procsdf_open_start_scene();
+  }
 }
 
 start().catch(error => {

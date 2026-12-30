@@ -20,8 +20,11 @@ private:
 	std::vector<State> m_states;
 	size_t m_current = 0;
 	double m_lastCheck = 0.0;
+	// Whether the scene that is open is also the one that gets opened next time.
+	bool m_isKept = false;
 
 	void record(bool p_isOpened);
+	void keep();
 	void restore(size_t p_index);
 public:
 	static History* getSingleton() {
@@ -47,4 +50,11 @@ public:
 	}
 	void undo();
 	void redo();
+
+	// Opens the scene that was edited last, or the first example.
+	void openStartScene();
+	// Call it when the first picture is there, which proves that the scene didn't crash the graphics card.
+	void onReady();
+	// Every edit is kept by itself. This one also keeps where the camera is.
+	void autosave();
 };
