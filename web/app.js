@@ -47,6 +47,28 @@ function getStatus() {
   return JSON.parse(app.UTF8ToString(app._procsdf_status()));
 }
 
+// Keys
+
+// The app listens to the whole document. While a dialog is open, what people press is meant for that, even if the browser
+// says that the canvas still has the focus. This has to listen before the app does, and leaves the rest to the browser.
+const keysOfApp = new Set();
+function keepFromApp(event) {
+  // The app still has to hear when someone lets go of a key that it knows about.
+  const isEnd = event.type === 'keyup' && keysOfApp.delete(event.code);
+  // Whoever closes a dialog with a key may hold it a bit longer.
+  const isOld = event.type === 'keydown' && event.repeat && !keysOfApp.has(event.code);
+  if (!isEnd && (isOld || document.querySelector('dialog[open]'))) {
+    event.stopImmediatePropagation();
+  } else if (event.type === 'keydown') {
+    keysOfApp.add(event.code);
+  }
+}
+for (const type of ['keydown', 'keyup', 'cut', 'copy', 'paste']) {
+  document.addEventListener(type, keepFromApp);
+}
+// Nobody hears when a key is let go in another window.
+addEventListener('blur', () => keysOfApp.clear());
+
 // Files
 
 function askForFile(extension) {

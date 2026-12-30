@@ -186,7 +186,7 @@ void Inspector::drawNode(Node& p_node)
 
 	if (p_node.m_type->m_hasText)
 	{
-		char l_text[200];
+		char l_text[NODE_TEXT_LIMIT + 1];
 		snprintf(l_text, sizeof(l_text), "%s", p_node.m_text.c_str());
 		ImGui::SetNextItemWidth(-FLT_MIN);
 		if (ImGui::InputTextWithHint("##Text", "Your text", l_text, sizeof(l_text)))
@@ -194,6 +194,12 @@ void Inspector::drawNode(Node& p_node)
 			p_node.m_text = l_text;
 		}
 		ItemFinder::add("Text", ImGui::GetItemRectMin(), ImGui::GetItemRectMax());
+		// A character has up to 4 bytes, so there may be a few left that none fits into.
+		if (p_node.m_text.size() + 4 > NODE_TEXT_LIMIT)
+		{
+			drawHint("There is no room for more characters.");
+			ItemFinder::add("Full text", ImGui::GetItemRectMin(), ImGui::GetItemRectMax());
+		}
 		if (!TextAtlas::hasLetters(p_node.m_text))
 		{
 			drawHint("Some of these characters don't show, because the font only has Latin letters.");

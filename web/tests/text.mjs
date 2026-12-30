@@ -30,6 +30,24 @@ export default {
     }
   },
 
+  async 'a long text stays whole'(page) {
+    const getText = async () => JSON.parse(await page.save()).nodes[0].text;
+    // 3 bytes for each of these, and only 1000 fit.
+    for (const [text, expected] of [['long '.repeat(100), 'long '.repeat(100)], ['ab' + '\u4F60'.repeat(400), 'ab' + '\u4F60'.repeat(332)]]) {
+      await page.openFile('text.procsdf', makeScene(text));
+      await page.waitForPicture(1);
+      assert.equal(await getText(), expected);
+    }
+    await page.click('node 0');
+    await page.findArea('Full text');
+    await page.click('Text');
+    await page.press('End');
+    await page.press('Backspace');
+    await page.type('b');
+    await page.press('Enter');
+    assert.equal(await getText(), 'ab' + '\u4F60'.repeat(331) + 'b');
+  },
+
   async 'a text can be typed'(page) {
     await page.click('New');
     await page.click('Add');
@@ -41,6 +59,26 @@ export default {
     await page.press('Enter');
     await page.waitForPicture();
     assert.equal(JSON.parse(await page.save()).nodes.find(node => node.type === 'Text').text, 'Hi you');
+  },
+
+  async 'too many texts are explained'(page) {
+    const project = JSON.parse(makeScene('A'));
+    const message = 'Some 3D texts are missing, because a scene only has room for 24 different ones.';
+    for (const count of [24, 25]) {
+      // Only one of them is in the picture, because a shader with all of them takes long.
+      project.nodes = Array.from({ length: count }, (_, i) => ({ id: i, type: 'Text', text: `T${i + 10}`, at: [0, i * 80] }));
+      project.nodes.push({ id: count, type: 'Object node', inputs: [0], material: 0, at: [200, 0] });
+      await page.openFile('many.procsdf', JSON.stringify(project));
+      await page.waitForPicture(1);
+      assert.equal((await page.findAll(message)).length, count - 24);
+    }
+    // A click goes to one of them, and there is room again when it says the same as another.
+    await page.click(message);
+    await page.click('Text');
+    await page.press('Control+a');
+    await page.type('T10');
+    await page.press('Enter');
+    await page.waitFor('the message to go away', async () => (await page.findAll(message)).length === 0);
   },
 
   async 'letters that the font misses are explained'(page) {

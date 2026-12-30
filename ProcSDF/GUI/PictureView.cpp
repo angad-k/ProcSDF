@@ -17,6 +17,7 @@
 #include "GUI/VideoDialog.h"
 #include "Rendering/Renderer.h"
 #include "Rendering/ShaderGenerator.h"
+#include "Rendering/TextAtlas.h"
 #include "Scene/Scene.h"
 
 // More pixels than this take longer than they are worth. Phones have the sharpest screens and the slowest GPUs.
@@ -323,12 +324,14 @@ static void drawMessages(const ImRect& p_picture)
 	{
 		openWrongCode();
 	}
-	const std::string& l_warning = ShaderGenerator::getSingleton()->getWarning();
+	const TextAtlas* l_textAtlas = TextAtlas::getSingleton();
+	const std::string& l_incomplete = ShaderGenerator::getSingleton()->getWarning();
+	const std::string l_warning = l_incomplete.empty() ? l_textAtlas->getWarning() : l_incomplete;
 	if (!l_warning.empty() && drawCard("Warning", p_picture, l_bottom, ICON_WARNING, theme::ORANGE, l_warning, theme::animate(ImGui::GetID("warning"), 1.0f, 0.0f, 12.0f), false))
 	{
 		for (const Node* l_node : Scene::getSingleton()->m_nodes)
 		{
-			if (ShaderGenerator::getSingleton()->isIncomplete(l_node->m_ID))
+			if (l_incomplete.empty() ? l_node->m_type->m_hasText && l_textAtlas->isMissing(l_node->m_text) : ShaderGenerator::getSingleton()->isIncomplete(l_node->m_ID))
 			{
 				l_gui->setEditorHidden(false);
 				NodeEditor::getSingleton()->show(l_node->m_ID);
