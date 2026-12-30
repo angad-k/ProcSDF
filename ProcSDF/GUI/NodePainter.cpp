@@ -14,7 +14,8 @@ static const float ICON_MIDDLE = 28.0f;
 static const float TEXT_START = 55.0f;
 static const float SUMMARY_SIZE = 16.0f;
 // Smaller text can't be read, so nodes show less when they are small, but always something.
-static const float SMALLEST_TEXT = 13.5f;
+static const float SMALLEST_NAME = 15.0f;
+static const float SMALLEST_SUMMARY = 13.5f;
 static const float ZOOM_FOR_EVERYTHING = 0.7f;
 static const float ZOOM_FOR_ICONS = 0.6f;
 static const float ZOOM_FOR_NAMES = 0.34f;
@@ -160,7 +161,7 @@ void NodePainter::drawNode(ImDrawList* p_drawList, const Node& p_node, const ImV
 	}
 
 	const std::string l_summary = p_zoom >= ZOOM_FOR_EVERYTHING ? summarize(p_node) : "";
-	const float l_nameSize = std::max(theme::TEXT_SIZE * p_zoom, SMALLEST_TEXT), l_summarySize = std::max(SUMMARY_SIZE * p_zoom, SMALLEST_TEXT);
+	const float l_nameSize = std::max(theme::TEXT_SIZE * p_zoom, SMALLEST_NAME), l_summarySize = std::max(SUMMARY_SIZE * p_zoom, SMALLEST_SUMMARY);
 	const bool l_isBeside = l_hasIcon || l_isObject;
 	const float l_left = p_corner.x + (l_isBeside ? TEXT_START * p_zoom : 3.0f), l_textWidth = l_end.x - l_left - (l_isBeside ? 9.0f * p_zoom : 3.0f);
 	const float l_top = p_corner.y + (l_size.y - l_nameSize - (l_summary.empty() ? 0.0f : l_summarySize)) * 0.5f;

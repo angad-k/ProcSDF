@@ -415,6 +415,13 @@ static int combine(const NodeTypePointer& p_type, const std::vector<Node*>& p_sh
 		l_result = l_node;
 	}
 	NodeActions::show(l_result->m_ID);
+	for (const Target& l_target : findTargets(l_result))
+	{
+		if (l_target.m_node->is(NodeKind::OBJECT))
+		{
+			placeBehind(l_target.m_node, l_result);
+		}
+	}
 	return l_result->m_ID;
 }
 
