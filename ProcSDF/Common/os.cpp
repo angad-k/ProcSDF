@@ -100,4 +100,9 @@ bool OS::isSceneComing()
 {
 	return false;
 }
+
+void OS::openLink(const std::string& p_address)
+{
+	WindowsInterface::openLink(p_address);
+}
 #endif

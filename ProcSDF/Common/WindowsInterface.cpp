@@ -117,4 +117,9 @@ std::filesystem::path WindowsInterface::getDataFolder()
     CoTaskMemFree(l_path);
     return l_folder / "ProcSDF";
 }
+
+void WindowsInterface::openLink(const std::string& p_address)
+{
+    ShellExecuteA(NULL, "open", p_address.c_str(), NULL, NULL, SW_SHOWNORMAL);
+}
 #endif
