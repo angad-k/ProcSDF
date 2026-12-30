@@ -36,7 +36,16 @@
     </Filter>
   </ItemGroup>
   <ItemGroup>
+    <ClCompile Include="Common\Clipboard.cpp">
+      <Filter>Source Files\Common</Filter>
+    </ClCompile>
     <ClCompile Include="Common\Examples.cpp">
+      <Filter>Source Files\Common</Filter>
+    </ClCompile>
+    <ClCompile Include="Common\History.cpp">
+      <Filter>Source Files\Common</Filter>
+    </ClCompile>
+    <ClCompile Include="Common\MotionMaker.cpp">
       <Filter>Source Files\Common</Filter>
     </ClCompile>
     <ClCompile Include="Common\OldProjects.cpp">
@@ -66,19 +75,61 @@
     <ClCompile Include="glad.c">
       <Filter>Source Files\Vendor\Glad</Filter>
     </ClCompile>
+    <ClCompile Include="GUI\AddMenu.cpp">
+      <Filter>Source Files\GUI</Filter>
+    </ClCompile>
+    <ClCompile Include="GUI\ColorPicker.cpp">
+      <Filter>Source Files\GUI</Filter>
+    </ClCompile>
+    <ClCompile Include="GUI\Dialogs.cpp">
+      <Filter>Source Files\GUI</Filter>
+    </ClCompile>
+    <ClCompile Include="GUI\Field.cpp">
+      <Filter>Source Files\GUI</Filter>
+    </ClCompile>
     <ClCompile Include="GUI\Fonts.cpp">
       <Filter>Source Files\GUI</Filter>
     </ClCompile>
     <ClCompile Include="GUI\GUI.cpp">
       <Filter>Source Files\GUI</Filter>
     </ClCompile>
+    <ClCompile Include="GUI\Handles.cpp">
+      <Filter>Source Files\GUI</Filter>
+    </ClCompile>
     <ClCompile Include="GUI\Inspector.cpp">
+      <Filter>Source Files\GUI</Filter>
+    </ClCompile>
+    <ClCompile Include="GUI\ItemFinder.cpp">
+      <Filter>Source Files\GUI</Filter>
+    </ClCompile>
+    <ClCompile Include="GUI\MotionCard.cpp">
+      <Filter>Source Files\GUI</Filter>
+    </ClCompile>
+    <ClCompile Include="GUI\NodeActions.cpp">
       <Filter>Source Files\GUI</Filter>
     </ClCompile>
     <ClCompile Include="GUI\NodeEditor.cpp">
       <Filter>Source Files\GUI</Filter>
     </ClCompile>
+    <ClCompile Include="GUI\NodePainter.cpp">
+      <Filter>Source Files\GUI</Filter>
+    </ClCompile>
     <ClCompile Include="GUI\ParameterEditor.cpp">
+      <Filter>Source Files\GUI</Filter>
+    </ClCompile>
+    <ClCompile Include="GUI\PictureView.cpp">
+      <Filter>Source Files\GUI</Filter>
+    </ClCompile>
+    <ClCompile Include="GUI\PlayBar.cpp">
+      <Filter>Source Files\GUI</Filter>
+    </ClCompile>
+    <ClCompile Include="GUI\Theme.cpp">
+      <Filter>Source Files\GUI</Filter>
+    </ClCompile>
+    <ClCompile Include="GUI\TopBar.cpp">
+      <Filter>Source Files\GUI</Filter>
+    </ClCompile>
+    <ClCompile Include="GUI\VideoDialog.cpp">
       <Filter>Source Files\GUI</Filter>
     </ClCompile>
     <ClCompile Include="Main.cpp">
@@ -93,6 +144,9 @@
     <ClCompile Include="Rendering\ShaderGenerator.cpp">
       <Filter>Source Files\Rendering</Filter>
     </ClCompile>
+    <ClCompile Include="Scene\Extent.cpp">
+      <Filter>Source Files\Scene</Filter>
+    </ClCompile>
     <ClCompile Include="Scene\Material.cpp">
       <Filter>Source Files\Scene</Filter>
     </ClCompile>
@@ -102,10 +156,16 @@
     <ClCompile Include="Scene\NodeType.cpp">
       <Filter>Source Files\Scene</Filter>
     </ClCompile>
+    <ClCompile Include="Scene\Placement.cpp">
+      <Filter>Source Files\Scene</Filter>
+    </ClCompile>
     <ClCompile Include="Scene\Scene.cpp">
       <Filter>Source Files\Scene</Filter>
     </ClCompile>
     <ClCompile Include="Scene\Settings.cpp">
+      <Filter>Source Files\Scene</Filter>
+    </ClCompile>
+    <ClCompile Include="Scene\Surprise.cpp">
       <Filter>Source Files\Scene</Filter>
     </ClCompile>
     <ClCompile Include="Vendor\dist\jsoncpp.cpp">
@@ -129,14 +189,14 @@
     <ClCompile Include="Vendor\Include\ImGUI\imgui_widgets.cpp">
       <Filter>Source Files\Vendor\ImGUI</Filter>
     </ClCompile>
-    <ClCompile Include="Vendor\Include\ImGUI\imnodes.cpp">
-      <Filter>Source Files\Vendor\ImGUI</Filter>
-    </ClCompile>
     <ClCompile Include="Vendor\Include\LodePNG\lodepng.cpp">
       <Filter>Source Files\Vendor</Filter>
     </ClCompile>
   </ItemGroup>
   <ItemGroup>
+    <ClInclude Include="Common\Clipboard.h">
+      <Filter>Header Files</Filter>
+    </ClInclude>
     <ClInclude Include="Common\custom.h">
       <Filter>Header Files</Filter>
     </ClInclude>
@@ -146,13 +206,22 @@
     <ClInclude Include="Common\gl.h">
       <Filter>Header Files</Filter>
     </ClInclude>
+    <ClInclude Include="Common\History.h">
+      <Filter>Header Files</Filter>
+    </ClInclude>
     <ClInclude Include="Common\logger.h">
+      <Filter>Header Files</Filter>
+    </ClInclude>
+    <ClInclude Include="Common\MotionMaker.h">
       <Filter>Header Files</Filter>
     </ClInclude>
     <ClInclude Include="Common\OldProjects.h">
       <Filter>Header Files</Filter>
     </ClInclude>
     <ClInclude Include="Common\os.h">
+      <Filter>Header Files</Filter>
+    </ClInclude>
+    <ClInclude Include="Common\Palette.h">
       <Filter>Header Files</Filter>
     </ClInclude>
     <ClInclude Include="Common\parameter.h">
@@ -167,7 +236,22 @@
     <ClInclude Include="Common\Timeline.h">
       <Filter>Header Files</Filter>
     </ClInclude>
+    <ClInclude Include="Common\Vec3.h">
+      <Filter>Header Files</Filter>
+    </ClInclude>
     <ClInclude Include="Common\WindowsInterface.h">
+      <Filter>Header Files</Filter>
+    </ClInclude>
+    <ClInclude Include="GUI\AddMenu.h">
+      <Filter>Header Files</Filter>
+    </ClInclude>
+    <ClInclude Include="GUI\ColorPicker.h">
+      <Filter>Header Files</Filter>
+    </ClInclude>
+    <ClInclude Include="GUI\Dialogs.h">
+      <Filter>Header Files</Filter>
+    </ClInclude>
+    <ClInclude Include="GUI\Field.h">
       <Filter>Header Files</Filter>
     </ClInclude>
     <ClInclude Include="GUI\Fonts.h">
@@ -176,13 +260,46 @@
     <ClInclude Include="GUI\GUI.h">
       <Filter>Header Files</Filter>
     </ClInclude>
+    <ClInclude Include="GUI\Handles.h">
+      <Filter>Header Files</Filter>
+    </ClInclude>
+    <ClInclude Include="GUI\Icons.h">
+      <Filter>Header Files</Filter>
+    </ClInclude>
     <ClInclude Include="GUI\Inspector.h">
+      <Filter>Header Files</Filter>
+    </ClInclude>
+    <ClInclude Include="GUI\ItemFinder.h">
+      <Filter>Header Files</Filter>
+    </ClInclude>
+    <ClInclude Include="GUI\MotionCard.h">
+      <Filter>Header Files</Filter>
+    </ClInclude>
+    <ClInclude Include="GUI\NodeActions.h">
       <Filter>Header Files</Filter>
     </ClInclude>
     <ClInclude Include="GUI\NodeEditor.h">
       <Filter>Header Files</Filter>
     </ClInclude>
+    <ClInclude Include="GUI\NodePainter.h">
+      <Filter>Header Files</Filter>
+    </ClInclude>
     <ClInclude Include="GUI\ParameterEditor.h">
+      <Filter>Header Files</Filter>
+    </ClInclude>
+    <ClInclude Include="GUI\PictureView.h">
+      <Filter>Header Files</Filter>
+    </ClInclude>
+    <ClInclude Include="GUI\PlayBar.h">
+      <Filter>Header Files</Filter>
+    </ClInclude>
+    <ClInclude Include="GUI\Theme.h">
+      <Filter>Header Files</Filter>
+    </ClInclude>
+    <ClInclude Include="GUI\TopBar.h">
+      <Filter>Header Files</Filter>
+    </ClInclude>
+    <ClInclude Include="GUI\VideoDialog.h">
       <Filter>Header Files</Filter>
     </ClInclude>
     <ClInclude Include="Rendering\Camera.h">
@@ -194,6 +311,9 @@
     <ClInclude Include="Rendering\ShaderGenerator.h">
       <Filter>Header Files</Filter>
     </ClInclude>
+    <ClInclude Include="Scene\Extent.h">
+      <Filter>Header Files</Filter>
+    </ClInclude>
     <ClInclude Include="Scene\Material.h">
       <Filter>Header Files</Filter>
     </ClInclude>
@@ -203,10 +323,16 @@
     <ClInclude Include="Scene\NodeType.h">
       <Filter>Header Files</Filter>
     </ClInclude>
+    <ClInclude Include="Scene\Placement.h">
+      <Filter>Header Files</Filter>
+    </ClInclude>
     <ClInclude Include="Scene\Scene.h">
       <Filter>Header Files</Filter>
     </ClInclude>
     <ClInclude Include="Scene\Settings.h">
+      <Filter>Header Files</Filter>
+    </ClInclude>
+    <ClInclude Include="Scene\Surprise.h">
       <Filter>Header Files</Filter>
     </ClInclude>
   </ItemGroup>
