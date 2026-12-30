@@ -4,6 +4,7 @@
 #include <string>
 #include <vector>
 #include "Common/parameter.h"
+struct Material;
 struct Node;
 
 // Turns the scene into the fragment shader that draws it.
@@ -32,8 +33,9 @@ private:
 	std::string generateCall(const Node* p_node, std::string p_arguments);
 
 	std::string generateUniformDeclarations();
+	std::string generateConstants();
 	std::string generateCustomCode();
-	std::string generateScatterCall(const Node* p_object);
+	std::string generateScatterCall(const Material* p_material);
 	std::string generateLookup(const std::string& p_signature, const std::string& p_result, const std::vector<std::string>& p_answers);
 	std::string generateObjectLookups();
 public:

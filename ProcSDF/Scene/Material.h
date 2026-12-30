@@ -8,6 +8,7 @@
 enum class MaterialKind
 {
 	MATTE,
+	SHINY,
 	METAL,
 	GLASS,
 	LIGHT,
