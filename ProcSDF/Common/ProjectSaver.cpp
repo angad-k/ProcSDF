@@ -159,10 +159,37 @@ std::string ProjectSaver::write(const Json::Value& p_project, bool p_isCompact)
 	return Json::writeString(l_writer, p_project);
 }
 
+// Whether the nodes are where loading would put them if it didn't know any positions.
+static bool isArranged(Scene& p_scene)
+{
+	std::vector<ImVec2> l_positions;
+	for (Node* l_node : p_scene.m_nodes)
+	{
+		l_positions.push_back(l_node->m_position);
+		l_node->m_position = ImVec2(0.0f, 0.0f);
+	}
+	p_scene.arrangeNodes();
+	bool l_isArranged = true;
+	for (size_t i = 0; i < l_positions.size(); i++)
+	{
+		ImVec2& l_position = p_scene.m_nodes[i]->m_position;
+		l_isArranged = l_isArranged && std::lround(l_position.x) == std::lround(l_positions[i].x) && std::lround(l_position.y) == std::lround(l_positions[i].y);
+		l_position = l_positions[i];
+	}
+	return l_isArranged;
+}
+
 std::string ProjectSaver::save(bool p_isCompact)
 {
-	const Scene& l_scene = *Scene::getSingleton();
+	Scene& l_scene = *Scene::getSingleton();
 	Json::Value l_project = toJson(l_scene);
+	if (p_isCompact && isArranged(l_scene))
+	{
+		for (Json::Value& l_node : l_project["nodes"])
+		{
+			l_node.removeMember("at");
+		}
+	}
 	Json::Value& l_camera = l_project["camera"];
 	for (float l_value : l_scene.m_camera.m_origin)
 	{
