@@ -188,8 +188,10 @@ export default {
   async 'dragging the picture turns the camera'(page) {
     const getYaw = async () => (await getProject(page)).camera.yaw;
     const before = await getYaw();
-    const [x, y] = await page.find('Picture');
-    await page.drag([x, y], [x + 80, y]);
+    // What is selected can have handles in the middle.
+    const { x, y, width, height } = await page.findArea('Picture');
+    const start = [x + width * 0.2, y + height * 0.2];
+    await page.drag(start, [start[0] + 80, start[1]]);
     assert.notEqual(await getYaw(), before);
     await page.click('Reset the camera');
     await page.waitFor('the camera', async () => await getYaw() === before);
