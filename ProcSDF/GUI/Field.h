@@ -20,6 +20,8 @@ namespace field
 		std::string m_unit;
 		// Whole numbers also have buttons for one less and one more.
 		bool m_isWhole = false;
+		// Numbers with sensible limits are sliders, but a narrow field has no room for that.
+		bool m_canSlide = true;
 	};
 	Format getFormat(const Parameter& p_parameter);
 	// The number with no more digits than people need, like 0.35 or 12.
@@ -34,9 +36,8 @@ namespace field
 		std::string m_description;
 		// What an arrow brings back, for instance "2". Leave it empty while there is nothing to bring back.
 		std::string m_original;
-		// For a number that moves by itself: what it is right now, and how far that is from one end to the other.
+		// For a color that moves by itself: how far it is on its way, from 0 to 1.
 		bool m_isMoving = false;
-		float m_shown = 0.0f;
 		float m_progress = 0.0f;
 	};
 
@@ -50,8 +51,13 @@ namespace field
 
 	// Drag it sideways, slower with Shift, or click it to type. With sensible limits it is also a slider.
 	Event number(const std::string& p_label, float& p_value, const Format& p_format = Format(), const Options& p_options = Options());
+	// The same for a number that may move by itself. It shows what the number is right now, and dragging it takes both
+	// ends of the motion along.
+	Event number(const std::string& p_label, Number& p_number, const Format& p_format = Format(), const Options& p_options = Options());
 	// Red, green and blue from 0 to 1. A click opens a palette.
 	Event color(const std::string& p_label, float* p_color, const Options& p_options = Options());
 	// Only the label, for instance above the fields of a vector.
 	Event label(const std::string& p_label, float p_height = theme::ROW_SIZE, const Options& p_options = Options());
+	// Whether someone is changing the last field right now, with the mouse, the keyboard or the palette.
+	bool isInUse();
 }

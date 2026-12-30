@@ -17,7 +17,9 @@
 #include "GUI/Inspector.h"
 #include "GUI/ItemFinder.h"
 #include "GUI/NodeEditor.h"
+#include "GUI/PlayBar.h"
 #include "GUI/Theme.h"
+#include "GUI/VideoDialog.h"
 #include "Common/Timeline.h"
 #include "Rendering/Renderer.h"
 #include "Scene/Scene.h"
@@ -198,6 +200,7 @@ void GUI::setupFrame()
 	}
 	ImGui::End();
 	ImGui::PopStyleVar(m_isSceneOnly ? 3 : 1);
+	VideoDialog::draw();
 }
 
 void GUI::drawLayout()
@@ -211,7 +214,8 @@ void GUI::drawLayout()
 	ImGui::BeginChild("Scene and Inspector", ImVec2(l_sidebarWidth, -1), true);
 	{
 		ImGui::BeginChild("Scene", ImVec2(l_sidebarWidth, l_sceneHeight), false, ImGuiWindowFlags_NoScrollbar | ImGuiWindowFlags_NoScrollWithMouse);
-		drawScene(ImGui::GetContentRegionAvail());
+		drawScene(ImVec2(l_sidebarWidth, l_sceneHeight - PlayBar::HEIGHT));
+		PlayBar::draw();
 		ImGui::EndChild();
 
 		ImGui::Button("  ", ImVec2(l_sidebarWidth, 4.0f));

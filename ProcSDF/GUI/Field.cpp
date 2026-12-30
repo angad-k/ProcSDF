@@ -6,6 +6,7 @@
 #include <cstdlib>
 #include <cstring>
 #include "ImGUI/imgui_internal.h"
+#include "Common/Timeline.h"
 #include "GUI/ColorPicker.h"
 #include "GUI/ItemFinder.h"
 
@@ -49,6 +50,8 @@ struct Typing
 	double m_lastChange = 0.0;
 };
 static Typing s_typing;
+
+static bool s_isInUse = false;
 
 // NUMBERS
 
@@ -97,13 +100,20 @@ std::string field::toText(float p_value, const Format& p_format)
 	return finishText(toDigits(p_value, getDecimals(p_value, p_format)), p_format);
 }
 
-// For a number that moves. The digits don't come and go, because that would make it jitter.
-static std::string toSteadyText(float p_value, const field::Format& p_format)
+// For a number that moves. Its digits don't come and go, because it would jitter.
+static std::string toSteadyText(float p_value, const Motion& p_motion, const field::Format& p_format)
 {
-	const float l_size = std::fabs(p_value);
+	const float l_size = std::max(std::fabs(p_motion.m_from), std::fabs(p_motion.m_to));
+	const int l_decimals = p_format.m_isWhole || !p_format.m_unit.empty() || l_size >= 100.0f ? 0 : l_size >= 10.0f ? 1 : 2;
 	char l_text[64];
-	snprintf(l_text, sizeof(l_text), "%.*f", p_format.m_isWhole || !p_format.m_unit.empty() || l_size >= 100.0f ? 0 : l_size >= 10.0f ? 1 : 2, p_value);
-	return finishText(l_text, p_format);
+	snprintf(l_text, sizeof(l_text), "%.*f", l_decimals, p_value);
+	std::string l_digits = l_text;
+	if (l_digits.find_first_not_of("-0.") == std::string::npos)
+	{
+		// There is no minus 0.
+		l_digits.erase(0, l_digits.find('0'));
+	}
+	return finishText(l_digits, p_format);
 }
 
 field::Format field::getFormat(const Parameter& p_parameter)
@@ -132,7 +142,7 @@ static float applyLimits(float p_value, const field::Format& p_format)
 // always look empty.
 static bool isSlider(const field::Format& p_format)
 {
-	return hasLimits(p_format) && (p_format.m_isWhole || p_format.m_max - p_format.m_min <= 2000.0f * p_format.m_speed);
+	return p_format.m_canSlide && hasLimits(p_format) && (p_format.m_isWhole || p_format.m_max - p_format.m_min <= 2000.0f * p_format.m_speed);
 }
 
 // A slider for a wide range has more room for small numbers.
@@ -170,15 +180,16 @@ static float decelerate(float p_result)
 // DRAGGING
 
 // What the number is after the mouse went some way further. The distance doesn't grow past the limits, so that going
-// back works at once.
-static float dragNumber(float p_move, float p_width, const field::Format& p_format)
+// back works at once. The room is what has to stay free at the end.
+static float dragNumber(float p_move, float p_width, const field::Format& p_format, float p_room)
 {
 	s_drag.m_distance += p_move * (s_drag.m_isSlow ? SLOW : 1.0f);
+	const float l_highest = std::max(p_format.m_max - p_room, p_format.m_min);
 	float l_speed = p_format.m_speed;
 	if (isSlider(p_format))
 	{
 		const float l_start = toPosition(s_drag.m_start, p_format);
-		const float l_position = ImSaturate(l_start + s_drag.m_distance / p_width);
+		const float l_position = ImClamp(l_start + s_drag.m_distance / p_width, 0.0f, toPosition(l_highest, p_format));
 		s_drag.m_distance = (l_position - l_start) * p_width;
 		s_drag.m_exact = fromPosition(l_position, p_format);
 		const float l_nextPosition = l_position > 0.5f ? l_position - 1.0f / p_width : l_position + 1.0f / p_width;
@@ -192,9 +203,9 @@ static float dragNumber(float p_move, float p_width, const field::Format& p_form
 			l_speed = std::max(l_speed, 0.005f * std::fabs(s_drag.m_start));
 		}
 		s_drag.m_exact = s_drag.m_start + l_speed * accelerate(s_drag.m_distance);
-		if (hasLimits(p_format) && s_drag.m_exact != ImClamp(s_drag.m_exact, p_format.m_min, p_format.m_max))
+		if (hasLimits(p_format) && s_drag.m_exact != ImClamp(s_drag.m_exact, p_format.m_min, l_highest))
 		{
-			s_drag.m_exact = ImClamp(s_drag.m_exact, p_format.m_min, p_format.m_max);
+			s_drag.m_exact = ImClamp(s_drag.m_exact, p_format.m_min, l_highest);
 			s_drag.m_distance = decelerate((s_drag.m_exact - s_drag.m_start) / l_speed);
 		}
 	}
@@ -208,11 +219,12 @@ static float dragNumber(float p_move, float p_width, const field::Format& p_form
 	{
 		return s_drag.m_original;
 	}
-	return applyLimits((float)(std::round(s_drag.m_exact / l_step) * l_step), p_format);
+	const float l_value = applyLimits((float)(std::round(s_drag.m_exact / l_step) * l_step), p_format);
+	return hasLimits(p_format) ? std::min(l_value, l_highest) : l_value;
 }
 
-// Call it for as long as the mouse is held down on a field. Returns whether the number changed.
-static bool updateDrag(float p_width, const field::Format& p_format, float& p_value)
+// Call it for as long as the mouse is held down on a field.
+static void updateDrag(float p_width, const field::Format& p_format, float& p_value, float p_room = 0.0f)
 {
 	const ImGuiIO& l_io = ImGui::GetIO();
 	if (GImGui->ActiveIdIsJustActivated)
@@ -224,12 +236,12 @@ static bool updateDrag(float p_width, const field::Format& p_format, float& p_va
 	// The mouse has no position for a moment when it leaves the window.
 	if (!ImGui::IsMousePosValid())
 	{
-		return false;
+		return;
 	}
 	float l_move = l_io.MousePos.x - s_drag.m_mouse;
 	if (!s_drag.m_hasMoved && std::fabs(l_move) < DRAG_START)
 	{
-		return false;
+		return;
 	}
 	s_drag.m_mouse = l_io.MousePos.x;
 	if (!s_drag.m_hasMoved)
@@ -252,14 +264,35 @@ static bool updateDrag(float p_width, const field::Format& p_format, float& p_va
 		l_move += l_side * EDGE_SPEED * std::min(l_io.DeltaTime, 0.1f);
 	}
 
-	const float l_before = p_value;
-	p_value = dragNumber(l_move, p_width, p_format);
+	p_value = dragNumber(l_move, p_width, p_format, p_room);
 	if (ImGui::IsKeyPressed(ImGuiKey_Escape))
 	{
 		p_value = s_drag.m_original;
 		ImGui::ClearActiveID();
 	}
-	return p_value != l_before;
+}
+
+// The same for a number that moves. Both ends go along, and time stands still so that people see what they do.
+static void dragMotion(float p_width, const field::Format& p_format, float& p_value, Motion& p_motion)
+{
+	static float s_value, s_lowest, s_dragged;
+	static Motion s_motion;
+	if (GImGui->ActiveIdIsJustActivated)
+	{
+		s_value = p_value;
+		s_motion = p_motion;
+		s_dragged = s_lowest = std::min(p_motion.m_from, p_motion.m_to);
+	}
+	updateDrag(p_width, p_format, s_dragged, std::fabs(s_motion.m_to - s_motion.m_from));
+	const double l_change = (double)s_dragged - s_lowest;
+	const auto l_move = [l_change](float p_number) {
+		// Without this, 0.91 - 0.7 would be 0.2100000381.
+		return l_change == 0.0 ? p_number : (float)(std::round((p_number + l_change) * 1e5) / 1e5);
+	};
+	p_motion.m_from = l_move(s_motion.m_from);
+	p_motion.m_to = l_move(s_motion.m_to);
+	p_value = l_change == 0.0 ? s_value : applyLimits(l_move(s_value), p_format);
+	Timeline::hold();
 }
 
 // TYPING
@@ -506,14 +539,38 @@ static void explain(const ImRect& p_rect, const Label& p_label, const std::strin
 	}
 }
 
-// A thin line at the bottom that shows how far along a number is, with a dot that is easier to see under the mouse.
-static void drawTrack(ImDrawList* p_drawList, const ImRect& p_rect, float p_part, ImU32 p_color, float p_strength)
+// A thin line at the bottom of a field, with a bright part and a dot that shows how far along something is.
+static void drawTrack(ImDrawList* p_drawList, const ImRect& p_rect, float p_from, float p_to, float p_dot, float p_dotRadius, ImU32 p_color, ImU32 p_dotColor)
 {
-	const float l_start = p_rect.Min.x + PADDING, l_end = p_rect.Max.x - PADDING, l_y = p_rect.Max.y - 5.0f;
-	const float l_x = ImLerp(l_start, l_end, ImSaturate(p_part));
-	p_drawList->AddRectFilled(ImVec2(l_start, l_y - 1.5f), ImVec2(l_end, l_y + 1.5f), ImGui::GetColorU32(theme::fade(p_color, 0.2f)), 1.5f);
-	p_drawList->AddRectFilled(ImVec2(l_start, l_y - 1.5f), ImVec2(l_x, l_y + 1.5f), ImGui::GetColorU32(p_color), 1.5f);
-	p_drawList->AddCircleFilled(ImVec2(l_x, l_y), 2.5f + 2.0f * p_strength, ImGui::GetColorU32(theme::mix(p_color, theme::TEXT, 0.6f * p_strength)));
+	const float l_start = p_rect.Min.x + PADDING, l_width = p_rect.GetWidth() - 2.0f * PADDING, l_y = p_rect.Max.y - 5.0f;
+	const auto l_line = [&](float p_lineFrom, float p_lineTo, ImU32 p_lineColor) {
+		p_drawList->AddRectFilled(ImVec2(l_start + l_width * p_lineFrom, l_y - 1.5f), ImVec2(l_start + l_width * p_lineTo, l_y + 1.5f), ImGui::GetColorU32(p_lineColor), 1.5f);
+	};
+	l_line(0.0f, 1.0f, theme::fade(p_color, 0.2f));
+	l_line(p_from, p_to, p_color);
+	p_drawList->AddCircleFilled(ImVec2(l_start + l_width * ImSaturate(p_dot), l_y), p_dotRadius, ImGui::GetColorU32(p_dotColor));
+}
+
+static void drawNumberTrack(ImDrawList* p_drawList, const ImRect& p_rect, float p_value, const Motion* p_motion, const field::Format& p_format, float p_hover)
+{
+	if (!p_motion)
+	{
+		if (isSlider(p_format))
+		{
+			const float l_position = toPosition(p_value, p_format);
+			drawTrack(p_drawList, p_rect, 0.0f, l_position, l_position, 2.5f + 2.0f * p_hover, theme::PURPLE, theme::mix(theme::PURPLE, theme::TEXT, 0.6f * p_hover));
+		}
+		return;
+	}
+	const float l_lowest = std::min(p_motion->m_from, p_motion->m_to), l_highest = std::max(p_motion->m_from, p_motion->m_to);
+	if (isSlider(p_format))
+	{
+		drawTrack(p_drawList, p_rect, toPosition(l_lowest, p_format), toPosition(l_highest, p_format), toPosition(p_value, p_format), 4.0f, theme::fade(theme::YELLOW, 0.55f), theme::YELLOW);
+	}
+	else
+	{
+		drawTrack(p_drawList, p_rect, 0.0f, 1.0f, l_highest > l_lowest ? (p_value - l_lowest) / (l_highest - l_lowest) : 0.0f, 4.0f, theme::fade(theme::YELLOW, 0.55f), theme::YELLOW);
+	}
 }
 
 // FIELDS
@@ -524,8 +581,10 @@ static float getButtonStep(float p_value)
 	return std::max((float)std::pow(10.0, std::floor(std::log10(std::max(p_value, 1.0f)) + 1e-4f) - 1.0), 1.0f);
 }
 
-field::Event field::number(const std::string& p_label, float& p_value, const Format& p_format, const Options& p_options)
+static field::Event drawNumber(const std::string& p_label, float& p_value, Motion* p_motion, const field::Format& p_format, const field::Options& p_options)
 {
+	using field::Event;
+	s_isInUse = false;
 	ImGuiWindow* l_window = ImGui::GetCurrentWindow();
 	if (l_window->SkipItems)
 	{
@@ -536,12 +595,12 @@ field::Event field::number(const std::string& p_label, float& p_value, const For
 	const ImGuiID l_ID = l_window->GetID(l_hiddenLabel.c_str());
 	const ImRect l_rect = getNextRect(p_options.m_width);
 	const float l_middle = l_rect.GetCenter().y;
-	const bool l_isMoving = p_options.m_isMoving;
-	const bool l_hasSteps = p_format.m_isWhole && !l_isMoving;
+	const bool l_hasSteps = p_format.m_isWhole && !p_motion;
 	const float l_before = p_value;
 	Event l_event = Event::NONE;
 
-	std::string l_text = l_isMoving ? toSteadyText(p_options.m_shown, p_format) : toText(p_value, p_format);
+	const float l_shown = p_motion ? p_motion->getValue(Timeline::getMoment()) : p_value;
+	std::string l_text = p_motion ? toSteadyText(l_shown, *p_motion, p_format) : field::toText(p_value, p_format);
 	const float l_textWidth = theme::getTextSize(l_text, theme::TEXT_SIZE, true).x;
 	// The buttons stay where they are while the number gets another digit.
 	const float l_valueWidth = l_hasSteps ? std::max(l_textWidth, 26.0f) + 58.0f : l_textWidth + PADDING;
@@ -573,7 +632,7 @@ field::Event field::number(const std::string& p_label, float& p_value, const For
 
 	// The field. Tab goes from one to the next while someone types.
 	const bool l_wasTyping = ImGui::TempInputIsActive(l_ID);
-	if (!ImGui::ItemAdd(l_rect, l_ID, nullptr, GImGui->ActiveId != 0 && !l_isMoving ? ImGuiItemFlags_Inputable : 0))
+	if (!ImGui::ItemAdd(l_rect, l_ID, nullptr, GImGui->ActiveId != 0 && !p_motion ? ImGuiItemFlags_Inputable : 0))
 	{
 		ImGui::ItemSize(l_rect.GetSize());
 		return l_event;
@@ -591,11 +650,19 @@ field::Event field::number(const std::string& p_label, float& p_value, const For
 		const bool l_isClicked = ImGui::ButtonBehavior(l_rect, l_ID, &l_isHovered, &l_isHeld);
 		if (l_isHeld)
 		{
-			updateDrag(l_rect.GetWidth() - 2.0f * PADDING, p_format, p_value);
+			const float l_width = l_rect.GetWidth() - 2.0f * PADDING;
+			if (p_motion)
+			{
+				dragMotion(l_width, p_format, p_value, *p_motion);
+			}
+			else
+			{
+				updateDrag(l_width, p_format, p_value);
+			}
 		}
 		else if ((l_isClicked && !s_drag.m_hasMoved) || l_isTabbedInto)
 		{
-			if (l_isMoving)
+			if (p_motion)
 			{
 				l_event = Event::CLICKED;
 			}
@@ -615,13 +682,9 @@ field::Event field::number(const std::string& p_label, float& p_value, const For
 	const float l_hover = theme::animate(l_ID, l_isHovered || l_isHeld ? 1.0f : 0.0f, 0.0f);
 	ImDrawList* l_drawList = l_window->DrawList;
 	l_drawList->AddRectFilled(l_rect.Min, l_rect.Max, ImGui::GetColorU32(theme::mix(theme::FIELD, theme::HOVER, l_hover)), theme::FIELD_ROUNDING);
-	if (l_isMoving)
+	if (!l_isTyping)
 	{
-		drawTrack(l_drawList, l_rect, p_options.m_progress, theme::YELLOW, l_hover);
-	}
-	else if (isSlider(p_format) && !l_isTyping)
-	{
-		drawTrack(l_drawList, l_rect, toPosition(p_value, p_format), theme::PURPLE, l_hover);
+		drawNumberTrack(l_drawList, l_rect, p_motion ? l_shown : p_value, p_motion, p_format, l_hover);
 	}
 	l_label.draw(l_drawList, l_rect, p_options.m_labelColor);
 
@@ -633,16 +696,16 @@ field::Event field::number(const std::string& p_label, float& p_value, const For
 	}
 	else
 	{
-		if (l_isHeld && s_drag.m_isFine && !l_isMoving)
+		if (l_isHeld && s_drag.m_isFine && !p_motion)
 		{
 			// One more digit, so that people can see what they are doing.
 			l_text = finishText(toDigits(p_value, getDecimals(p_value, p_format) + (p_format.m_isWhole ? 0 : 1)), p_format);
 		}
-		else if (p_value != l_before)
+		else if (p_value != l_before && !p_motion)
 		{
-			l_text = toText(p_value, p_format);
+			l_text = field::toText(p_value, p_format);
 		}
-		const ImU32 l_color = l_isMoving ? theme::YELLOW : theme::TEXT;
+		const ImU32 l_color = p_motion ? theme::YELLOW : theme::TEXT;
 		if (l_hasSteps)
 		{
 			l_less.draw(l_drawList, ICON_MINUS, 15.0f);
@@ -667,11 +730,28 @@ field::Event field::number(const std::string& p_label, float& p_value, const For
 		ImGui::MarkItemEdited(l_ID);
 		l_event = Event::CHANGED;
 	}
+	s_isInUse = l_isHeld || l_isTyping;
 	return l_event;
+}
+
+field::Event field::number(const std::string& p_label, float& p_value, const Format& p_format, const Options& p_options)
+{
+	return drawNumber(p_label, p_value, nullptr, p_format, p_options);
+}
+
+field::Event field::number(const std::string& p_label, Number& p_number, const Format& p_format, const Options& p_options)
+{
+	return drawNumber(p_label, p_number.m_value, p_number.isMoving() ? &p_number.m_motion : nullptr, p_format, p_options);
+}
+
+bool field::isInUse()
+{
+	return s_isInUse;
 }
 
 field::Event field::color(const std::string& p_label, float* p_color, const Options& p_options)
 {
+	s_isInUse = false;
 	ImGuiWindow* l_window = ImGui::GetCurrentWindow();
 	if (l_window->SkipItems)
 	{
@@ -705,9 +785,14 @@ field::Event field::color(const std::string& p_label, float* p_color, const Opti
 	ItemFinder::add(p_label, l_rect.Min, l_rect.Max);
 
 	const bool l_isOpen = ImGui::IsPopupOpen("Colors");
+	s_isInUse = l_isOpen;
 	const float l_hover = theme::animate(l_ID, l_isHovered || l_isOpen ? 1.0f : 0.0f, 0.0f);
 	ImDrawList* l_drawList = l_window->DrawList;
 	l_drawList->AddRectFilled(l_rect.Min, l_rect.Max, ImGui::GetColorU32(theme::mix(theme::FIELD, theme::HOVER, l_hover)), theme::FIELD_ROUNDING);
+	if (p_options.m_isMoving)
+	{
+		drawTrack(l_drawList, ImRect(l_rect.Min, ImVec2(l_rect.Max.x - l_swatchWidth, l_rect.Max.y)), 0.0f, 1.0f, p_options.m_progress, 4.0f, theme::fade(theme::YELLOW, 0.55f), theme::YELLOW);
+	}
 	l_label.draw(l_drawList, l_rect, p_options.m_labelColor);
 	const ImRect l_swatch(l_rect.Max.x - l_swatchWidth - 5.0f, l_rect.Min.y + 5.0f, l_rect.Max.x - 5.0f, l_rect.Max.y - 5.0f);
 	l_drawList->AddRectFilled(l_swatch.Min, l_swatch.Max, ImGui::GetColorU32(ColorPicker::toColor(p_color)), theme::FIELD_ROUNDING - 3.0f);

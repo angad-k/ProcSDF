@@ -40,7 +40,7 @@ void Inspector::draw()
 		if (ImGui::CollapsingHeader(l_group.m_label.c_str()))
 		{
 			ImGui::PushID(l_group.m_key.c_str());
-			ParameterEditor::draw(l_group.m_parameters, getDefaultSettings()[i].m_parameters);
+			ParameterEditor::draw(l_group.m_parameters, getDefaultSettings()[i].m_parameters, !l_group.m_isAdvanced);
 			ImGui::PopID();
 		}
 	}

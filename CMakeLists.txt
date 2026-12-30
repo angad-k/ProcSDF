@@ -16,6 +16,7 @@ add_executable(ProcSDF
 	ProcSDF/Common/Clipboard.cpp
 	ProcSDF/Common/Examples.cpp
 	ProcSDF/Common/History.cpp
+	ProcSDF/Common/MotionMaker.cpp
 	ProcSDF/Common/OldProjects.cpp
 	ProcSDF/Common/os.cpp
 	ProcSDF/Common/parameter.cpp
@@ -30,6 +31,7 @@ add_executable(ProcSDF
 	ProcSDF/GUI/GUI.cpp
 	ProcSDF/GUI/Inspector.cpp
 	ProcSDF/GUI/ItemFinder.cpp
+	ProcSDF/GUI/MotionCard.cpp
 	ProcSDF/GUI/NodeEditor.cpp
 	ProcSDF/GUI/ParameterEditor.cpp
 	ProcSDF/GUI/PlayBar.cpp
