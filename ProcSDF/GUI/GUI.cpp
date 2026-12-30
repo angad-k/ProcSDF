@@ -6,6 +6,7 @@
 #include "Common/gl.h"
 #include <GLFW/glfw3.h>
 #ifdef __EMSCRIPTEN__
+#include <emscripten.h>
 #include <GLFW/emscripten_glfw3.h>
 #endif
 #include "ImGUI/imgui_internal.h"
@@ -66,9 +67,54 @@ GUI::~GUI()
 }
 
 #ifdef __EMSCRIPTEN__
-// Whether the browser should get a key itself. Without this even reloading the page wouldn't work.
+// The letter on the key that is being pressed as a number from 0 to 25, or -1.
+EM_JS(int, getPressedLetter, (), {
+	const key = window.event && window.event.key;
+	return key && /^[a-z]$/i.test(key) ? key.toLowerCase().charCodeAt(0) - 97 : -1;
+});
+#endif
+
+// GLFW names keys after their place on an American keyboard. Shortcuts go by what is printed on them, because Z and Y are the
+// other way round on a German keyboard, for example. What a key was when it got pressed is remembered until it is let go.
+static int s_meanings[GLFW_KEY_LAST + 1];
+
+static void onKey(GLFWwindow* p_window, int p_key, int p_scancode, int p_action, int p_modifiers)
+{
+	if (p_key >= GLFW_KEY_SPACE && p_key <= GLFW_KEY_LAST)
+	{
+		if (p_action == GLFW_PRESS)
+		{
+			s_meanings[p_key] = p_key;
+#ifdef __EMSCRIPTEN__
+			const int l_letter = getPressedLetter();
+			if (l_letter >= 0)
+			{
+				s_meanings[p_key] = GLFW_KEY_A + l_letter;
+			}
+#else
+			const char* l_name = glfwGetKeyName(p_key, p_scancode);
+			if (l_name && l_name[0] >= 'a' && l_name[0] <= 'z' && l_name[1] == 0)
+			{
+				s_meanings[p_key] = GLFW_KEY_A + (l_name[0] - 'a');
+			}
+#endif
+		}
+		if (s_meanings[p_key] != 0)
+		{
+			p_key = s_meanings[p_key];
+		}
+	}
+	ImGui_ImplGlfw_KeyCallback(p_window, p_key, p_scancode, p_action, p_modifiers);
+}
+
+#ifdef __EMSCRIPTEN__
+// Whether the browser should get a key itself. Without this even reloading the page wouldn't work. It is asked after onKey.
 static bool isBrowserKey(GLFWwindow*, int p_key, int, int, int p_modifiers)
 {
+	if (p_key >= GLFW_KEY_SPACE && p_key <= GLFW_KEY_LAST && s_meanings[p_key] != 0)
+	{
+		p_key = s_meanings[p_key];
+	}
 	if (p_key >= GLFW_KEY_F1 && p_key <= GLFW_KEY_F25)
 	{
 		return true;
@@ -140,6 +186,7 @@ bool GUI::createWindow()
 
 	theme::applyStyle();
 	ImGui_ImplGlfw_InitForOpenGL(m_window, true);
+	glfwSetKeyCallback(m_window, onKey);
 	ImGui_ImplOpenGL3_Init(l_glslVersion);
 	return true;
 }

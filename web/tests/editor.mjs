@@ -145,6 +145,32 @@ export default {
     assert.deepEqual(await getPlace(), after);
   },
 
+  async 'shortcuts go by what is printed on the keys'(page) {
+    await startNew(page);
+    await add(page, 'Union');
+    assert.deepEqual(await getObjects(page), ['Union(Sphere, nothing)']);
+    await waitForHistory(page);
+    // Z is where Y is on other keyboards.
+    const pressGerman = async (key, code) => {
+      const isKept = await page.run(async (key, code) => {
+        const send = (type, details) => !document.dispatchEvent(new KeyboardEvent(type, { ctrlKey: true, bubbles: true, cancelable: true, ...details }));
+        send('keydown', { key: 'Control', code: 'ControlLeft' });
+        const isKept = send('keydown', { key, code });
+        send('keyup', { key, code });
+        send('keyup', { key: 'Control', code: 'ControlLeft', ctrlKey: false });
+        return isKept;
+      }, key, code);
+      await page.settle();
+      return isKept;
+    };
+    assert(await pressGerman('z', 'KeyY'));
+    assert.deepEqual(await getObjects(page), ['Sphere']);
+    assert(await pressGerman('y', 'KeyZ'));
+    assert.deepEqual(await getObjects(page), ['Union(Sphere, nothing)']);
+    // The browser still gets its own.
+    assert.equal(await pressGerman('r', 'KeyR'), false);
+  },
+
   async 'nodes can be copied, pasted and duplicated'(page) {
     await startNew(page);
     await page.click('node 0');
