@@ -647,7 +647,10 @@ bool theme::beginCard(const char* p_ID, const ImVec2& p_min, const ImVec2& p_max
 	const ImGuiWindowFlags l_flags = ImGuiWindowFlags_NoTitleBar | ImGuiWindowFlags_NoResize | ImGuiWindowFlags_NoMove | ImGuiWindowFlags_NoSavedSettings
 		| ImGuiWindowFlags_NoScrollbar | ImGuiWindowFlags_NoScrollWithMouse;
 	ImGui::PushStyleColor(ImGuiCol_WindowBg, PANEL);
+	// The window behind everything has no round corners, and this would take that over.
+	ImGui::PushStyleVar(ImGuiStyleVar_WindowRounding, CARD_ROUNDING);
 	const bool l_isOpen = p_isPopup ? ImGui::BeginPopup(p_ID, l_flags) : ImGui::Begin(p_ID, nullptr, l_flags);
+	ImGui::PopStyleVar();
 	ImGui::PopStyleColor();
 	if (!l_isOpen)
 	{
