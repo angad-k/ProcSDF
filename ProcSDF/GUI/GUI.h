@@ -23,6 +23,8 @@ private:
 	double m_notificationEnd = 0.0;
 
 	double m_awakeUntil = 0.0;
+	// When frames take very long, that time can be over before there was a single one.
+	int m_awakeFrames = 0;
 	double m_lastFrame = 0.0;
 	int m_windowWidth = 0;
 	int m_windowHeight = 0;

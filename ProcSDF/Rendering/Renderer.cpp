@@ -11,6 +11,7 @@
 #include "Common/Timeline.h"
 #include "GUI/GUI.h"
 #include "Rendering/ShaderGenerator.h"
+#include "Scene/Extent.h"
 #include "Scene/Scene.h"
 
 #ifndef GL_COMPLETION_STATUS_KHR
@@ -657,6 +658,7 @@ void Renderer::uploadUniforms()
 			setUniform(l_uniform.m_name, l_uniform.m_values, l_uniform.m_size);
 		}
 	};
+	const ExtentMemory l_memory;
 	for (const Node* l_node : l_scene->m_nodes)
 	{
 		l_upload(l_node->getUniforms());

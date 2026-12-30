@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import { readProject } from './page.mjs';
 
 // Small pictures are enough, and build machines have to draw them without a graphics card.
-const SIZE = [400, 400];
+const SIZE = [1000, 400];
 
 export default {
   async 'every example draws without errors'(page) {

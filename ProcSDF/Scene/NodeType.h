@@ -30,9 +30,10 @@ struct NodeType
 	std::vector<Parameter> m_parameters;
 	// More words that people may look for.
 	std::string m_keywords;
-	// In how many places a transform may look for the shape that goes in, for instance for every copy that it makes.
-	// 0 when it only moves the position. The others can also change the distance. See transforms.fs.
-	int m_lookups = 0;
+	// Whether a transform also changes the distance that comes back, and whether there are several places where it may have
+	// to look for the shape. See transforms.fs for what that means for its function.
+	bool m_changesDistance = false;
+	bool m_hasPlaces = false;
 	// Whether its function comes from a GLSL file that someone opened.
 	bool m_isCustom = false;
 };
