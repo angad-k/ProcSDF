@@ -450,7 +450,14 @@ static int addShape(const NodeTypePointer& p_type, Node* p_selected, const ImVec
 	float l_rotation[9];
 	l_scene->m_camera.getRotation(l_rotation);
 	const int l_axis = std::fabs(l_rotation[0]) >= std::fabs(l_rotation[2]) ? 0 : 2;
-	const float l_place = findFreePlace(getExtent(l_shape), findExtents(), l_axis, l_rotation[l_axis] >= 0.0f);
+	Extent l_extent = getExtent(l_shape);
+	if (p_type->m_isCustom)
+	{
+		// Nobody knows how big these are, but the one that people start with fits into this.
+		std::fill_n(l_extent.m_min, 3, -1.1f);
+		std::fill_n(l_extent.m_max, 3, 1.1f);
+	}
+	const float l_place = findFreePlace(l_extent, findExtents(), l_axis, l_rotation[l_axis] >= 0.0f);
 	const float l_width = (l_place == 0.0f ? 1.0f : 2.0f) * COLUMN_WIDTH + NODE_WIDTH;
 	l_shape->m_position = findFreeSpot(p_position, ImVec2(l_width, NodePainter::getSize(*l_shape).y), l_shape);
 	NodeActions::show(l_shape->m_ID);

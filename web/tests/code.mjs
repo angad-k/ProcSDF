@@ -33,6 +33,8 @@ export default {
   async 'a new shape works and shows what people write'(page) {
     await start(page, 'new shape');
     await page.waitForPicture();
+    // It goes beside the ball of the new scene, like the other shapes.
+    assert.ok((await getScene(page)).nodes.some(node => node.type === 'Translation'));
     await write(page, 'float Wall(vec3 position, float thickness = 0.5) { return abs(position.z) - thickness; }');
     await waitForCode(page, code => code.includes('Wall'));
     await page.waitForPicture(4);
