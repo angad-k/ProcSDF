@@ -38,6 +38,7 @@ private:
 	struct KnownUniform
 	{
 		GLint m_location = -1;
+		int m_size = 0;
 		float m_values[9] = {};
 	};
 
@@ -46,6 +47,8 @@ private:
 	{
 		std::string m_shader;
 		GLuint m_ID = 0;
+		// Otherwise it can only draw the preview, and the complete one is on its way.
+		bool m_isComplete = true;
 		// What its uniforms are set to.
 		std::unordered_map<std::string, KnownUniform> m_uniforms;
 	};
@@ -65,6 +68,9 @@ private:
 
 	// The shader that the driver is still working on.
 	GLuint m_nextProgram = 0;
+	bool m_isNextComplete = true;
+	// Whether the program that draws is the preview of the next one.
+	bool m_isCompleting = false;
 	int m_framesCompiling = 0;
 	// Ones that it still works on although nobody needs them. Deleting them earlier would make us wait for it.
 	std::vector<GLuint> m_abandonedPrograms;
@@ -122,9 +128,12 @@ private:
 
 	void updateBudget(double p_now);
 	void startCompiling();
+	void startCompiling(bool p_isComplete);
 	void finishCompiling();
+	void addProgram();
 	void uploadUniforms();
 	void setUniform(const std::string& p_name, const float* p_values, int p_size);
+	static void sendUniform(const KnownUniform& p_uniform);
 	void allocate(const Target& p_target, int p_width, int p_height, GLenum p_internalFormat, GLenum p_type, GLint p_filter);
 	void resize(int p_width, int p_height);
 	void drawRows(const Target& p_target, float p_scale, int p_rows);
@@ -166,9 +175,10 @@ public:
 	{
 		return m_isReady;
 	}
+	// Not while there is a preview of the scene already.
 	bool isCompiling() const
 	{
-		return m_nextProgram != 0;
+		return m_nextProgram != 0 && !m_isCompleting;
 	}
 	// Empty when the last shader compiled.
 	const std::string& getShaderError() const
