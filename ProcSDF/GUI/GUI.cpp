@@ -32,6 +32,8 @@ static const float PANEL_WIDTH = 290.0f;
 static const float DEFAULT_PICTURE_SHARE = 0.44f;
 // Below this width the panel goes under the picture.
 static const float NARROW_WIDTH = 980.0f;
+// How many seconds a key has to be down until it repeats.
+static const float KEY_REPEAT_DELAY = 0.275f;
 
 GUI* GUI::s_gui = nullptr;
 
@@ -311,6 +313,16 @@ void GUI::handleShortcuts()
 	}
 }
 
+// ImGui hears about pressing and letting go of a key in different frames. Slow ones would make it look as if the key was held
+// down, so it always takes a few frames until a key repeats.
+static void adjustKeyRepeat()
+{
+	static float s_slowestFrame = 0.0f;
+	ImGuiIO& l_io = ImGui::GetIO();
+	s_slowestFrame = std::max(std::min(l_io.DeltaTime, 0.5f), s_slowestFrame * 0.8f);
+	l_io.KeyRepeatDelay = std::max(KEY_REPEAT_DELAY, 4.0f * s_slowestFrame);
+}
+
 void GUI::setupFrame()
 {
 	updateFonts();
@@ -321,6 +333,7 @@ void GUI::setupFrame()
 
 	ImGui_ImplOpenGL3_NewFrame();
 	ImGui_ImplGlfw_NewFrame();
+	adjustKeyRepeat();
 	ItemFinder::startFrame();
 	ImGui::NewFrame();
 	theme::startFrame();
