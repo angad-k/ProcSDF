@@ -56,6 +56,16 @@ bool TextAtlas::update()
 	return true;
 }
 
+bool TextAtlas::isMissing(const std::string& p_text) const
+{
+	return m_texts.count(p_text) && !m_places.count(p_text);
+}
+
+std::string TextAtlas::getWarning() const
+{
+	return m_places.size() == m_texts.size() ? "" : "Some 3D texts are missing, because a scene only has room for " + std::to_string(STRIP_LIMIT) + " different ones.";
+}
+
 static std::vector<int> getCharacters(const std::string& p_text)
 {
 	std::vector<int> l_characters;

@@ -43,6 +43,26 @@ export default {
     assert.equal(JSON.parse(await page.save()).nodes.find(node => node.type === 'Text').text, 'Hi you');
   },
 
+  async 'too many texts are explained'(page) {
+    const project = JSON.parse(makeScene('A'));
+    const message = 'Some 3D texts are missing, because a scene only has room for 24 different ones.';
+    for (const count of [24, 25]) {
+      // Only one of them is in the picture, because a shader with all of them takes long.
+      project.nodes = Array.from({ length: count }, (_, i) => ({ id: i, type: 'Text', text: `T${i + 10}`, at: [0, i * 80] }));
+      project.nodes.push({ id: count, type: 'Object node', inputs: [0], material: 0, at: [200, 0] });
+      await page.openFile('many.procsdf', JSON.stringify(project));
+      await page.waitForPicture(1);
+      assert.equal((await page.findAll(message)).length, count - 24);
+    }
+    // A click goes to one of them, and there is room again when it says the same as another.
+    await page.click(message);
+    await page.click('Text');
+    await page.press('Control+a');
+    await page.type('T10');
+    await page.press('Enter');
+    await page.waitFor('the message to go away', async () => (await page.findAll(message)).length === 0);
+  },
+
   async 'letters that the font misses are explained'(page) {
     for (const [text, isMissing] of [['Größe', false], ['Привет', true]]) {
       await page.openFile('text.procsdf', makeScene(text));

@@ -38,6 +38,10 @@ public:
 
 	// Draws it again when the scene has other texts than the last time. Returns whether it did.
 	bool update();
+	// Whether there was no room for a text. It doesn't show then.
+	bool isMissing(const std::string& p_text) const;
+	// Says that some are missing, or is empty.
+	std::string getWarning() const;
 	// Lets a program that is in use read it.
 	void bind(GLuint p_program) const;
 	// Where a text is, for the shader.
