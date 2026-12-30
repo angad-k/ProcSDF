@@ -1,7 +1,6 @@
 #include "GUI/GUI.h"
 #include <algorithm>
 #include <cmath>
-#include <cstdint>
 #include <cstdio>
 #include <cstdlib>
 #include "Common/gl.h"
@@ -12,19 +11,27 @@
 #include "ImGUI/imgui_internal.h"
 #include "ImGUI/imgui_impl_glfw.h"
 #include "ImGUI/imgui_impl_opengl3.h"
-#include "ImGUI/imnodes.h"
+#include "Common/History.h"
 #include "Common/logger.h"
-#include "GUI/Handles.h"
+#include "Common/ProjectSaver.h"
+#include "Common/Timeline.h"
+#include "GUI/Dialogs.h"
 #include "GUI/Inspector.h"
 #include "GUI/ItemFinder.h"
 #include "GUI/NodeEditor.h"
+#include "GUI/PictureView.h"
+#include "GUI/PlayBar.h"
 #include "GUI/Theme.h"
-#include "Common/Timeline.h"
+#include "GUI/TopBar.h"
+#include "GUI/VideoDialog.h"
 #include "Rendering/Renderer.h"
 #include "Scene/Scene.h"
 
-// More pixels than this take longer than they are worth. Phones have the sharpest screens and the slowest GPUs.
-static const float MAXIMUM_PIXELS = 3.0e6f;
+static const float GAP = 10.0f;
+static const float PANEL_WIDTH = 290.0f;
+static const float DEFAULT_PICTURE_SHARE = 0.44f;
+// Below this width the panel goes under the picture.
+static const float NARROW_WIDTH = 980.0f;
 
 GUI* GUI::s_gui = nullptr;
 
@@ -33,7 +40,7 @@ static void glfwErrorCallback(int p_error, const char* p_description)
 	fprintf(stderr, "Glfw Error %d: %s\n", p_error, p_description);
 }
 
-GUI::GUI()
+GUI::GUI() : m_pictureShare(DEFAULT_PICTURE_SHARE)
 {
 	if (!createWindow())
 	{
@@ -46,12 +53,30 @@ GUI::~GUI()
 {
 	ImGui_ImplOpenGL3_Shutdown();
 	ImGui_ImplGlfw_Shutdown();
-	ImNodes::DestroyContext();
 	ImGui::DestroyContext();
 
 	glfwDestroyWindow(m_window);
 	glfwTerminate();
 }
+
+#ifdef __EMSCRIPTEN__
+// Whether the browser should get a key itself. Without this even reloading the page wouldn't work.
+static bool isBrowserKey(GLFWwindow*, int p_key, int, int, int p_modifiers)
+{
+	if (p_key >= GLFW_KEY_F1 && p_key <= GLFW_KEY_F25)
+	{
+		return true;
+	}
+	if (!(p_modifiers & (GLFW_MOD_CONTROL | GLFW_MOD_SUPER | GLFW_MOD_ALT)))
+	{
+		return false;
+	}
+	// Copying and pasting also needs the browser, because it is the only one with access to the clipboard.
+	const bool l_isOurs = p_key == GLFW_KEY_Z || (!(p_modifiers & GLFW_MOD_SHIFT)
+		&& (p_key == GLFW_KEY_Y || p_key == GLFW_KEY_A || p_key == GLFW_KEY_D || p_key == GLFW_KEY_O || p_key == GLFW_KEY_S));
+	return !l_isOurs || (p_modifiers & GLFW_MOD_ALT);
+}
+#endif
 
 bool GUI::createWindow()
 {
@@ -73,27 +98,22 @@ bool GUI::createWindow()
 	}
 	glfwMakeContextCurrent(m_window);
 	emscripten_glfw_make_canvas_resizable(m_window, "window", nullptr);
-
-	// Leaves the browser its own shortcuts. Without this even reloading the page wouldn't work.
-	emscripten::glfw3::AddBrowserKeyCallback([](GLFWwindow*, int p_key, int, int, int p_mods) {
-		const bool l_isFunctionKey = p_key >= GLFW_KEY_F1 && p_key <= GLFW_KEY_F25;
-		const bool l_isShortcut = p_mods & (GLFW_MOD_CONTROL | GLFW_MOD_SUPER | GLFW_MOD_ALT);
-		const bool l_isOurs = p_key == GLFW_KEY_A || p_key == GLFW_KEY_Y || p_key == GLFW_KEY_Z;
-		return l_isFunctionKey || (l_isShortcut && !l_isOurs);
-	});
+	emscripten::glfw3::AddBrowserKeyCallback(isBrowserKey);
 #else
 	const char* l_glslVersion = "#version 330 core";
 	glfwWindowHint(GLFW_CONTEXT_VERSION_MAJOR, 3);
 	glfwWindowHint(GLFW_CONTEXT_VERSION_MINOR, 3);
 	glfwWindowHint(GLFW_OPENGL_PROFILE, GLFW_OPENGL_CORE_PROFILE);
+	glfwWindowHint(GLFW_MAXIMIZED, GLFW_TRUE);
 
-	GLFWmonitor* l_monitor = glfwGetPrimaryMonitor();
-	const GLFWvidmode* l_mode = glfwGetVideoMode(l_monitor);
-	m_window = glfwCreateWindow(l_mode->width, l_mode->height, "ProcSDF", l_monitor, nullptr);
+	// The size is for when it isn't maximized anymore.
+	const GLFWvidmode* l_mode = glfwGetVideoMode(glfwGetPrimaryMonitor());
+	m_window = glfwCreateWindow(l_mode ? l_mode->width * 3 / 4 : 1280, l_mode ? l_mode->height * 3 / 4 : 720, "ProcSDF", nullptr, nullptr);
 	if (!m_window)
 	{
 		return false;
 	}
+	glfwSetWindowSizeLimits(m_window, 700, 480, GLFW_DONT_CARE, GLFW_DONT_CARE);
 	glfwMakeContextCurrent(m_window);
 	if (!gladLoadGLLoader((GLADloadproc)glfwGetProcAddress))
 	{
@@ -104,11 +124,13 @@ bool GUI::createWindow()
 
 	IMGUI_CHECKVERSION();
 	ImGui::CreateContext();
-	ImNodes::CreateContext();
 	ImGuiIO& l_io = ImGui::GetIO();
 	l_io.ConfigDragClickToInputText = true;
 	// The layout is always the same, so there is nothing to remember in a file.
 	l_io.IniFilename = nullptr;
+#ifdef __EMSCRIPTEN__
+	l_io.ConfigMacOSXBehaviors = emscripten::glfw3::IsRuntimePlatformApple();
+#endif
 
 	theme::applyStyle();
 	ImGui_ImplGlfw_InitForOpenGL(m_window, true);
@@ -138,11 +160,21 @@ void GUI::updateFonts()
 	}
 }
 
+int GUI::getRenderWidth() const
+{
+	return PictureView::getWidth();
+}
+
+int GUI::getRenderHeight() const
+{
+	return PictureView::getHeight();
+}
+
 void GUI::notify(const std::string& p_message, bool p_isError)
 {
 	m_notification = p_message;
 	m_isNotificationError = p_isError;
-	m_notificationEnd = glfwGetTime() + 6.0;
+	m_notificationEnd = glfwGetTime() + (p_isError ? 12.0 : 5.0);
 }
 
 void GUI::keepAwake()
@@ -155,15 +187,128 @@ bool GUI::needsFrame()
 	glfwPollEvents();
 	int l_width, l_height;
 	glfwGetFramebufferSize(m_window, &l_width, &l_height);
-	if (l_width != m_windowWidth || l_height != m_windowHeight || !ImGui::GetCurrentContext()->InputEventsQueue.empty()
-		|| ImGui::IsAnyItemActive() || theme::isAnimating() || !m_notification.empty() || Renderer::getSingleton()->isBusy()
+	const double l_now = glfwGetTime();
+	const ImGuiContext& l_context = *ImGui::GetCurrentContext();
+	// A field that someone could type into only has a blinking cursor.
+	const bool l_isTyping = l_context.ActiveId != 0 && l_context.ActiveId == l_context.InputTextState.ID && !ImGui::IsAnyMouseDown();
+	if (l_width != m_windowWidth || l_height != m_windowHeight || !l_context.InputEventsQueue.empty()
+		|| (ImGui::IsAnyItemActive() && !l_isTyping) || theme::isAnimating() || Renderer::getSingleton()->isBusy()
+		|| (!m_notification.empty() && l_now > m_notificationEnd)
 		|| (Timeline::isPlaying() && Scene::getSingleton()->hasMotion()))
 	{
 		m_windowWidth = l_width;
 		m_windowHeight = l_height;
 		keepAwake();
 	}
-	return glfwGetTime() < m_awakeUntil;
+	if (l_now >= m_awakeUntil && !(l_isTyping && l_now - m_lastFrame > 0.2))
+	{
+		return false;
+	}
+	m_lastFrame = l_now;
+	return true;
+}
+
+std::string GUI::getShortcut(const std::string& p_key)
+{
+	return (ImGui::GetIO().ConfigMacOSXBehaviors ? "Cmd+" : "Ctrl+") + p_key;
+}
+
+void GUI::handleShortcuts()
+{
+	const ImGuiIO& l_io = ImGui::GetIO();
+	NodeEditor* l_editor = NodeEditor::getSingleton();
+	if (m_isSceneOnly || l_io.WantTextInput || ImGui::IsPopupOpen("", ImGuiPopupFlags_AnyPopup))
+	{
+		return;
+	}
+	if (ImGui::IsKeyPressed(ImGuiKey_Escape, false) && !l_editor->cancel())
+	{
+		m_isEditorHidden = false;
+	}
+	if (ImGui::IsAnyMouseDown() || l_io.KeyAlt)
+	{
+		return;
+	}
+
+	const auto l_isPressed = [](ImGuiKey p_key, bool p_canRepeat = false) { return ImGui::IsKeyPressed(p_key, p_canRepeat); };
+	const bool l_isCommand = l_io.ConfigMacOSXBehaviors ? l_io.KeySuper : l_io.KeyCtrl;
+	if (l_isCommand)
+	{
+		if (l_isPressed(ImGuiKey_Z, true) || l_isPressed(ImGuiKey_Y, true))
+		{
+			if (l_io.KeyShift || ImGui::IsKeyDown(ImGuiKey_Y))
+			{
+				History::getSingleton()->redo();
+			}
+			else
+			{
+				History::getSingleton()->undo();
+			}
+		}
+		else if (l_io.KeyShift)
+		{
+			// The browser has its own use for these.
+			return;
+		}
+		else if (l_isPressed(ImGuiKey_S))
+		{
+			ProjectSaver::saveProject();
+		}
+		else if (l_isPressed(ImGuiKey_O))
+		{
+			ProjectSaver::openProject();
+		}
+		else if (m_isEditorHidden)
+		{
+			return;
+		}
+		else if (l_isPressed(ImGuiKey_C))
+		{
+			l_editor->copySelection();
+		}
+		else if (l_isPressed(ImGuiKey_X))
+		{
+			l_editor->cutSelection();
+		}
+		else if (l_isPressed(ImGuiKey_V, true))
+		{
+			l_editor->paste();
+		}
+		else if (l_isPressed(ImGuiKey_D, true))
+		{
+			l_editor->duplicateSelection();
+		}
+		else if (l_isPressed(ImGuiKey_A))
+		{
+			l_editor->selectAll();
+		}
+		return;
+	}
+
+	if (l_io.KeyCtrl || l_io.KeySuper)
+	{
+		return;
+	}
+	if (l_io.KeyShift && l_isPressed(ImGuiKey_Slash))
+	{
+		Dialogs::open(Dialogs::Kind::SHORTCUTS);
+	}
+	else if (m_isEditorHidden)
+	{
+		return;
+	}
+	else if (l_isPressed(ImGuiKey_Delete) || l_isPressed(ImGuiKey_Backspace))
+	{
+		l_editor->deleteSelection();
+	}
+	else if (l_isPressed(ImGuiKey_F))
+	{
+		l_editor->showAll();
+	}
+	else if (l_isPressed(ImGuiKey_Tab))
+	{
+		l_editor->openAddMenu();
+	}
 }
 
 void GUI::setupFrame()
@@ -179,122 +324,99 @@ void GUI::setupFrame()
 	ItemFinder::startFrame();
 	ImGui::NewFrame();
 	theme::startFrame();
+	handleShortcuts();
 
+	const ImVec2 l_size = ImGui::GetIO().DisplaySize;
 	ImGui::SetNextWindowPos(ImVec2(0.0f, 0.0f));
-	ImGui::SetNextWindowSize(ImGui::GetIO().DisplaySize);
+	ImGui::SetNextWindowSize(l_size);
 	ImGui::PushStyleVar(ImGuiStyleVar_WindowRounding, 0.0f);
-	if (m_isSceneOnly)
+	ImGui::PushStyleVar(ImGuiStyleVar_WindowPadding, ImVec2(0.0f, 0.0f));
+	ImGui::Begin("ProcSDF", 0, ImGuiWindowFlags_NoDecoration | ImGuiWindowFlags_NoResize | ImGuiWindowFlags_NoMove | ImGuiWindowFlags_NoBringToFrontOnFocus | ImGuiWindowFlags_NoScrollWithMouse);
+	if (m_isSceneOnly || m_isEditorHidden)
 	{
-		ImGui::PushStyleVar(ImGuiStyleVar_WindowPadding, ImVec2(0.0f, 0.0f));
-		ImGui::PushStyleVar(ImGuiStyleVar_WindowBorderSize, 0.0f);
-	}
-	ImGui::Begin("ProcSDF", 0, ImGuiWindowFlags_NoDecoration | ImGuiWindowFlags_NoResize | ImGuiWindowFlags_NoBringToFrontOnFocus);
-	if (m_isSceneOnly)
-	{
-		drawScene(ImGui::GetContentRegionAvail());
+		PictureView::draw(l_size, m_pixelScale, 0.0f, ImDrawFlags_RoundCornersNone);
 	}
 	else
 	{
-		drawLayout();
+		drawEditor();
 	}
 	ImGui::End();
-	ImGui::PopStyleVar(m_isSceneOnly ? 3 : 1);
+	ImGui::PopStyleVar(2);
+	Dialogs::draw();
+	VideoDialog::draw();
 }
 
-void GUI::drawLayout()
+void GUI::drawEditor()
 {
+	const ImVec2 l_size = ImGui::GetIO().DisplaySize;
+	TopBar::draw(l_size.x);
+
+	const float l_top = TopBar::HEIGHT, l_height = l_size.y - l_top - GAP;
+	const bool l_isNarrow = l_size.x < NARROW_WIDTH;
+	const float l_panelSpace = l_isNarrow ? 0.0f : PANEL_WIDTH + GAP;
 	// Neither side can be dragged off the screen, also when the window gets smaller.
-	const ImVec2 l_available = ImGui::GetContentRegionAvail();
-	const float l_sidebarWidth = std::max(std::min(m_sidebarWidth, l_available.x - 300.0f), 200.0f);
-	const float l_sceneHeight = std::max(std::min(m_sceneHeight, l_available.y - 100.0f), 100.0f);
+	const float l_most = l_size.x - 3.0f * GAP - l_panelSpace - 280.0f;
+	const float l_left = std::max(std::min(m_pictureShare * l_size.x, l_most), 260.0f);
+	const float l_pictureHeight = l_isNarrow ? std::floor(l_height * 0.55f) : l_height;
+	const auto l_startPart = [](const char* p_ID, float p_x, float p_y, float p_width, float p_height) {
+		ImGui::SetCursorPos(ImVec2(p_x, p_y));
+		ImGui::BeginChild(p_ID, ImVec2(p_width, p_height), false, ImGuiWindowFlags_NoScrollbar | ImGuiWindowFlags_NoScrollWithMouse);
+	};
 
-	ImGui::PushStyleVar(ImGuiStyleVar_ItemSpacing, ImVec2(0, 0));
-	ImGui::BeginChild("Scene and Inspector", ImVec2(l_sidebarWidth, -1), true);
-	{
-		ImGui::BeginChild("Scene", ImVec2(l_sidebarWidth, l_sceneHeight), false, ImGuiWindowFlags_NoScrollbar | ImGuiWindowFlags_NoScrollWithMouse);
-		drawScene(ImGui::GetContentRegionAvail());
-		ImGui::EndChild();
+	drawPictureCard(ImVec2(GAP, l_top), ImVec2(std::floor(l_left), l_pictureHeight));
+	const float l_canvasStart = GAP + std::floor(l_left) + GAP, l_canvasEnd = l_size.x - GAP - l_panelSpace;
+	drawDivider(ImVec2(l_canvasStart - GAP, l_top), ImVec2(GAP, l_height));
 
-		ImGui::Button("  ", ImVec2(l_sidebarWidth, 4.0f));
-		if (ImGui::IsItemActive())
-		{
-			m_sceneHeight = l_sceneHeight + ImGui::GetIO().MouseDelta.y;
-		}
-
-		ImGui::BeginChild("Inspector", ImVec2(l_sidebarWidth, -1));
-		ImGui::PushStyleVar(ImGuiStyleVar_ItemSpacing, ImVec2(4.0f, 4.0f));
-		Inspector::getSingleton()->draw();
-		ImGui::PopStyleVar();
-		ImGui::EndChild();
-	}
+	l_startPart("Nodes", l_canvasStart, l_top, l_canvasEnd - l_canvasStart, l_height);
+	NodeEditor::getSingleton()->draw();
 	ImGui::EndChild();
-	ImGui::SameLine();
 
-	ImGui::Button(" ", ImVec2(4.0f, -1));
-	if (ImGui::IsItemActive())
-	{
-		m_sidebarWidth = l_sidebarWidth + ImGui::GetIO().MouseDelta.x;
-	}
-	ImGui::SameLine();
-	ImGui::BeginChild("Node Editor", ImVec2(0, -1), false);
-	{
-		ImGui::PushStyleVar(ImGuiStyleVar_ItemSpacing, ImVec2(4.0f, 4.0f));
-		NodeEditor::getSingleton()->draw();
-		ImGui::PopStyleVar();
-	}
+	const ImVec2 l_panel(l_isNarrow ? GAP : l_canvasEnd + GAP, l_isNarrow ? l_top + l_pictureHeight + GAP : l_top);
+	const ImVec2 l_panelSize(l_isNarrow ? std::floor(l_left) : PANEL_WIDTH, l_isNarrow ? l_height - l_pictureHeight - GAP : l_height);
+	ImGui::GetWindowDrawList()->AddRectFilled(l_panel, ImVec2(l_panel.x + l_panelSize.x, l_panel.y + l_panelSize.y), theme::PANEL, theme::CARD_ROUNDING);
+	l_startPart("Panel", l_panel.x, l_panel.y, l_panelSize.x, l_panelSize.y);
+	Inspector::getSingleton()->draw();
 	ImGui::EndChild();
-	ImGui::PopStyleVar();
 }
 
-// The picture. Dragging it turns the camera, the right or middle button moves it sideways and the wheel moves it closer.
-void GUI::drawScene(const ImVec2& p_size)
+// The picture with the bar for motion below it.
+void GUI::drawPictureCard(const ImVec2& p_corner, const ImVec2& p_size)
 {
-	if (p_size.x < 1.0f || p_size.y < 1.0f)
-	{
-		return;
-	}
-	Renderer* l_renderer = Renderer::getSingleton();
-	const float l_pixels = p_size.x * p_size.y * m_pixelScale * m_pixelScale;
-	const float l_renderScale = m_pixelScale * std::min(std::sqrt(MAXIMUM_PIXELS / l_pixels), 1.0f);
-	m_renderWidth = std::max((int)std::lround(p_size.x * l_renderScale), 1);
-	m_renderHeight = std::max((int)std::lround(p_size.y * l_renderScale), 1);
+	ImGui::GetWindowDrawList()->AddRectFilled(p_corner, ImVec2(p_corner.x + p_size.x, p_corner.y + p_size.y), theme::PANEL, theme::CARD_ROUNDING);
+	ImGui::SetCursorPos(p_corner);
+	ImGui::BeginChild("Picture card", p_size, false, ImGuiWindowFlags_NoScrollbar | ImGuiWindowFlags_NoScrollWithMouse);
+	const float l_pictureHeight = p_size.y - PlayBar::HEIGHT;
+	PictureView::draw(ImVec2(p_size.x, l_pictureHeight), m_pixelScale, theme::CARD_ROUNDING, ImDrawFlags_RoundCornersTop);
+	ImGui::SetCursorPos(ImVec2(GAP, l_pictureHeight));
+	ImGui::BeginChild("Motion", ImVec2(p_size.x - 2.0f * GAP, PlayBar::HEIGHT), false, ImGuiWindowFlags_NoScrollbar | ImGuiWindowFlags_NoScrollWithMouse);
+	PlayBar::draw();
+	ImGui::EndChild();
+	ImGui::EndChild();
+}
 
-	const ImVec2 l_corner = ImGui::GetCursorScreenPos();
-	ImGui::InvisibleButton("Picture", p_size, ImGuiButtonFlags_MouseButtonLeft | ImGuiButtonFlags_MouseButtonRight | ImGuiButtonFlags_MouseButtonMiddle);
-
-	// A picture that is being exported can have another shape than this one.
-	ImVec2 l_size = p_size;
-	if (l_renderer->isExporting())
+// The gap between the picture and the nodes can be dragged.
+void GUI::drawDivider(const ImVec2& p_corner, const ImVec2& p_size)
+{
+	ImGui::SetCursorPos(p_corner);
+	ImGui::InvisibleButton("Divider", p_size);
+	const bool l_isActive = ImGui::IsItemActive(), l_isHovered = ImGui::IsItemHovered();
+	if (l_isActive || l_isHovered)
 	{
-		const float l_scale = std::min(p_size.x / l_renderer->getWidth(), p_size.y / l_renderer->getHeight());
-		l_size = ImVec2(l_renderer->getWidth() * l_scale, l_renderer->getHeight() * l_scale);
+		ImGui::SetMouseCursor(ImGuiMouseCursor_ResizeEW);
 	}
-	const ImVec2 l_start(l_corner.x + (p_size.x - l_size.x) * 0.5f, l_corner.y + (p_size.y - l_size.y) * 0.5f);
-	ImGui::GetWindowDrawList()->AddImage((ImTextureID)(intptr_t)l_renderer->getRenderTexture(),
-		l_start, ImVec2(l_start.x + l_size.x, l_start.y + l_size.y), ImVec2(0, 1), ImVec2(1, 0));
-
-	const ImGuiIO& l_io = ImGui::GetIO();
-	Camera& l_camera = Scene::getSingleton()->m_camera;
-	const std::vector<int> l_selection = NodeEditor::getSingleton()->getSelection();
-	const bool l_hasHandles = !m_isSceneOnly && !l_renderer->isExporting() && l_selection.size() == 1;
-	const bool l_isHandled = l_hasHandles && Handles::getSingleton()->draw(l_selection[0], l_corner, p_size);
-	if (ImGui::IsItemActive() && !l_isHandled)
+	if (l_isHovered && ImGui::IsMouseDoubleClicked(ImGuiMouseButton_Left))
 	{
-		const float l_side = std::min(p_size.x, p_size.y);
-		const float l_x = l_io.MouseDelta.x / l_side, l_y = l_io.MouseDelta.y / l_side;
-		if (ImGui::IsMouseDown(ImGuiMouseButton_Left) && !l_io.KeyShift)
-		{
-			l_camera.orbit(l_x, l_y);
-		}
-		else
-		{
-			l_camera.pan(l_x, l_y, Scene::getSingleton()->getSettingNumber("camera", "focal"));
-		}
+		m_pictureShare = DEFAULT_PICTURE_SHARE;
 	}
-	if (ImGui::IsItemHovered() && l_io.MouseWheel != 0.0f)
+	else if (l_isActive && ImGui::IsMouseDragging(ImGuiMouseButton_Left, 1.0f))
 	{
-		l_camera.zoom(std::pow(0.9f, l_io.MouseWheel));
+		m_pictureShare = (ImGui::GetIO().MousePos.x - 1.5f * GAP) / ImGui::GetIO().DisplaySize.x;
 	}
+	const float l_state = theme::animate(ImGui::GetItemID(), l_isActive ? 1.0f : l_isHovered ? 0.7f : 0.0f, 0.0f);
+	const ImVec2 l_middle(p_corner.x + p_size.x * 0.5f, p_corner.y + p_size.y * 0.5f);
+	const float l_length = 18.0f + 14.0f * l_state;
+	ImGui::GetWindowDrawList()->AddRectFilled(ImVec2(l_middle.x - 2.0f, l_middle.y - l_length), ImVec2(l_middle.x + 2.0f, l_middle.y + l_length),
+		theme::mix(theme::HOVER, theme::PINK, l_state), 2.0f);
 }
 
 void GUI::renderFrame()
