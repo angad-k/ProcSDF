@@ -9,7 +9,9 @@ struct Item
 	ImRect m_rect;
 };
 
-// Nothing gets written down until a test asks for something.
+// Nothing gets written down until a test asks for something, or while nobody else watches.
+static bool s_hasTest = false;
+static bool s_isWatched = false;
 static bool s_isActive = false;
 static std::vector<Item> s_items;
 static ImGuiID s_lastID = 0;
@@ -35,6 +37,8 @@ static bool isLabel(const std::string& p_whole, const std::string& p_wanted)
 void ItemFinder::startFrame()
 {
 	s_items.clear();
+	s_isActive = s_hasTest || s_isWatched;
+	s_isWatched = false;
 	ImGui::GetCurrentContext()->TestEngineHookItems = s_isActive;
 }
 
@@ -55,7 +59,7 @@ void ItemFinder::add(const std::string& p_label, const ImVec2& p_min, const ImVe
 
 std::string ItemFinder::find(const std::string& p_label)
 {
-	s_isActive = true;
+	s_hasTest = true;
 	std::string l_found;
 	for (const Item& l_item : s_items)
 	{
@@ -72,13 +76,32 @@ std::string ItemFinder::find(const std::string& p_label)
 
 std::string ItemFinder::list()
 {
-	s_isActive = true;
+	s_hasTest = true;
 	std::string l_labels;
 	for (const Item& l_item : s_items)
 	{
 		l_labels += withoutIcon(l_item.m_label) + "\n";
 	}
 	return l_labels;
+}
+
+void ItemFinder::keepWatching()
+{
+	s_isWatched = true;
+}
+
+bool ItemFinder::findArea(const std::string& p_label, ImVec2& p_min, ImVec2& p_max)
+{
+	for (const Item& l_item : s_items)
+	{
+		if (isLabel(l_item.m_label, p_label))
+		{
+			p_min = l_item.m_rect.Min;
+			p_max = l_item.m_rect.Max;
+			return true;
+		}
+	}
+	return false;
 }
 
 // ImGui calls these for every widget, because of IMGUI_ENABLE_TEST_ENGINE in imconfig.h.

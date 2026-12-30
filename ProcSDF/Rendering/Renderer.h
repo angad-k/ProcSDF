@@ -159,6 +159,11 @@ public:
 	// Stops showing the current picture, because it belongs to a scene that is no longer open.
 	void startNewScene();
 
+	// Whether there was a first picture already, or a message about why there is none.
+	bool isReady() const
+	{
+		return m_isReady;
+	}
 	bool isCompiling() const
 	{
 		return m_nextProgram != 0;
