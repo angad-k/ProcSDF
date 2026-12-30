@@ -108,6 +108,7 @@ button:active,
 
 .round {
   --edge: transparent;
+  flex: none;
   width: 42px;
   padding: 0;
   border-radius: 50%;
@@ -438,12 +439,38 @@ footer {
 
 #viewer-scenes button {
   flex: none;
+  flex-direction: column;
+  gap: 3px;
+  width: 122px;
+  padding: 4px 4px 5px;
+  border-radius: 14px;
+  font-size: 14px;
+}
+
+#viewer-scenes img {
+  width: 100%;
+  aspect-ratio: 480 / 300;
+  border-radius: 10px;
+  background: var(--background);
+}
+
+#viewer-scenes span {
+  max-width: 100%;
+  overflow: hidden;
+  padding: 0 4px;
+  text-overflow: ellipsis;
 }
 
 #viewer-scenes [aria-current] {
   --edge: #9e4469;
   background: var(--pink);
   color: var(--ink);
+}
+
+@media (min-width: 701px) and (min-height: 541px) {
+  #viewer-scenes button {
+    width: 168px;
+  }
 }
 
 #viewer-surprise {
@@ -461,6 +488,30 @@ footer p {
   color: var(--quiet);
   font-size: 14px;
   text-align: center;
+  text-wrap: balance;
+}
+
+@media (max-width: 359px) {
+  #stage header {
+    gap: 6px;
+  }
+
+  #viewer-share {
+    padding: 8px 12px;
+  }
+}
+
+/* A low window, for instance above another app, needs the room for the picture. */
+@media (orientation: portrait) and (max-height: 480px) {
+  #viewer-scenes button {
+    width: auto;
+    padding: 8px 14px;
+  }
+
+  #viewer-scenes img,
+  footer p {
+    display: none;
+  }
 }
 
 /* On its side a phone has more room next to the picture than below it. */
@@ -485,6 +536,10 @@ footer p {
     min-height: 0;
     overflow: hidden auto;
     padding: 0 14px 4px;
+  }
+
+  #viewer-scenes button {
+    width: 100%;
   }
 
   #viewer-surprise {

@@ -31,6 +31,14 @@ EM_JS(void, showShareDialog, (const char* p_packedScene), {
 EM_JS(void, openTab, (const char* p_address), {
 	window.open(UTF8ToString(p_address), '_blank', 'noopener');
 });
+EM_JS(int, loadPicture, (const char* p_path), {
+	const picture = Module['getPicture'](UTF8ToString(p_path));
+	if (picture) {
+		GLctx.texImage2D(GLctx.TEXTURE_2D, 0, GLctx.RGBA, GLctx.RGBA, GLctx.UNSIGNED_BYTE, picture);
+		picture.close();
+	}
+	return picture ? 1 : 0;
+});
 EM_JS(void, hideLoadingScreen, (), {
 	Module['hideLoadingScreen']();
 });
@@ -66,6 +74,11 @@ void OS::shareScene(const std::string& p_packedScene)
 void OS::openLink(const std::string& p_address)
 {
 	openTab(p_address.c_str());
+}
+
+bool OS::loadPicture(const std::string& p_path)
+{
+	return ::loadPicture(p_path.c_str());
 }
 
 void OS::onReady()
@@ -176,6 +189,11 @@ EMSCRIPTEN_KEEPALIVE int procsdf_example_count()
 EMSCRIPTEN_KEEPALIVE const char* procsdf_example_name(int p_index)
 {
 	return getExamples().at(p_index).m_name;
+}
+
+EMSCRIPTEN_KEEPALIVE const char* procsdf_example_file(int p_index)
+{
+	return getExamples().at(p_index).m_file;
 }
 
 EMSCRIPTEN_KEEPALIVE int procsdf_open_example(int p_index)

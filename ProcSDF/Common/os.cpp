@@ -44,6 +44,11 @@ void OS::openFile(const std::string& p_extension, FileCallback p_onOpened)
 		std::string((std::istreambuf_iterator<char>(l_file)), std::istreambuf_iterator<char>()));
 }
 
+bool OS::loadPicture(const std::string&)
+{
+	return false;
+}
+
 bool OS::saveFile(const std::string& p_suggestedName, const std::string& p_extension, const std::vector<unsigned char>& p_content)
 {
 	const std::pair<bool, std::string> l_picked = WindowsInterface::saveFile(p_suggestedName, p_extension);
