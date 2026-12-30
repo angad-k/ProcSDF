@@ -21,6 +21,7 @@ static const float MAXIMUM_PIXELS = 3.0e6f;
 static const float MARGIN = 12.0f;
 static const float BUTTON_SIZE = 38.0f;
 static const ImU32 SHADE = theme::rgb(0x0D0A1A);
+static const float SHADE_OPACITY = 0.72f;
 
 static int s_width = 0;
 static int s_height = 0;
@@ -120,7 +121,7 @@ static void moveCamera(const ImVec2& p_size)
 
 static bool drawButton(const ImVec2& p_corner, const char* p_icon, const std::string& p_name, const std::string& p_shortcut = "")
 {
-	ImGui::GetWindowDrawList()->AddRectFilled(p_corner, p_corner + ImVec2(BUTTON_SIZE, BUTTON_SIZE), ImGui::GetColorU32(theme::fade(SHADE, 0.6f)), theme::FIELD_ROUNDING + 2.0f);
+	ImGui::GetWindowDrawList()->AddRectFilled(p_corner, p_corner + ImVec2(BUTTON_SIZE, BUTTON_SIZE), ImGui::GetColorU32(theme::fade(SHADE, SHADE_OPACITY)), theme::FIELD_ROUNDING);
 	ImGui::SetCursorScreenPos(p_corner);
 	return theme::iconButton(p_icon, p_name, false, p_shortcut, BUTTON_SIZE);
 }
@@ -167,7 +168,7 @@ static void drawProgress(const ImRect& p_picture)
 	const float l_radius = 11.0f;
 	const std::string l_text = "Getting it ready";
 	const float l_width = BUTTON_SIZE + (theme::getTextSize(l_text).x + 14.0f) * l_readying;
-	l_drawList->AddRectFilled(l_corner, l_corner + ImVec2(l_width, BUTTON_SIZE), ImGui::GetColorU32(theme::fade(SHADE, 0.6f * l_opacity)), BUTTON_SIZE * 0.5f);
+	l_drawList->AddRectFilled(l_corner, l_corner + ImVec2(l_width, BUTTON_SIZE), ImGui::GetColorU32(theme::fade(SHADE, SHADE_OPACITY * l_opacity)), BUTTON_SIZE * 0.5f);
 	l_drawList->AddCircle(l_middle, l_radius, ImGui::GetColorU32(theme::fade(theme::TEXT, 0.2f * l_opacity)), 0, 3.5f);
 
 	const float l_top = -0.5f * IM_PI;

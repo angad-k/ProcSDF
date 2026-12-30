@@ -6,6 +6,7 @@
 #include <cmath>
 #include <sstream>
 #include <string>
+#include <utility>
 #include <vector>
 #include "ImGUI/imgui_internal.h"
 #include "GUI/ItemFinder.h"
@@ -209,28 +210,26 @@ NodeTypePointer AddMenu::draw()
 	const std::vector<NodeTypePointer> l_types = l_isSearching ? search(s_search) : s_offered;
 	s_current = std::max(std::min(s_current, (int)l_types.size() - 1), 0);
 
-	NodeTypePointer l_chosen;
-	const float l_footer = l_isSearching ? 0.0f : 50.0f;
-	ImGui::BeginChild("Choices", ImVec2(0.0f, l_size.y - ImGui::GetCursorPosY() - l_footer - 8.0f));
-	const ImVec2 l_start = ImGui::GetCursorScreenPos();
+	// Where everything goes, relative to the first one.
 	const float l_width = ImGui::GetContentRegionAvail().x;
 	const int l_columns = l_isSearching ? 1 : COLUMNS;
 	const ImVec2 l_tile(l_width / l_columns, l_isSearching ? RESULT_HEIGHT : TILE_HEIGHT);
 	std::vector<ImRect> l_places;
-	ImVec2 l_position = l_start;
+	std::vector<std::pair<ImVec2, std::string>> l_headings;
+	ImVec2 l_position(0.0f, 0.0f);
 	int l_column = 0;
 	for (size_t i = 0; i < l_types.size(); i++)
 	{
 		if (!l_isSearching && (i == 0 || l_types[i]->m_group != l_types[i - 1]->m_group))
 		{
-			l_position = ImVec2(l_start.x, l_position.y + (l_column > 0 ? l_tile.y : 0.0f) + (i > 0 ? 8.0f : 0.0f));
+			l_position = ImVec2(0.0f, l_position.y + (l_column > 0 ? l_tile.y : 0.0f) + (i > 0 ? 8.0f : 0.0f));
 			l_column = 0;
-			theme::drawText(ImGui::GetWindowDrawList(), l_position + ImVec2(10.0f, 3.0f), theme::QUIET, l_types[i]->m_group, theme::TEXT_SIZE, true);
+			l_headings.push_back({ l_position, l_types[i]->m_group });
 			l_position.y += 26.0f;
 		}
 		else if (l_column == l_columns)
 		{
-			l_position = ImVec2(l_start.x, l_position.y + l_tile.y);
+			l_position = ImVec2(0.0f, l_position.y + l_tile.y);
 			l_column = 0;
 		}
 		l_places.push_back(ImRect(l_position, l_position + l_tile - ImVec2(2.0f, 2.0f)));
@@ -238,9 +237,23 @@ NodeTypePointer AddMenu::draw()
 		l_column++;
 	}
 
+	NodeTypePointer l_chosen;
+	const float l_footer = l_isSearching ? 0.0f : 50.0f;
+	const float l_content = l_types.empty() ? 90.0f : l_position.y + l_tile.y;
+	const float l_height = std::min(l_content, l_size.y - ImGui::GetCursorPosY() - l_footer - 8.0f);
+	ImGui::BeginChild("Choices", ImVec2(0.0f, theme::animate(ImGui::GetID("height"), l_height, l_height, 24.0f)));
+	const ImVec2 l_start = ImGui::GetCursorScreenPos();
+	for (ImRect& l_place : l_places)
+	{
+		l_place.Translate(l_start);
+	}
+	for (const auto& l_heading : l_headings)
+	{
+		theme::drawText(ImGui::GetWindowDrawList(), l_start + l_heading.first + ImVec2(10.0f, 3.0f), theme::QUIET, l_heading.second, theme::TEXT_SIZE, true);
+	}
 	if (l_types.empty())
 	{
-		theme::drawTextCentered(ImGui::GetWindowDrawList(), l_start + ImVec2(l_width * 0.5f, 60.0f), theme::QUIET, "Nothing fits that. Try words like ring, twist or melt.");
+		theme::drawTextCentered(ImGui::GetWindowDrawList(), l_start + ImVec2(l_width * 0.5f, 42.0f), theme::QUIET, "Nothing fits that. Try words like ring, twist or melt.");
 	}
 	else
 	{
@@ -278,7 +291,7 @@ NodeTypePointer AddMenu::draw()
 		}
 	}
 	ImGui::SetCursorScreenPos(l_start);
-	ImGui::Dummy(ImVec2(l_width, l_position.y + (l_types.empty() ? 0.0f : l_tile.y) - l_start.y));
+	ImGui::Dummy(ImVec2(l_width, l_content));
 	ImGui::EndChild();
 
 	if (!l_isSearching && !l_types.empty())
