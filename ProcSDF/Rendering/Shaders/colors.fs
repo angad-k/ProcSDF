@@ -20,13 +20,9 @@ vec3 to_screen(in vec3 light)
 vec3 develop(in vec3 light)
 {
     const float SQUEEZED_FROM = 0.6;
-    float peak = max(light.r, max(light.g, light.b));
-    if(peak <= SQUEEZED_FROM)
-    {
-        return to_screen(light);
-    }
-    float room = 1.0 - SQUEEZED_FROM;
-    float shown = 1.0 - room*room/(peak - SQUEEZED_FROM + room);
+    const float ROOM = 1.0 - SQUEEZED_FROM;
+    float peak = max(light.r, max(light.g, max(light.b, 1e-6)));
+    float shown = min(peak, 1.0 - ROOM*ROOM/(max(peak - SQUEEZED_FROM, 0.0) + ROOM));
     float whiteness = 1.0 - 1.0/(1.0 + 0.04*(peak - shown)*(peak - shown));
     return to_screen(mix(light*(shown/peak), vec3(shown), whiteness));
 }

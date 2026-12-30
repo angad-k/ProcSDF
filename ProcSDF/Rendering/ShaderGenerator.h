@@ -36,7 +36,7 @@ private:
 	std::string generateConstants();
 	std::string generateCustomCode();
 	std::string generateScatterCall(const Material* p_material);
-	std::string generateLookup(const std::string& p_signature, const std::string& p_result, const std::vector<std::string>& p_answers);
+	std::string generateLookup(const std::string& p_signature, const std::string& p_result, const std::vector<std::string>& p_answers, const std::string& p_question = "object_index");
 	std::string generateObjectLookups();
 public:
 	static ShaderGenerator* getSingleton() {

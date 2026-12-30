@@ -1,6 +1,9 @@
 #include "Rendering/Renderer.h"
 #include <algorithm>
+#include <array>
 #include <cmath>
+#include <cstdint>
+#include <random>
 #include <GLFW/glfw3.h>
 #include <LodePNG/lodepng.h>
 #include "Common/logger.h"
@@ -264,6 +267,44 @@ void Renderer::startNewScene()
 	cancelExport();
 }
 
+// Random numbers for one sample, the same for all pixels. Those of all samples together are spread evenly, which gets
+// noise down much faster than plain random numbers (Sobol numbers, shuffled and scrambled as described by Brent Burley).
+static std::array<float, 128> getRandomPairs(int p_sample)
+{
+	const auto l_reverse = [](uint32_t x) {
+		x = (x << 16) | (x >> 16);
+		x = ((x & 0x00FF00FFu) << 8) | ((x >> 8) & 0x00FF00FFu);
+		x = ((x & 0x0F0F0F0Fu) << 4) | ((x >> 4) & 0x0F0F0F0Fu);
+		x = ((x & 0x33333333u) << 2) | ((x >> 2) & 0x33333333u);
+		return ((x & 0x55555555u) << 1) | ((x >> 1) & 0x55555555u);
+	};
+	// Every bit only depends on the ones above it, so numbers that are spread evenly stay like that.
+	const auto l_scramble = [&](uint32_t x, uint32_t p_seed) {
+		x = l_reverse(x) + p_seed;
+		x ^= x * 0x6C50B47Cu;
+		x ^= x * 0xB82F1E52u;
+		x ^= x * 0xC7AFE638u;
+		return l_reverse(x ^ (x * 0x8D22F6E6u));
+	};
+	const auto l_toFraction = [](uint32_t x) { return (float)(x >> 8) / 16777216.0f; };
+
+	std::array<float, 128> l_pairs;
+	std::minstd_rand l_seeds(1);
+	for (size_t i = 0; i < l_pairs.size(); i += 2)
+	{
+		const uint32_t x = l_scramble((uint32_t)p_sample, (uint32_t)l_seeds());
+		uint32_t y = x;
+		y ^= (y >> 16) & 0x0000FFFFu;
+		y ^= (y >> 8) & 0x00FF00FFu;
+		y ^= (y >> 4) & 0x0F0F0F0Fu;
+		y ^= (y >> 2) & 0x33333333u;
+		y ^= (y >> 1) & 0x55555555u;
+		l_pairs[i] = l_toFraction(l_scramble(l_reverse(x), (uint32_t)l_seeds()));
+		l_pairs[i + 1] = l_toFraction(l_scramble(l_reverse(y), (uint32_t)l_seeds()));
+	}
+	return l_pairs;
+}
+
 // Finds out how much can be drawn per frame without the interface becoming sluggish. The time between frames is the
 // only clock that every browser has: it stays the same until the GPU can't keep up.
 void Renderer::updateBudget(double p_now)
@@ -424,6 +465,7 @@ void Renderer::drawRows(const Target& p_target, float p_scale, int p_rows)
 	glUniform1i(glGetUniformLocation(l_program, "u_is_developed"), l_isPreview || m_averageType == GL_UNSIGNED_BYTE);
 	glUniform1i(glGetUniformLocation(l_program, "u_sample"), l_isPreview ? 0 : m_sample);
 	glUniform2f(glGetUniformLocation(l_program, "u_viewport_size"), (float)l_width, (float)l_height);
+	glUniform2fv(glGetUniformLocation(l_program, "u_random_pairs"), 64, getRandomPairs(m_sample).data());
 
 	const int l_rows = std::min(std::max(p_rows, 1), l_height - m_row);
 	glBindFramebuffer(GL_FRAMEBUFFER, p_target.m_framebuffer);
