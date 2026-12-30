@@ -5,6 +5,9 @@ import { readFileSync, writeFileSync } from 'node:fs';
 import { deflateSync, inflateSync } from 'node:zlib';
 
 const EXAMPLES = [
+  ['Blobs', 'blobs'],
+  ['Rubber duck', 'rubber_duck'],
+  ['Donut', 'donut'],
   ['Abstract', 'abstract_architecture_working'],
   ['Lights', 'lights_exp'],
   ['Mandelbulb', 'mandelbulb'],
