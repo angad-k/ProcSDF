@@ -48,7 +48,10 @@ static const double SEARCH_END = 0.05;
 
 // How long to work per frame, in seconds.
 static const double FRAME_TIME = 0.012;
-static const double STARTING_BUDGET = 4000.0;
+static const double STARTING_BUDGET = 16000.0;
+// Asking can take longer than that no matter how little is asked, so it never gets less than this. The picture needs far
+// more for a single frame.
+static const double MINIMUM_BUDGET = 16000.0;
 static const double MAXIMUM_BUDGET = 1000000.0;
 
 // How far corners stay away from the sides of their cell. Two of them never end up in the same place that way.
@@ -517,7 +520,7 @@ const float* MeshExporter::measure(const float* p_items, int p_count, bool p_has
 	// Reading waits for the GPU, so this is how long it really took.
 	const double l_time = glfwGetTime() - l_start;
 	m_budget *= l_time < 0.25 * FRAME_TIME ? 2.0 : l_time < 0.6 * FRAME_TIME ? 1.2 : l_time > FRAME_TIME ? std::max(FRAME_TIME / l_time, 0.1) : 1.0;
-	m_budget = std::min(std::max(m_budget, 1.0), MAXIMUM_BUDGET);
+	m_budget = std::min(std::max(m_budget, MINIMUM_BUDGET), MAXIMUM_BUDGET);
 	return m_answers.data();
 }
 

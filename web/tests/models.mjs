@@ -24,6 +24,16 @@ async function getFile(page) {
   return { name, bytes: Buffer.from(bytes) };
 }
 
+// Everything that is read from the graphics card takes this many milliseconds longer.
+const delayAnswers = (page, delay) => page.run(delay => {
+  const { prototype } = WebGL2RenderingContext;
+  window.realReadPixels ??= prototype.readPixels;
+  prototype.readPixels = delay ? function (...values) {
+    realReadPixels.apply(this, values);
+    for (const end = performance.now() + delay; performance.now() < end;);
+  } : realReadPixels;
+}, delay);
+
 export default {
   async 'a model for a printer has the size that was asked for'(page) {
     // The picture goes on being drawn next to it, so a small one leaves more time for the model.
@@ -66,19 +76,25 @@ export default {
     await openDialog(page);
     await page.click('Fine');
     // Fast computers would be done before anybody can click.
-    await page.run(() => {
-      window.realFrame = window.requestAnimationFrame;
-      window.requestAnimationFrame = callback => realFrame(time => {
-        for (const end = performance.now() + 60; performance.now() < end;);
-        callback(time);
-      });
-    });
+    await delayAnswers(page, 100);
     await page.click('Make 3D model');
     await page.click('Cancel');
-    await page.run(() => { window.requestAnimationFrame = realFrame; });
+    await delayAnswers(page, 0);
     await page.findArea('Make 3D model');
     assert.equal((await page.status()).isMeshBusy, false);
     assert.equal(await page.run(() => window.modelFile), null);
+    await page.press('Escape');
+  },
+
+  async 'slow graphics cards get there too'(page) {
+    await page.click('New');
+    await catchFile(page);
+    await openDialog(page);
+    await page.click('Rough');
+    await delayAnswers(page, 15);
+    await page.click('Make 3D model');
+    await getFile(page);
+    await delayAnswers(page, 0);
     await page.press('Escape');
   },
 
