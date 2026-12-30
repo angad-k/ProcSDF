@@ -258,9 +258,13 @@ export default {
   },
 
   async 'nothing is drawn while nobody does anything'(page) {
-    // A small picture is finished sooner.
+    // A small picture with few samples is finished sooner.
     await page.resize(1000, 400);
     await startNew(page);
+    const project = await getProject(page);
+    project.settings = { ...project.settings, quality: { samples: 16 } };
+    await page.openFile('small.procsdf', JSON.stringify(project));
+    await page.waitForPicture();
     await page.waitFor('the finished picture', async () => !(await page.status()).isBusy);
     await page.sleep(2500);
     const calls = await page.run(async () => {
