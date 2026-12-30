@@ -5,6 +5,8 @@
 #include <cmath>
 #include <cstdio>
 #include "ImGUI/imgui_internal.h"
+#include "Common/custom.h"
+#include "GUI/CodeEditor.h"
 #include "GUI/GUI.h"
 #include "GUI/ItemFinder.h"
 #include "GUI/NodeActions.h"
@@ -156,6 +158,10 @@ void Inspector::drawNode(Node& p_node)
 	drawTitle(theme::getIcon(*p_node.m_type), theme::getColor(*p_node.m_type), p_node.m_type->m_label);
 	drawText(p_node.m_type->m_description);
 	ImGui::Dummy(ImVec2(0.0f, 4.0f));
+	if (p_node.m_type->m_isCustom && !CodeEditor::isOpen() && theme::button(ICON_CODE "  Edit the code", theme::Look::NORMAL, -FLT_MIN))
+	{
+		CodeEditor::openNode(p_node.m_ID);
+	}
 
 	const int l_freeInput = NodeActions::findFreeInput(p_node);
 	if (l_freeInput >= 0)
@@ -177,6 +183,17 @@ void Inspector::drawNode(Node& p_node)
 		ImGui::Dummy(ImVec2(0.0f, 4.0f));
 	}
 
+	if (p_node.m_type->m_hasText)
+	{
+		char l_text[200];
+		snprintf(l_text, sizeof(l_text), "%s", p_node.m_text.c_str());
+		ImGui::SetNextItemWidth(-FLT_MIN);
+		if (ImGui::InputTextWithHint("##Text", "Your text", l_text, sizeof(l_text)))
+		{
+			p_node.m_text = l_text;
+		}
+		ItemFinder::add("Text", ImGui::GetItemRectMin(), ImGui::GetItemRectMax());
+	}
 	ParameterEditor::draw(p_node.m_parameters, p_node.m_type->m_parameters);
 	if (p_node.is(NodeKind::OBJECT))
 	{
@@ -409,7 +426,19 @@ void Inspector::drawMaterial(Node& p_object)
 		}
 		theme::tooltip(l_types[i]->m_description);
 	}
+	const std::string l_ownLabel = "Your own";
+	const float l_ownWidth = theme::getTextSize(l_ownLabel).x + 44.0f;
+	if (ImGui::GetItemRectMax().x + 6.0f + l_ownWidth <= l_end)
+	{
+		ImGui::SameLine();
+	}
+	const bool l_isOwn = theme::chip(ICON_CODE, l_ownLabel, false, l_ownWidth);
+	theme::tooltip("Write a pattern yourself, as a function.");
 	ImGui::PopStyleVar();
+	if (l_material->m_type->isCode() && !CodeEditor::isOpen() && theme::button(ICON_CODE "  Edit the code", theme::Look::NORMAL, -FLT_MIN))
+	{
+		CodeEditor::openMaterial(l_material->m_ID);
+	}
 
 	ImGui::Dummy(ImVec2(0.0f, 2.0f));
 	ParameterEditor::draw(l_material->m_parameters, l_material->m_type->m_parameters);
@@ -417,6 +446,11 @@ void Inspector::drawMaterial(Node& p_object)
 	if (l_newType)
 	{
 		changeKind(l_material, l_newType);
+	}
+	else if (l_isOwn)
+	{
+		changeKind(l_material, CodeEditor::startMaterial());
+		CodeEditor::openMaterial(p_object.m_materialID);
 	}
 	else if (l_mustDelete)
 	{
@@ -427,16 +461,21 @@ void Inspector::drawMaterial(Node& p_object)
 void Inspector::openCode(const std::string& p_fileName, const std::string& p_code)
 {
 	Scene* l_scene = Scene::getSingleton();
-	if (const NodeTypePointer l_type = l_scene->addCustomNode(p_code))
+	const custom::Description l_material = custom::describe(p_code, true);
+	// A function that turns a position into a vec3 can be a pattern or a transform. Only patterns have colors.
+	const bool l_isMaterial = l_material.m_kind == custom::Kind::SCATTER || (l_material.m_kind == custom::Kind::PATTERN
+		&& std::any_of(l_material.m_parameters.begin(), l_material.m_parameters.end(), [](const Parameter& p_parameter) { return p_parameter.m_type == Parameter::Type::COLOR; }));
+	if (l_isMaterial)
+	{
+		l_scene->addMaterial(l_scene->addCustomMaterial(p_code));
+		GUI::getSingleton()->notify(l_material.m_name + " is one of your materials now. Select an object to use it.");
+	}
+	else if (const NodeTypePointer l_type = l_scene->addCustomNode(p_code))
 	{
 		NodeEditor::getSingleton()->addNode(l_type);
 	}
-	else if (const MaterialTypePointer l_materialType = l_scene->addCustomMaterial(p_code))
-	{
-		l_scene->addMaterial(l_materialType);
-	}
 	else
 	{
-		GUI::getSingleton()->notify(p_fileName + " needs a line like // name Octahedron, and nodes also one like // type primitive", true);
+		GUI::getSingleton()->notify(p_fileName + ": " + custom::describe(p_code, false).m_problem, true);
 	}
 }

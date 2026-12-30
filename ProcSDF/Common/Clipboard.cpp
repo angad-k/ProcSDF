@@ -62,11 +62,14 @@ std::vector<int> Clipboard::paste(const std::string& p_text, const ImVec2& p_mid
 	Scene* l_scene = Scene::getSingleton();
 	for (const auto& l_custom : l_copied->m_customNodes)
 	{
-		l_scene->addCustomNode(l_custom.second);
+		// The code may have changed since something was copied. What the scene has now is what people want then.
+		const auto l_known = l_scene->m_customNodes.find(l_custom.first);
+		l_known == l_scene->m_customNodes.end() ? l_scene->addCustomNode(l_custom.second) : l_copied->addCustomNode(l_known->second);
 	}
 	for (const auto& l_custom : l_copied->m_customMaterials)
 	{
-		l_scene->addCustomMaterial(l_custom.second);
+		const auto l_known = l_scene->m_customMaterials.find(l_custom.first);
+		l_known == l_scene->m_customMaterials.end() ? l_scene->addCustomMaterial(l_custom.second) : l_copied->addCustomMaterial(l_known->second);
 	}
 
 	ImVec2 l_min = l_copied->m_nodes[0]->m_position, l_max = l_min;
@@ -83,6 +86,7 @@ std::vector<int> Clipboard::paste(const std::string& p_text, const ImVec2& p_mid
 	{
 		Node* l_new = l_scene->addNode(l_node->m_type);
 		l_new->m_parameters = l_node->m_parameters;
+		l_new->m_text = l_node->m_text;
 		l_new->m_position = ImVec2(l_node->m_position.x + l_move.x, l_node->m_position.y + l_move.y);
 		if (l_node->is(NodeKind::OBJECT))
 		{

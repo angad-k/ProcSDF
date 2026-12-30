@@ -14,6 +14,7 @@ const assets = new Map([
   join(buildFolder, 'procsdf.js'),
   join(buildFolder, 'procsdf.wasm'),
   join(webFolder, 'app.js'),
+  join(webFolder, 'video.js'),
   join(webFolder, 'style.css'),
   join(webFolder, 'logo.svg'),
   ...inFolder('fonts'),

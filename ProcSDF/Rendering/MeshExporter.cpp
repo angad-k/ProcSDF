@@ -11,6 +11,7 @@
 #include "GUI/GUI.h"
 #include "Rendering/Renderer.h"
 #include "Rendering/ShaderGenerator.h"
+#include "Rendering/TextAtlas.h"
 #include "Scene/Extent.h"
 #include "Scene/Scene.h"
 
@@ -284,6 +285,8 @@ void MeshExporter::readScene()
 	const auto l_remember = [&](const std::vector<Uniform>& p_uniforms) {
 		m_uniforms.insert(m_uniforms.end(), p_uniforms.begin(), p_uniforms.end());
 	};
+	// The renderer only does this once the shader of its picture is ready.
+	TextAtlas::getSingleton()->update();
 	const ExtentMemory l_memory;
 	for (const Node* l_node : l_scene->m_nodes)
 	{
@@ -456,6 +459,7 @@ const float* MeshExporter::measure(const float* p_items, int p_count, bool p_has
 	glTexSubImage2D(GL_TEXTURE_2D, 0, 0, 0, WIDTH, l_itemRows, GL_RGBA, GL_FLOAT, l_items.data());
 
 	glUseProgram(m_program);
+	TextAtlas::getSingleton()->bind(m_program);
 	const auto l_getLocation = [&](const char* p_name) { return glGetUniformLocation(m_program, p_name); };
 	const auto l_setVector = [&](const char* p_name, const std::array<double, 3>& p_vector) {
 		glUniform3f(l_getLocation(p_name), (float)p_vector[0], (float)p_vector[1], (float)p_vector[2]);

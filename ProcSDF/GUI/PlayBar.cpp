@@ -15,8 +15,6 @@
 
 static const float GAP = 10.0f;
 static const float BUTTON_RADIUS = 17.0f;
-// What is on the yellow button.
-static const ImU32 INK = theme::rgb(0x2A0F1E);
 
 // People also hold the space bar to move the canvas with the mouse, so only a short tap counts.
 static bool isSpaceTapped()
@@ -81,12 +79,12 @@ static void drawButton(const ImVec2& p_middle)
 		for (const float l_side : { -1.0f, 1.0f })
 		{
 			const ImVec2 l_bar = p_middle + ImVec2(4.0f * l_side, 0.0f) * l_scale, l_half = ImVec2(2.0f, 6.5f) * l_scale;
-			l_drawList->AddRectFilled(l_bar - l_half, l_bar + l_half, ImGui::GetColorU32(INK), 1.5f);
+			l_drawList->AddRectFilled(l_bar - l_half, l_bar + l_half, ImGui::GetColorU32(theme::INK), 1.5f);
 		}
 	}
 	else
 	{
-		drawTriangle(l_drawList, p_middle + ImVec2(1.5f, 0.0f), 6.5f * l_scale, INK);
+		drawTriangle(l_drawList, p_middle + ImVec2(1.5f, 0.0f), 6.5f * l_scale, theme::INK);
 	}
 }
 
@@ -130,7 +128,7 @@ static void drawMoments(const ImRect& p_rect)
 		for (float l_second = l_step; l_second < l_length - 0.01f; l_second += l_step)
 		{
 			const float l_dot = l_start + l_width * l_second / l_length;
-			l_drawList->AddCircleFilled(ImVec2(l_dot, l_middle), 1.5f, ImGui::GetColorU32(l_dot < l_x ? theme::fade(INK, 0.4f) : theme::fade(theme::QUIET, 0.6f)));
+			l_drawList->AddCircleFilled(ImVec2(l_dot, l_middle), 1.5f, ImGui::GetColorU32(l_dot < l_x ? theme::fade(theme::INK, 0.4f) : theme::fade(theme::QUIET, 0.6f)));
 		}
 		break;
 	}

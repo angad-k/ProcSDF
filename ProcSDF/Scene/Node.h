@@ -16,12 +16,14 @@ struct Node
 {
 	// The scene hands these out.
 	int m_ID = -1;
-	const NodeTypePointer m_type;
+	NodeTypePointer m_type;
 	std::vector<Parameter> m_parameters;
 	// What is wired into each input, or nullptr. Use the functions of Scene to change these.
 	std::vector<Node*> m_inputs;
 	// Which material it has, if it is an object.
 	int m_materialID = 0;
+	// What it says, if its type has a text.
+	std::string m_text = "Hello";
 	// Where its top left corner is in the editor.
 	ImVec2 m_position = ImVec2(0.0f, 0.0f);
 
@@ -32,9 +34,13 @@ struct Node
 	{
 		return m_type->m_kind == p_kind;
 	}
+	// Uses other code. What people have set and wired stays the same.
+	void changeType(const NodeTypePointer& p_type);
 	// Name that is unique in the scene, for instance Sphere_3.
 	std::string getVariableName() const;
 	std::string getUniformName(const Parameter& p_parameter) const;
+	// The uniform that says where the text is in the TextAtlas.
+	std::string getTextUniformName() const;
 	// Everything about it that the shader needs to know, as it is right now.
 	std::vector<Uniform> getUniforms() const;
 };

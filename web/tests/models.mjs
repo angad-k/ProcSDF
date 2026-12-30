@@ -28,6 +28,7 @@ export default {
     await page.click('New');
     await catchFile(page);
     await openDialog(page);
+    await page.click('3D printing');
     await page.click('Rough');
     await page.click('Longest side');
     await page.press('Control+a');
@@ -92,6 +93,26 @@ export default {
     await page.openFile('endless.procsdf', JSON.stringify(project));
     await openDialog(page);
     await page.findArea('Endless note');
+    await page.press('Escape');
+  },
+
+  async 'letters are in the model too'(page) {
+    await page.click('New');
+    const project = JSON.parse(await page.save());
+    Object.assign(project.nodes.find(({ type }) => type === 'Sphere'), { type: 'Text', text: 'I I I', values: { size: 1, depth: 0.2, corner: 0 } });
+    await page.openFile('text.procsdf', JSON.stringify(project));
+    await catchFile(page);
+    await openDialog(page);
+    // The dialog remembers what was chosen the last time.
+    await page.click('3D printing');
+    await page.click('Good');
+    await page.click('Make 3D model');
+    const { bytes } = await getFile(page);
+    const { size, volume, problems } = measureSolid(readSTL(bytes));
+    assert.equal(problems, 0);
+    // Three bars with a lot of air between them.
+    const part = volume / (size[0] * size[1] * size[2]);
+    assert(part > 0.2 && part < 0.7, `${part} of the box is full, and it is ${size} big`);
     await page.press('Escape');
   },
 

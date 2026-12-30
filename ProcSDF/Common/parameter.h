@@ -117,3 +117,5 @@ struct Parameter
 
 // nullptr when there is none with this key.
 Parameter* findParameter(std::vector<Parameter>& p_parameters, const std::string& p_key);
+// For when something gets other parameters: the new ones, with what people have changed about the old ones.
+std::vector<Parameter> takeOverValues(const std::vector<Parameter>& p_new, const std::vector<Parameter>& p_old, const std::vector<Parameter>& p_oldDefaults);

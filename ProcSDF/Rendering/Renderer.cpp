@@ -10,7 +10,9 @@
 #include "Common/os.h"
 #include "Common/Timeline.h"
 #include "GUI/GUI.h"
+#include "Rendering/Lamp.h"
 #include "Rendering/ShaderGenerator.h"
+#include "Rendering/TextAtlas.h"
 #include "Scene/Extent.h"
 #include "Scene/Scene.h"
 
@@ -251,7 +253,8 @@ void Renderer::finishCompiling()
 	else
 	{
 		const std::string l_log = getProgramLog(m_nextProgram);
-		m_shaderError = ShaderGenerator::getSingleton()->explainShaderLog(l_log);
+		m_shaderProblem = ShaderGenerator::getSingleton()->explainShaderLog(l_log);
+		m_shaderError = m_shaderProblem.getText();
 		ERR(l_log);
 		deleteShaders(m_nextProgram);
 		glDeleteProgram(m_nextProgram);
@@ -399,6 +402,7 @@ void Renderer::draw(int p_width, int p_height)
 	}
 
 	glUseProgram(m_programs.front().m_ID);
+	TextAtlas::getSingleton()->bind(m_programs.front().m_ID);
 	glBindVertexArray(m_VAO);
 	glDisable(GL_DEPTH_TEST);
 	glDisable(GL_CULL_FACE);
@@ -627,6 +631,7 @@ int Renderer::findObject(float p_x, float p_y)
 	const GLuint l_program = m_programs.front().m_ID;
 	const auto l_getLocation = [&](const char* p_name) { return glGetUniformLocation(l_program, p_name); };
 	glUseProgram(l_program);
+	TextAtlas::getSingleton()->bind(l_program);
 	glUniform1i(l_getLocation("u_is_preview"), 1);
 	glUniform1i(l_getLocation("u_is_developed"), 0);
 	glUniform1i(l_getLocation("u_sample"), 0);
@@ -651,6 +656,7 @@ int Renderer::findObject(float p_x, float p_y)
 
 void Renderer::uploadUniforms()
 {
+	m_mustRestart |= TextAtlas::getSingleton()->update();
 	const Scene* l_scene = Scene::getSingleton();
 	const auto l_upload = [&](const std::vector<Uniform>& p_uniforms) {
 		for (const Uniform& l_uniform : p_uniforms)
@@ -662,6 +668,10 @@ void Renderer::uploadUniforms()
 	for (const Node* l_node : l_scene->m_nodes)
 	{
 		l_upload(l_node->getUniforms());
+		if (l_node->is(NodeKind::OBJECT) && l_scene->getMaterial(l_node->m_materialID)->is(MaterialKind::LIGHT))
+		{
+			l_upload(getLampUniforms(l_node));
+		}
 	}
 	for (const Material* l_material : l_scene->m_materials)
 	{

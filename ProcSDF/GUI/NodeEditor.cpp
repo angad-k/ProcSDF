@@ -8,6 +8,7 @@
 #include "ImGUI/imgui_internal.h"
 #include "Common/Clipboard.h"
 #include "GUI/AddMenu.h"
+#include "GUI/CodeEditor.h"
 #include "GUI/GUI.h"
 #include "GUI/ItemFinder.h"
 #include "GUI/NodeActions.h"
@@ -221,6 +222,7 @@ void NodeEditor::show(int p_ID)
 	{
 		return;
 	}
+	CodeEditor::close();
 	select({ p_ID });
 	m_isFitted = false;
 	m_targetView.m_zoom = std::max(m_targetView.m_zoom, 0.8f);
@@ -237,6 +239,7 @@ void NodeEditor::reset()
 	m_action = Action::NONE;
 	m_isFitted = true;
 	m_isNewScene = true;
+	CodeEditor::reset();
 }
 
 // SELECTING
@@ -313,21 +316,22 @@ ImVec2 NodeEditor::findPositionForNew() const
 
 void NodeEditor::handleChoice(const NodeTypePointer& p_type)
 {
+	const NodeTypePointer l_type = CodeEditor::isTemplate(p_type) ? CodeEditor::startNode(p_type) : p_type;
 	const std::vector<int> l_before = getAllIDs();
 	int l_ID = -1;
 	if (m_isWireWaiting)
 	{
-		l_ID = m_wireStart.isInput() ? NodeActions::addBefore(p_type, m_wireStart.m_node, m_wireStart.m_input, m_addPosition)
-			: NodeActions::addBehind(p_type, m_wireStart.m_node, m_addPosition);
+		l_ID = m_wireStart.isInput() ? NodeActions::addBefore(l_type, m_wireStart.m_node, m_wireStart.m_input, m_addPosition)
+			: NodeActions::addBehind(l_type, m_wireStart.m_node, m_addPosition);
 		letGoOfWire();
 	}
 	else if (m_insertion.exists())
 	{
-		l_ID = NodeActions::addBetween(p_type, m_insertion.m_node, m_insertion.m_input);
+		l_ID = NodeActions::addBetween(l_type, m_insertion.m_node, m_insertion.m_input);
 	}
 	else
 	{
-		l_ID = NodeActions::add(p_type, getSelection(), roundPosition(m_addPosition));
+		l_ID = NodeActions::add(l_type, getSelection(), roundPosition(m_addPosition));
 	}
 	m_insertion = Pin();
 	select({ l_ID });
@@ -343,6 +347,10 @@ void NodeEditor::handleChoice(const NodeTypePointer& p_type)
 		}
 	}
 	reveal(l_new);
+	if (l_type != p_type)
+	{
+		CodeEditor::openNode(l_ID);
+	}
 }
 
 void NodeEditor::deleteSelection()
@@ -1212,6 +1220,7 @@ void NodeEditor::openAddMenu(const ImVec2& p_screenCorner, const ImVec2& p_posit
 
 void NodeEditor::openAddMenu()
 {
+	CodeEditor::close();
 	const ImVec2 l_mouse = ImGui::GetIO().MousePos;
 	if (ImRect(m_corner, m_corner + m_size).Contains(l_mouse))
 	{

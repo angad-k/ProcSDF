@@ -21,8 +21,6 @@ static const float FULL_TURN = 6.28318531f;
 static const float WIDTH = 258.0f;
 static const float GAP = 6.0f;
 static const char* const AXES[3] = { "x", "y", "z" };
-// Text and lines on yellow.
-static const ImU32 INK = theme::rgb(0x2A0F1E);
 
 struct Card
 {
@@ -197,7 +195,7 @@ void MotionCard::drawWave(Parameter& p_parameter, const Parameter* p_default, fl
 	const float l_travel = l_isMoving ? std::max(std::round(Timeline::getLength() * 0.8f), 1.0f) * Timeline::getMoment() : 0.0f;
 	const float l_height = (8.0f + 3.0f * std::max(l_hover, l_active)) * std::min(p_height / theme::ROW_SIZE + 0.1f, 1.0f);
 	const ImU32 l_color = theme::mix(theme::mix(theme::QUIET, theme::TEXT, l_hover), theme::YELLOW, l_active);
-	paintWave(l_drawList, l_rect.GetCenter(), ImVec2(18.0f, l_height) * l_press, l_travel, theme::mix(l_color, INK, l_open));
+	paintWave(l_drawList, l_rect.GetCenter(), ImVec2(18.0f, l_height) * l_press, l_travel, theme::mix(l_color, theme::INK, l_open));
 
 	if (!l_isPressed)
 	{
@@ -371,10 +369,10 @@ static Choice drawChoices(const Parameter& p_parameter, const Parameter* p_defau
 		const float l_on = theme::animate(ImHashStr("on", 0, l_ID), l_isOn ? 1.0f : 0.0f, l_isOn ? 1.0f : 0.0f);
 		const float l_grow = theme::spring(ImHashStr("grow", 0, l_ID), ImGui::IsItemActive() ? -2.0f : 0.0f, 0.0f);
 		const ImRect l_rect(l_start - ImVec2(l_grow, l_grow), l_start + l_size + ImVec2(l_grow, l_grow));
-		const ImU32 l_color = theme::mix(theme::mix(theme::QUIET, theme::TEXT, l_hover), INK, l_on);
+		const ImU32 l_color = theme::mix(theme::mix(theme::QUIET, theme::TEXT, l_hover), theme::INK, l_on);
 		l_drawList->AddRectFilled(l_rect.Min, l_rect.Max, ImGui::GetColorU32(theme::mix(theme::mix(theme::FIELD, theme::HOVER, l_hover), theme::YELLOW, l_on)), 12.0f);
 		const float l_side = l_choices.size() > 4 ? 8.0f : 10.0f;
-		drawPicture(l_drawList, ImRect(l_start + ImVec2(l_side, 11.0f), l_start + ImVec2(l_size.x - l_side, 35.0f)), l_choices[i], l_color, l_isOn ? INK : theme::YELLOW);
+		drawPicture(l_drawList, ImRect(l_start + ImVec2(l_side, 11.0f), l_start + ImVec2(l_size.x - l_side, 35.0f)), l_choices[i], l_color, l_isOn ? theme::INK : theme::YELLOW);
 		theme::pushFont(theme::Font::SMALL);
 		const float l_textWidth = ImGui::CalcTextSize(l_label.c_str()).x;
 		l_drawList->AddText(ImVec2(l_start.x + (l_size.x - l_textWidth) * 0.5f, l_start.y + 43.0f), ImGui::GetColorU32(l_color), l_label.c_str());
@@ -589,10 +587,8 @@ void MotionCard::draw(Parameter& p_parameter, const Parameter* p_default, const 
 		return;
 	}
 	s_lastDrawn = ImGui::GetFrameCount();
-	const bool l_isPopupOpen = ImGui::IsPopupOpen("", ImGuiPopupFlags_AnyPopupId | ImGuiPopupFlags_AnyPopupLevel);
-	const bool l_isEscaping = ImGui::IsKeyPressed(ImGuiKey_Escape) && GImGui->ActiveIdPreviousFrame == 0 && !l_isPopupOpen;
-	// It can also have stopped because of an undo.
-	if (l_isEscaping || !p_parameter.isMoving())
+	// It can have stopped because of an undo.
+	if (!p_parameter.isMoving())
 	{
 		close();
 		return;
