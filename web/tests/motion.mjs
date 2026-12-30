@@ -65,6 +65,11 @@ export default {
     assert.equal((await getCamera(page)).focal, 1.25);
     await type(page, 'Focal length', '-3');
     assert.equal((await getCamera(page)).focal, 0.1);
+    // The arrow only resets the number when it is clicked. A drag can start on it like anywhere else.
+    await page.hover('Focal length');
+    const [arrowX, arrowY] = await page.find('Reset Focal length');
+    await page.drag([arrowX, arrowY], [arrowX + 40, arrowY]);
+    assert((await getCamera(page)).focal > 0.1);
     await page.hover('Focal length');
     await page.click('Reset Focal length');
     assert.equal((await getCamera(page)).focal, undefined);

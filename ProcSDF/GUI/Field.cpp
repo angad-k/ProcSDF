@@ -233,7 +233,7 @@ static void updateDrag(float p_width, const field::Format& p_format, float& p_va
 		s_drag = Drag();
 		s_drag.m_ID = GImGui->ActiveId;
 		s_drag.m_original = s_drag.m_start = s_drag.m_exact = p_value;
-		s_drag.m_mouse = l_io.MousePos.x;
+		s_drag.m_mouse = l_io.MouseClickedPos[ImGuiMouseButton_Left].x;
 	}
 	// The mouse has no position for a moment when it leaves the window.
 	if (!ImGui::IsMousePosValid())
@@ -461,6 +461,7 @@ struct SmallButton
 {
 	ImVec2 m_middle;
 	float m_hover = 0.0f;
+	bool m_isHeld = false;
 	bool m_isPressed = false;
 	float m_opacity = 0.0f;
 
@@ -482,9 +483,9 @@ static SmallButton placeButton(const ImVec2& p_middle, const std::string& p_name
 	const ImRect l_rect(p_middle - ImVec2(12.0f, 12.0f), p_middle + ImVec2(12.0f, 12.0f));
 	if (ImGui::ItemAdd(l_rect, l_ID))
 	{
-		bool l_isHovered, l_isHeld;
+		bool l_isHovered;
 		l_button.m_opacity = 1.0f;
-		l_button.m_isPressed = ImGui::ButtonBehavior(l_rect, l_ID, &l_isHovered, &l_isHeld, p_flags);
+		l_button.m_isPressed = ImGui::ButtonBehavior(l_rect, l_ID, &l_isHovered, &l_button.m_isHeld, p_flags);
 		l_button.m_hover = theme::animate(l_ID, l_isHovered ? 1.0f : 0.0f, 0.0f);
 		ItemFinder::add(p_name, l_rect.Min, l_rect.Max);
 		theme::tooltip(p_tooltip);
@@ -620,6 +621,12 @@ static field::Event drawNumber(const std::string& p_label, float& p_value, Motio
 	if (l_label.m_arrow.m_isPressed)
 	{
 		l_event = Event::RESET;
+	}
+	else if (l_label.m_arrow.m_isHeld && std::fabs(ImGui::GetMouseDragDelta(ImGuiMouseButton_Left, 0.0f).x) >= DRAG_START)
+	{
+		// In a narrow field the arrow is in the middle, and drags can start there as well.
+		ImGui::SetActiveID(l_ID, l_window);
+		GImGui->ActiveIdMouseButton = ImGuiMouseButton_Left;
 	}
 	if (l_less.m_isPressed)
 	{
