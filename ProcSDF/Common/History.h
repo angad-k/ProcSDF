@@ -24,7 +24,6 @@ private:
 	bool m_isKept = false;
 
 	void record(bool p_isOpened);
-	void keep();
 	void restore(size_t p_index);
 public:
 	static History* getSingleton() {
@@ -55,6 +54,8 @@ public:
 	void openStartScene();
 	// Call it when the first picture is there, which proves that the scene didn't crash the graphics card.
 	void onReady();
-	// Every edit is kept by itself. This one also keeps where the camera is.
+	// Opens this scene again the next time. Edits do that by themselves.
+	void keep();
+	// The same if it is already kept, for where the camera is.
 	void autosave();
 };

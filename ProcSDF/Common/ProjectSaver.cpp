@@ -393,13 +393,7 @@ bool ProjectSaver::load(const std::string& p_text)
 
 		// Nothing can go wrong anymore, so this is the moment to let go of the current scene.
 		Timeline::setLength(l_length);
-		Timeline::setMoment(0.0f);
-		Scene::replaceSingleton(l_scene.release());
-		GUI::getSingleton()->clearNotification();
-		NodeEditor::getSingleton()->reset();
-		Renderer::getSingleton()->startNewScene();
-		History::getSingleton()->addOpenedScene();
-		s_savedCamera = Scene::getSingleton()->m_camera;
+		openScene(l_scene.release());
 		return true;
 	}
 	catch (const std::exception& l_error)
@@ -408,6 +402,17 @@ bool ProjectSaver::load(const std::string& p_text)
 		GUI::getSingleton()->notify(std::string("Couldn't open that: ") + l_error.what() + ".", true);
 		return false;
 	}
+}
+
+void ProjectSaver::openScene(Scene* p_scene)
+{
+	Timeline::setMoment(0.0f);
+	Scene::replaceSingleton(p_scene);
+	GUI::getSingleton()->clearNotification();
+	NodeEditor::getSingleton()->reset();
+	Renderer::getSingleton()->startNewScene();
+	History::getSingleton()->addOpenedScene();
+	s_savedCamera = p_scene->m_camera;
 }
 
 bool ProjectSaver::hasCustomCode(const std::string& p_text)
@@ -433,12 +438,7 @@ void ProjectSaver::newProject()
 	l_scene->arrangeNodes();
 
 	Timeline::setLength(Timeline::DEFAULT_LENGTH);
-	Timeline::setMoment(0.0f);
-	Scene::replaceSingleton(l_scene);
-	NodeEditor::getSingleton()->reset();
-	Renderer::getSingleton()->startNewScene();
-	History::getSingleton()->addOpenedScene();
-	s_savedCamera = Scene::getSingleton()->m_camera;
+	openScene(l_scene);
 }
 
 void ProjectSaver::saveProject()

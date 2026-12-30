@@ -27,6 +27,8 @@ public:
 	static std::string save(bool p_isCompact = false);
 	// Opens a scene. If there is something wrong with it, it says so and keeps the current one.
 	static bool load(const std::string& p_text);
+	// Carries on with a scene that something else made.
+	static void openScene(Scene* p_scene);
 	// Whether the scene comes with GLSL that someone wrote.
 	static bool hasCustomCode(const std::string& p_text);
 
