@@ -233,7 +233,7 @@ vec3 get_light(in vec3 origin, in vec3 direction)
                 lamp_light = lamp_size*lamp_size*get_shine(get_material(get_lamp_object(lamp)));
                 lamp_end = 0.9*lamp_distance;
             }
-
+)"" /* Visual Studio takes at most 16380 bytes in one piece. */ R""(
             if(!is_shaded)
             {
                 material_info made_of = get_material(object);
