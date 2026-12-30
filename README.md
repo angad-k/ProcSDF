@@ -12,7 +12,7 @@ An **open-source**, **procedural**, **node-based**, **raymarched** 3D creation t
 
 - It's open-source. Though this has started as a final year BTP project as a part of our CSE coursework, we plan on making it a community-driven project once the BTP is done with.
 
-- It's procedural and node-based. Everything happens through nodes. The node workspace is your playground; add primitives, translate them, rotate them, perform operations and set up materials (TODO : materials :p) - all in the workspace.
+- It's procedural and node-based. Everything happens through nodes. The node workspace is your playground; add primitives, translate them, rotate them, perform operations and set up materials - all in the workspace. Every change shows up right away.
 
 - It's raymarched. Think raytracing, but more fun. Check out [this very fun blog](https://michaelwalczyk.com/blog-ray-marching.html) to know more about raymarching. Other than that [Inigo Quilez](https://iquilezles.org/)'s resources on raymarching are always a godsend. 
 
@@ -20,7 +20,9 @@ An **open-source**, **procedural**, **node-based**, **raymarched** 3D creation t
 
 Open [sdf.angadkambli.com](https://sdf.angadkambli.com) in your browser. There's nothing to install.
 
-There's a Windows version too. The [latest release](https://github.com/angad-k/ProcSDF/releases/latest) on GitHub has a zip file with the executable and some other useful files to get you started.
+There's a Windows version too. The [latest release](https://github.com/angad-k/ProcSDF/releases/latest) on GitHub has a zip file with the executable and some other useful files to get you started. That one is still from our BTP days, so for the newer features, build it yourself.
+
+Feeling nostalgic? ProcSDF as we made it for our BTP lives on at [sdf-archive.angadkambli.com](https://sdf-archive.angadkambli.com).
 
 # How to build ProcSDF? 🔨
 
@@ -43,9 +45,15 @@ There's a Windows version too. The [latest release](https://github.com/angad-k/P
 - The pipeline and rendering stuff is handled in **OpenGL**.
 
 - Features :
-    - Primitives, Operations on them, translations, scaling and rotations.
-    - Adding your own custom SDFs
-    - Materials (you can also add your own custom materials!)
+    - Primitives, Operations on them, translations, scaling and rotations. Operations can blend, so things melt into each other.
+    - Twist, bend, repeat and mirror anything.
+    - Click something in the picture to move, turn or resize it right there.
+    - Any number can move. Click the wave next to it and pick a motion. It loops perfectly.
+    - Materials like glass, metal and candy, and a sun with soft shadows.
+    - Adding your own custom SDFs and materials (it's just GLSL!)
+    - Undo, redo and autosave, so go ahead and break things.
+    - Surprise me and Remix, for when you have no idea what to make.
+    - Sharing a whole scene as a link.
 
 - The name doesn't have much thought to it. Though it does have a nice ring to it. We were working on making a procedural node based 3D edition software that uses SDFs and so, comes the name **ProcSDF**
 
@@ -54,6 +62,12 @@ There's a Windows version too. The [latest release](https://github.com/angad-k/P
 # What can I make with ProcSDF? 👀
 
 Maybe something like the following images!
+
+![Glass blobs](Assets/ExampleRenders/blobs.jpg)
+
+![Rubber duck](Assets/ExampleRenders/rubber_duck.jpg)
+
+![Donut](Assets/ExampleRenders/donut.jpg)
 
 ![Mandelbulb](https://github.com/angad-k/ProcSDF/blob/main/Assets/ExampleRenders/Mandelbulb1.png)
 

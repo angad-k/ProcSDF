@@ -9,6 +9,8 @@ import { join } from 'node:path';
 const PROJECTS = new URL('../../Assets/TestProcSDFFiles/', import.meta.url);
 export const readProject = name => readFileSync(new URL(`${name}.procsdf`, PROJECTS), 'utf8');
 export const sleep = milliseconds => new Promise(done => setTimeout(done, milliseconds));
+// Build machines have no graphics card, so everything takes longer there.
+const PATIENCE = process.env.CI ? 180 : 60;
 
 const chromePath = [
   process.env.CHROME_PATH,
@@ -130,10 +132,16 @@ async function openChrome(flags, report) {
       return mouse('mouseReleased', button, modifiers, clickCount);
     },
     scroll: (x, y, distance, modifiers) => call('Input.dispatchMouseEvent', { type: 'mouseWheel', x, y, deltaX: 0, deltaY: distance, modifiers }),
+    // Where every finger is now. Without any the touch is over.
+    touch: (type, places = []) => call('Input.dispatchTouchEvent', { type, touchPoints: places.map(([x, y], id) => ({ x, y, id })) }),
     async key(name, modifiers, isDown) {
       const { key, code, number } = describeKey(name);
       const text = key.length === 1 && !(modifiers & (MODIFIERS.Control | MODIFIERS.Alt | MODIFIERS.Meta)) ? key : key === 'Enter' ? '\r' : undefined;
-      await call('Input.dispatchKeyEvent', { type: isDown ? (text ? 'keyDown' : 'rawKeyDown') : 'keyUp', key, code, windowsVirtualKeyCode: number, modifiers, text: isDown ? text : undefined });
+      const done = call('Input.dispatchKeyEvent', { type: isDown ? (text ? 'keyDown' : 'rawKeyDown') : 'keyUp', key, code, windowsVirtualKeyCode: number, modifiers, text: isDown ? text : undefined });
+      // Keyboards don't wait until a busy page has noticed that a key is down. Otherwise it stays down for so long that it repeats.
+      if (!isDown) {
+        await done;
+      }
     },
   };
 }
@@ -212,7 +220,7 @@ export async function openPage(site, { flags = [], browserName = 'chrome', pictu
   // Runs a function in the page.
   page.run = (code, ...parameters) => browser.evaluate(`(${code})(...${JSON.stringify(parameters)})`);
 
-  page.waitFor = async (what, check, seconds = 60) => {
+  page.waitFor = async (what, check, seconds = PATIENCE) => {
     for (const end = Date.now() + seconds * 1000; Date.now() < end; await sleep(50)) {
       const result = await check();
       if (result) {
@@ -234,11 +242,26 @@ export async function openPage(site, { flags = [], browserName = 'chrome', pictu
     await page.waitFor('the first picture', () => page.run(() => Boolean(window.procsdf) && document.getElementById('cover').hidden));
   };
 
+  // Gives the app time to deal with what was just done, however long its frames take.
+  page.settle = () => page.run(() => new Promise(done => {
+    let frames = 3;
+    const check = () => {
+      const { inputs } = JSON.parse(procsdf.UTF8ToString(procsdf._procsdf_status()));
+      frames = inputs ? 3 : frames - 1;
+      if (frames) {
+        requestAnimationFrame(check);
+      } else {
+        done();
+      }
+    };
+    procsdf._procsdf_wake_up();
+    requestAnimationFrame(check);
+  }));
+
   page.status = async () => JSON.parse(await page.run(() => procsdf.UTF8ToString(procsdf._procsdf_status())));
   // One sample is enough to see that the shaders work. There are none while a scene moves, only quick pictures.
   page.waitForPicture = async (samples = 1) => {
-    // What was just done takes a frame to have an effect.
-    await sleep(50);
+    await page.settle();
     const status = await page.waitFor('the picture', async () => {
       const now = await page.status();
       return (now.error || (!now.isCompiling && (now.isMoving || now.samples >= samples))) && now;
@@ -286,40 +309,55 @@ export async function openPage(site, { flags = [], browserName = 'chrome', pictu
   const getBits = (modifiers = []) => modifiers.reduce((bits, name) => bits | MODIFIERS[name], 0);
   page.hover = async target => {
     await browser.move(...await locate(target), 0);
-    await sleep(60);
+    await page.settle();
   };
   page.click = async (target, { button = 0, modifiers, count = 1 } = {}) => {
     const bits = getBits(modifiers);
     await browser.move(...await locate(target), bits);
-    await sleep(60);
+    await page.settle();
     for (let i = 1; i <= count; i++) {
       await browser.press(button, bits, i);
       await sleep(40);
       await browser.release(button, bits, i);
       await sleep(40);
     }
-    await sleep(60);
+    await page.settle();
   };
-  page.drag = async (from, to, { button = 0, modifiers, steps = 8 } = {}) => {
+  // Whatever should happen before letting go can be done in meanwhile.
+  page.drag = async (from, to, { button = 0, modifiers, steps = 8, meanwhile } = {}) => {
     const bits = getBits(modifiers);
     const [start, end] = [await locate(from), await locate(to)];
     await browser.move(...start, bits);
-    await sleep(60);
+    await page.settle();
     await browser.press(button, bits, 1);
-    await sleep(40);
+    await page.settle();
     for (let i = 1; i <= steps; i++) {
       await browser.move(start[0] + (end[0] - start[0]) * i / steps, start[1] + (end[1] - start[1]) * i / steps, bits);
       await sleep(25);
     }
+    await page.settle();
+    await meanwhile?.();
     await browser.release(button, bits, 1);
-    await sleep(80);
+    await page.settle();
   };
   page.scroll = async (target, distance, { modifiers } = {}) => {
     const place = await locate(target), bits = getBits(modifiers);
+    // The wheel alone doesn't tell the app where the mouse is.
     await browser.move(...place, bits);
-    await sleep(60);
+    await page.settle();
     await browser.scroll(...place, distance, bits);
-    await sleep(60);
+    await page.settle();
+  };
+  // Two fingers that move apart or closer together. Needs a page that was resized with isTouch, and Chrome.
+  page.pinch = async ([x, y], from, to, steps = 6) => {
+    const getPlaces = distance => [[x - distance / 2, y], [x + distance / 2, y]];
+    await browser.touch('touchStart', getPlaces(from));
+    for (let i = 1; i <= steps; i++) {
+      await browser.touch('touchMove', getPlaces(from + (to - from) * i / steps));
+      await sleep(25);
+    }
+    await browser.touch('touchEnd');
+    await sleep(80);
   };
   // For instance 'Control+z', 'Delete' or 'Tab'.
   page.press = async combination => {
@@ -329,14 +367,14 @@ export async function openPage(site, { flags = [], browserName = 'chrome', pictu
     await browser.key(key, bits, true);
     await sleep(40);
     await browser.key(key, bits, false);
-    await sleep(60);
+    await page.settle();
   };
   page.type = async text => {
     for (const character of text) {
       await browser.key(character, 0, true);
       await browser.key(character, 0, false);
     }
-    await sleep(60);
+    await page.settle();
   };
 
   page.shot = async name => {

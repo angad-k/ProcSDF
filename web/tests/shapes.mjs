@@ -142,8 +142,12 @@ const SCENES = {
   'melting copies': [['Sphere', { radius: 0.8 }], ['Repeat', { spacing: [2, 0, 2] }], ['Union', { blend: 0.8 }, ['Box', { size: [5, 0.6, 5] }]], ['Subtraction', { blend: 0.5 }, ['Torus', { radius: 2, tube: 0.5 }]], ['Onion', { thickness: 0.2 }]],
 };
 
+// The picture doesn't matter here, so it can be small.
+const SIZE = [320, 320];
+
 export default {
   async 'rays never step through a surface'(page) {
+    await page.resize(...SIZE);
     await watchPrograms(page);
     for (const [name, steps] of Object.entries(SCENES)) {
       await openSteps(page, steps);
@@ -155,6 +159,7 @@ export default {
   },
 
   async 'copies are like shapes that were put there by hand'(page) {
+    await page.resize(...SIZE);
     const shape = [['Cone', {}], ['Rotation_X', { angle: 50 }], ['Translation', { offset: [0.6, -0.3, 0.2] }]];
     // Sometimes the closest copy is enough, sometimes one of its neighbors can be closer, and sometimes many can.
     for (const [spacing, copies] of [[[1.7, 0, 2.2], 2], [[2, 0, 0], 4], [[0, 0.5, 0], 5]]) {
@@ -179,6 +184,8 @@ export default {
       const image = [...shape, ['Translation', { offset: [distance, 0, 0] }]];
       return measureTogether(page, image, flip(image));
     };
+    // This needs the editor.
+    await page.resize(1200, 800);
     await openSteps(page, [...shape, ['Mirror', { distance: 3 }]]);
     await page.click('node 2');
     const number = await page.findArea('Distance');
