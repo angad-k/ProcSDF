@@ -17,7 +17,7 @@ void Inspector::draw()
 	if (l_node && ImGui::CollapsingHeader("Node", ImGuiTreeNodeFlags_DefaultOpen))
 	{
 		ImGui::PushID(l_node->m_ID);
-		ParameterEditor::draw(l_node->m_parameters);
+		ParameterEditor::draw(l_node->m_parameters, l_node->m_type->m_parameters);
 		if (l_node->is(NodeKind::OBJECT) && ImGui::BeginCombo("Material", l_scene->getMaterial(l_node->m_materialID)->m_name.c_str()))
 		{
 			for (const Material* l_material : l_scene->m_materials)
@@ -34,12 +34,13 @@ void Inspector::draw()
 		}
 		ImGui::PopID();
 	}
-	for (SettingGroup& l_group : l_scene->m_settings)
+	for (size_t i = 0; i < l_scene->m_settings.size(); i++)
 	{
+		SettingGroup& l_group = l_scene->m_settings[i];
 		if (ImGui::CollapsingHeader(l_group.m_label.c_str()))
 		{
 			ImGui::PushID(l_group.m_key.c_str());
-			ParameterEditor::draw(l_group.m_parameters);
+			ParameterEditor::draw(l_group.m_parameters, getDefaultSettings()[i].m_parameters);
 			ImGui::PopID();
 		}
 	}
@@ -51,7 +52,7 @@ void Inspector::draw()
 			ImGui::PushID(l_material->m_ID);
 			if (ImGui::TreeNode("material", "%s", l_material->m_name.c_str()))
 			{
-				ParameterEditor::draw(l_material->m_parameters);
+				ParameterEditor::draw(l_material->m_parameters, l_material->m_type->m_parameters);
 				if (ImGui::Button("Delete"))
 				{
 					l_deletedID = l_material->m_ID;
