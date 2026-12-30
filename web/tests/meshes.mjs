@@ -228,7 +228,6 @@ export default {
   },
 
   async 'custom shapes and noise have no holes'(page) {
-    await page.resize(1200, 800);
     await openObjects(page, [[['Noise', { amount: 0.4 }]]], { custom: [NOISE] });
     const solid = await exportSolid(page, LOW);
     assert(solid.triangles > 20000);
@@ -257,8 +256,9 @@ export default {
       [['Torus', {}], ['Translation', { offset: [0, 3, 0] }]],
       [['Sphere', { radius: 0.3 }]],
     ], { materials });
-    const { name, bytes } = await exportMesh(page, GLB, MEDIUM);
+    const { name, bytes, message } = await exportMesh(page, GLB, MEDIUM);
     assert.equal(name, 'model.glb');
+    assert.match(message, /One object isn't in it/);
     const { json, meshes } = readGLB(bytes);
     // The last one is inside of the first one, so nobody can see it.
     assert.deepEqual(meshes.map(mesh => mesh.material.name), ['Chalk', 'Größe 金', 'Glass', 'Lamp']);
@@ -280,6 +280,30 @@ export default {
     const alone = measureSolid(meshes[2].triangles);
     assert.equal(alone.problems, 0);
     isClose(alone.volume, 4 / 3 * Math.PI / 8, 0.01);
+  },
+
+  async 'graphics cards that only draw bytes make the same mesh'(page) {
+    await openObjects(page, [[['Torus', {}], ['Rotation_X', { angle: 40 }]], [['Box', {}]]]);
+    const { bytes } = await exportMesh(page, GLB);
+    await page.run(() => {
+      window.getExtensions = WebGL2RenderingContext.prototype.getSupportedExtensions;
+      WebGL2RenderingContext.prototype.getSupportedExtensions = () => [];
+      // Only bytes come back then.
+      window.readPixels = WebGL2RenderingContext.prototype.readPixels;
+      window.byteReads = 0;
+      WebGL2RenderingContext.prototype.readPixels = function (...args) {
+        window.byteReads += args[5] === this.UNSIGNED_BYTE;
+        window.readPixels.apply(this, args);
+      };
+    });
+    const other = await exportMesh(page, GLB);
+    const reads = await page.run(() => {
+      WebGL2RenderingContext.prototype.getSupportedExtensions = window.getExtensions;
+      WebGL2RenderingContext.prototype.readPixels = window.readPixels;
+      return window.byteReads;
+    });
+    assert(reads > 0, 'It still used floats');
+    assert(bytes.equals(other.bytes), 'The meshes are different');
   },
 
   async 'an export can be cancelled and says when there is nothing'(page) {
