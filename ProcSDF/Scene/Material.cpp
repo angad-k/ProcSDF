@@ -14,6 +14,10 @@ static std::vector<MaterialTypePointer> makeMaterialTypes()
 	l_add("Diffuse", "Matte", MaterialKind::MATTE, "Like chalk or paper.", {
 		Parameter::color("color", "Color", 1.0f, 0.0f, 0.0f),
 	});
+	l_add("Shiny", "Shiny", MaterialKind::SHINY, "Like candy, glazed clay or a car: a color under a clear coat.", {
+		Parameter::color("color", "Color", 0.95f, 0.25f, 0.2f),
+		l_roughness,
+	});
 	l_add("Metal", "Metal", MaterialKind::METAL, "Like a mirror with a tint.", {
 		Parameter::color("color", "Color", 0.9f, 0.9f, 0.9f),
 		l_roughness,
