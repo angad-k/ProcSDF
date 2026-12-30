@@ -3,6 +3,7 @@
 #include <cstdlib>
 #include <emscripten/emscripten.h>
 #include <json/json.h>
+#include "ImGUI/imgui_internal.h"
 #include "Common/Examples.h"
 #include "Common/History.h"
 #include "Common/os.h"
@@ -275,6 +276,8 @@ EMSCRIPTEN_KEEPALIVE const char* procsdf_status()
 	l_status["warning"] = l_generator->getWarning();
 	l_status["notification"] = l_gui->getNotification();
 	l_status["isNotificationError"] = l_gui->isNotificationError();
+	// Clicks and keys that are still waiting for a frame.
+	l_status["inputs"] = ImGui::GetCurrentContext()->InputEventsQueue.Size;
 	return toPage(Json::writeString(Json::StreamWriterBuilder(), l_status));
 }
 

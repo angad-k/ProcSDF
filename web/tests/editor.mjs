@@ -14,7 +14,10 @@ async function getObjects(page) {
 }
 
 // Changes are remembered as soon as nobody is in the middle of one, which takes a moment.
-const waitForHistory = page => page.sleep(400);
+const waitForHistory = async page => {
+  await page.sleep(400);
+  await page.settle();
+};
 
 async function undo(page) {
   await waitForHistory(page);
@@ -240,6 +243,8 @@ export default {
   },
 
   async 'nothing is drawn while nobody does anything'(page) {
+    // A small picture is finished sooner.
+    await page.resize(1000, 400);
     await startNew(page);
     await page.waitFor('the finished picture', async () => !(await page.status()).isBusy);
     await page.sleep(2500);
