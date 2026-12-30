@@ -130,6 +130,21 @@ export default {
     await page.waitForPicture();
   },
 
+  async 'a key that is pressed shortly works once, however slow everything is'(page) {
+    await startNew(page);
+    await page.click('node 0');
+    await page.run(() => {
+      window.realFrame = window.requestAnimationFrame;
+      window.requestAnimationFrame = callback => realFrame(time => {
+        for (const end = performance.now() + 160; performance.now() < end;);
+        callback(time);
+      });
+    });
+    await page.press('Control+d');
+    await page.run(() => { window.requestAnimationFrame = realFrame; });
+    assert.deepEqual(await getObjects(page), ['Sphere', 'Sphere']);
+  },
+
   async 'deleting a node leaves the others connected'(page) {
     await startNew(page);
     await add(page, 'Move');
@@ -170,6 +185,20 @@ export default {
     assert.equal(materials.length, 3);
     assert.equal(nodes[3].material, materials[2].id);
     await page.waitForPicture();
+  },
+
+  // Has to come before anything else opens the examples.
+  async 'examples have pictures, which load when someone wants to see them'(page) {
+    const countLoaded = () => page.run(() => performance.getEntriesByType('resource').filter(({ name }) => name.includes('/examples/')).length);
+    assert.equal(await countLoaded(), 0);
+    await page.click('Examples');
+    const { x, y, width, height } = await page.findArea('Rubber duck');
+    await page.waitFor('the yellow duck', async () => {
+      const [[red, green, blue]] = await page.getColors([x + width / 2, y + height / 2]);
+      return red > 200 && green > 140 && blue < 120;
+    });
+    assert.equal(await countLoaded(), await page.run(() => procsdf._procsdf_example_count()));
+    await page.press('Escape');
   },
 
   async 'the dialogs open and close'(page) {

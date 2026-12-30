@@ -6,6 +6,8 @@
 struct Example
 {
 	const char* m_name;
+	// What its picture in web/examples is called.
+	const char* m_file;
 	const char* m_packedScene;
 };
 

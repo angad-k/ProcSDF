@@ -14,15 +14,14 @@ const getNodes = async page => JSON.parse(await page.save()).nodes;
 const getCamera = async page => JSON.parse(await page.save()).camera;
 const isPlaying = async page => (await page.status()).isPlaying;
 
-// Presses a button of the page with the mouse, so nothing may cover it.
+// Presses a button of the page with the mouse, as soon as it is there and nothing covers it.
 async function tap(page, selector) {
-  const place = await page.run(selector => {
+  const place = await page.waitFor(`${selector}, which can't be reached`, () => page.run(selector => {
     const button = document.querySelector(selector);
     const { x, y, width, height } = button.getBoundingClientRect();
     const middle = [x + width / 2, y + height / 2];
     return button.contains(document.elementFromPoint(...middle)) ? middle : null;
-  }, selector);
-  assert(place, `${selector} can't be reached`);
+  }, selector), 10);
   await page.click(place);
 }
 
@@ -35,6 +34,7 @@ export default {
     for (const button of ['#viewer-play', '#viewer-share', '#viewer-surprise', '#viewer-scenes button']) {
       assert(await page.run(selector => document.querySelector(selector).offsetHeight >= 40, button), `${button} is too small for a finger`);
     }
+    await page.waitFor('a picture on the first example', () => page.run(() => document.querySelector('#viewer-scenes img').naturalWidth === 480));
   },
 
   async 'examples open'(page) {
@@ -51,6 +51,22 @@ export default {
     await page.waitForPicture();
     assert.notDeepEqual(await getNodes(page), before);
     assert.equal(await page.run(() => document.querySelector('#viewer-scenes [aria-current]')), null);
+  },
+
+  async 'a page that hangs for a moment still shows a new scene'(page) {
+    // Nothing moves, and the picture is soon done, so the app goes to sleep.
+    const still = SCENE.replace('"nodes"', '"settings":{"quality":{"samples":1}},"nodes"');
+    await page.openFile('still.procsdf', still);
+    await page.waitForPicture();
+    await page.sleep(1500);
+    await page.run(scene => {
+      const pointers = ['ball.procsdf', scene].map(text => procsdf.stringToNewUTF8(text));
+      procsdf._procsdf_file_dropped(...pointers);
+      pointers.forEach(pointer => procsdf._free(pointer));
+      for (const end = performance.now() + 1500; performance.now() < end;);
+    }, still.replace('Box', 'Sphere'));
+    // waitForPicture would wake it up.
+    await page.waitFor('the new scene', async () => (await page.status()).samples === 1, 20);
   },
 
   async 'fingers turn the camera and zoom'(page) {
@@ -91,7 +107,7 @@ export default {
   },
 
   async 'everything fits on every screen'(page) {
-    for (const [width, height] of [[320, 568], [390, 844], [667, 375], [932, 430], [820, 1180], [1180, 820]]) {
+    for (const [width, height] of [[320, 568], [390, 400], [390, 844], [667, 375], [932, 430], [820, 1180], [1180, 820]]) {
       await page.resize(width, height, PHONE);
       await page.sleep(300);
       const { hidden, canvas, stage } = await page.run(() => {

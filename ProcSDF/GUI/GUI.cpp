@@ -34,6 +34,8 @@ static const float PANEL_WIDTH = 290.0f;
 static const float DEFAULT_PICTURE_SHARE = 0.44f;
 // Below this width the panel goes under the picture.
 static const float NARROW_WIDTH = 980.0f;
+// How many seconds a key has to be down until it repeats.
+static const float KEY_REPEAT_DELAY = 0.275f;
 
 GUI* GUI::s_gui = nullptr;
 
@@ -182,6 +184,7 @@ void GUI::notify(const std::string& p_message, bool p_isError)
 void GUI::keepAwake()
 {
 	m_awakeUntil = glfwGetTime() + 1.0;
+	m_awakeFrames = 3;
 }
 
 bool GUI::needsFrame()
@@ -202,10 +205,11 @@ bool GUI::needsFrame()
 		m_windowHeight = l_height;
 		keepAwake();
 	}
-	if (l_now >= m_awakeUntil && !(l_isTyping && l_now - m_lastFrame > 0.2))
+	if (l_now >= m_awakeUntil && m_awakeFrames == 0 && !(l_isTyping && l_now - m_lastFrame > 0.2))
 	{
 		return false;
 	}
+	m_awakeFrames = std::max(m_awakeFrames - 1, 0);
 	m_lastFrame = l_now;
 	return true;
 }
@@ -313,6 +317,16 @@ void GUI::handleShortcuts()
 	}
 }
 
+// ImGui hears about pressing and letting go of a key in different frames. Slow ones would make it look as if the key was held
+// down, so it always takes a few frames until a key repeats.
+static void adjustKeyRepeat()
+{
+	static float s_slowestFrame = 0.0f;
+	ImGuiIO& l_io = ImGui::GetIO();
+	s_slowestFrame = std::max(std::min(l_io.DeltaTime, 0.5f), s_slowestFrame * 0.8f);
+	l_io.KeyRepeatDelay = std::max(KEY_REPEAT_DELAY, 4.0f * s_slowestFrame);
+}
+
 void GUI::setupFrame()
 {
 	updateFonts();
@@ -323,6 +337,7 @@ void GUI::setupFrame()
 
 	ImGui_ImplOpenGL3_NewFrame();
 	ImGui_ImplGlfw_NewFrame();
+	adjustKeyRepeat();
 	ItemFinder::startFrame();
 	ImGui::NewFrame();
 	theme::startFrame();

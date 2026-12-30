@@ -2,6 +2,7 @@ R""(
 // SHAPES
 // How far a position is from the surface of a shape. Inside of it that is negative.
 // A distance may be too short but never too long, or rays go through the surface.
+// Some of them don't get their parameters but numbers that Node::getUniforms makes out of those.
 
 float Sphere(in vec3 position, in float radius)
 {
@@ -14,11 +15,10 @@ float Box(in vec3 position, in vec3 size)
     return length(max(dist, 0.0)) + min(max(dist.x, max(dist.y, dist.z)), 0.0);
 }
 
-float RoundBox(in vec3 position, in vec3 size, in float corner)
+// Inside is the box that the corners are around.
+float RoundBox(in vec3 position, in vec3 inside, in float corner)
 {
-    // The corners can't be rounder than half of the shortest side.
-    corner = min(corner, 0.5*min(size.x, min(size.y, size.z)));
-    return Box(position, size - 2.0*corner) - corner;
+    return Box(position, inside) - corner;
 }
 
 float BoxFrame(in vec3 position, in vec3 size, in float thickness)
@@ -31,38 +31,31 @@ float BoxFrame(in vec3 position, in vec3 size, in float thickness)
         length(max(vec3(dist.x, dist.y, position.z), 0.0)) + min(max(dist.x, max(dist.y, position.z)), 0.0));
 }
 
-float Cylinder(in vec3 position, in vec3 start, in vec3 end, in float radius)
+// The size is the radius and how far it goes from the middle to both ends.
+float Cylinder(in vec3 position, in vec3 middle, in vec3 axis, in vec2 size)
 {
-    vec3 ba = end - start;
-    vec3 pa = position - start;
-    float baba = max(dot(ba, ba), 1e-8);
-    float paba = dot(pa, ba);
-    float x = length(pa*baba - ba*paba) - radius*baba;
-    float y = abs(paba - baba*0.5) - baba*0.5;
-    float x2 = x*x;
-    float y2 = y*y*baba;
-    float d = max(x, y) < 0.0 ? -min(x2, y2) : (x > 0.0 ? x2 : 0.0) + (y > 0.0 ? y2 : 0.0);
-    return sign(d)*sqrt(abs(d))/baba;
+    position -= middle;
+    float along = dot(position, axis);
+    vec2 dist = vec2(length(position - along*axis), abs(along)) - size;
+    return min(max(dist.x, dist.y), 0.0) + length(max(dist, 0.0));
 }
 
-float Capsule(in vec3 position, in vec3 start, in vec3 end, in float radius)
+float Capsule(in vec3 position, in vec3 middle, in vec3 axis, in vec2 size)
 {
-    vec3 pa = position - start;
-    vec3 ba = end - start;
-    float h = clamp(dot(pa, ba)/max(dot(ba, ba), 1e-8), 0.0, 1.0);
-    return length(pa - ba*h) - radius;
+    position -= middle;
+    float along = clamp(dot(position, axis), -size.y, size.y);
+    return length(position - along*axis) - size.x;
 }
 
-// The tip is at the origin and the base below it.
-float Cone(in vec3 position, in float radius, in float height)
+// The tip is at the origin and the base below it. The size is the radius, the height and 1 divided by the square of how
+// long the side is.
+float Cone(in vec3 position, in vec3 size)
 {
-    vec2 q = vec2(max(radius, 0.001), -max(height, 0.001));
-    vec2 w = vec2(length(position.xz), position.y);
-    vec2 a = w - q*clamp(dot(w, q)/dot(q, q), 0.0, 1.0);
-    vec2 b = w - q*vec2(clamp(w.x/q.x, 0.0, 1.0), 1.0);
-    float d = min(dot(a, a), dot(b, b));
-    float s = max(-(w.x*q.y - w.y*q.x), -(w.y - q.y));
-    return sqrt(d)*sign(s);
+    vec2 place = vec2(length(position.xz), -position.y);
+    vec2 to_side = place - size.xy*clamp(dot(place, size.xy)*size.z, 0.0, 1.0);
+    vec2 to_base = place - vec2(min(place.x, size.x), size.y);
+    float dist = sqrt(min(dot(to_side, to_side), dot(to_base, to_base)));
+    return max(place.x*size.y - place.y*size.x, to_base.y) < 0.0 ? -dist : dist;
 }
 
 float Torus(in vec3 position, in float radius, in float tube)
