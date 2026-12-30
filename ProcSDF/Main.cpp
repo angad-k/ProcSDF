@@ -2,6 +2,7 @@
 #include <algorithm>
 #include <GLFW/glfw3.h>
 #include "Common/History.h"
+#include "Common/Music.h"
 #include "Common/os.h"
 #include "Common/ProjectSaver.h"
 #include "Common/Timeline.h"
@@ -26,6 +27,8 @@ static void drawFrame()
 {
 	static double s_lastFrame = glfwGetTime();
 	const double l_now = glfwGetTime();
+	// Videos have no sound, and with the beat their loop is still perfect.
+	Music::update(VideoDialog::isOpen());
 	if (Scene::getSingleton()->hasMotion())
 	{
 		// After a pause it carries on where it was, instead of jumping ahead.

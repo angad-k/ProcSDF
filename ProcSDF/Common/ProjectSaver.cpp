@@ -5,6 +5,7 @@
 #include <stdexcept>
 #include "Common/History.h"
 #include "Common/logger.h"
+#include "Common/Music.h"
 #include "Common/OldProjects.h"
 #include "Common/os.h"
 #include "Common/Timeline.h"
@@ -443,6 +444,7 @@ bool ProjectSaver::load(const std::string& p_text)
 void ProjectSaver::openScene(Scene* p_scene)
 {
 	Timeline::setMoment(0.0f);
+	Music::reset();
 	Scene::replaceSingleton(p_scene);
 	GUI::getSingleton()->clearNotification();
 	NodeEditor::getSingleton()->reset();

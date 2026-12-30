@@ -15,9 +15,11 @@ add_executable(ProcSDF
 	ProcSDF/Main.cpp
 	ProcSDF/Common/Clipboard.cpp
 	ProcSDF/Common/custom.cpp
+	ProcSDF/Common/DemoBeat.cpp
 	ProcSDF/Common/Examples.cpp
 	ProcSDF/Common/History.cpp
 	ProcSDF/Common/MotionMaker.cpp
+	ProcSDF/Common/Music.cpp
 	ProcSDF/Common/OldProjects.cpp
 	ProcSDF/Common/os.cpp
 	ProcSDF/Common/parameter.cpp

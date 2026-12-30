@@ -8,6 +8,7 @@
 #include <vector>
 #include "ImGUI/imgui_internal.h"
 #include "Common/MotionMaker.h"
+#include "Common/Music.h"
 #include "Common/Timeline.h"
 #include "GUI/ColorPicker.h"
 #include "GUI/Field.h"
@@ -38,6 +39,9 @@ struct Card
 	int m_heldEnd = -1;
 	// Moves the dots of the choices.
 	float m_clock = 0.0f;
+	// How far the number was lately, for music that nobody knows beforehand.
+	std::vector<float> m_heard;
+	double m_lastHeard = 0.0;
 };
 static Card s_card;
 
@@ -95,6 +99,7 @@ static const char* getLabel(Choice p_choice)
 	case Choice::RAINBOW: return "Rainbow";
 	case Choice::BOUNCE: return "Bounce";
 	case Choice::DRIFT: return "Drift";
+	case Choice::MUSIC: return "Music";
 	default: return "Pulse";
 	}
 }
@@ -110,9 +115,11 @@ static const char* getDescription(Choice p_choice)
 	case Choice::RAINBOW: return "Through all the colors";
 	case Choice::BOUNCE: return "Like a ball on the ground";
 	case Choice::DRIFT: return "Wanders around";
+	case Choice::MUSIC: return "Dances to a beat, a song or the microphone";
 	default: return "A quick beat, and slowly back";
 	}
 }
+
 static ImU32 getColorAt(const Parameter& p_parameter, float p_moment)
 {
 	float l_color[3];
@@ -339,12 +346,45 @@ static void drawPicture(ImDrawList* p_drawList, const ImRect& p_rect, Choice p_c
 	p_drawList->AddCircleFilled(l_dot, l_dotRadius, ImGui::GetColorU32(p_dotColor));
 }
 
+// Music is for everything, so it has a line of its own below the others. Returns whether someone clicked on it.
+static bool drawMusicChoice(bool p_isOn)
+{
+	const ImVec2 l_start = ImGui::GetCursorScreenPos(), l_size(WIDTH, theme::ROW_SIZE);
+	const std::string l_label = getLabel(Choice::MUSIC);
+	const bool l_isClicked = ImGui::InvisibleButton(l_label.c_str(), l_size);
+	theme::tooltip(p_isOn ? "" : getDescription(Choice::MUSIC));
+	const ImGuiID l_ID = ImGui::GetItemID();
+	const float l_hover = theme::animate(l_ID, ImGui::IsItemHovered() ? 1.0f : 0.0f, 0.0f);
+	const float l_on = theme::animate(ImHashStr("on", 0, l_ID), p_isOn ? 1.0f : 0.0f, p_isOn ? 1.0f : 0.0f);
+	const ImU32 l_color = theme::mix(theme::mix(theme::QUIET, theme::TEXT, l_hover), theme::INK, l_on);
+	ImDrawList* l_drawList = ImGui::GetWindowDrawList();
+	l_drawList->AddRectFilled(l_start, l_start + l_size, ImGui::GetColorU32(theme::mix(theme::mix(theme::FIELD, theme::HOVER, l_hover), theme::YELLOW, l_on)), 12.0f);
+	const ImVec2 l_middle = l_start + l_size * 0.5f;
+	theme::drawTextCentered(l_drawList, l_middle, l_color, ICON_MUSIC_NOTE "  " + l_label);
+	// Bars like those of a music player on both sides.
+	const int l_bars = 7;
+	for (int i = 0; i < l_bars; i++)
+	{
+		Motion l_motion;
+		l_motion.m_kind = Motion::Kind::DRIFT;
+		l_motion.m_offset = 0.37f * i;
+		const float l_height = 4.0f + 14.0f * l_motion.getProgress(s_card.m_clock / 4.0f);
+		for (const float l_side : { -1.0f, 1.0f })
+		{
+			const ImVec2 l_bar(l_middle.x + l_side * (50.0f + 10.0f * i), l_middle.y);
+			l_drawList->AddRectFilled(l_bar - ImVec2(2.5f, 0.5f * l_height), l_bar + ImVec2(2.5f, 0.5f * l_height), ImGui::GetColorU32(theme::mix(theme::YELLOW, theme::INK, l_on)), 2.5f);
+		}
+	}
+	ItemFinder::add(l_label, l_start, l_start + l_size);
+	return l_isClicked;
+}
+
 // Returns the one that someone clicked on, or NONE.
 static Choice drawChoices(const Parameter& p_parameter, const Parameter* p_default)
 {
 	const Choice l_current = MotionMaker::getChoice(p_parameter, s_card.m_index);
 	std::vector<Choice> l_choices = MotionMaker::getChoices(p_parameter, p_default);
-	if (l_current != Choice::NONE && std::find(l_choices.begin(), l_choices.end(), l_current) == l_choices.end())
+	if (l_current != Choice::NONE && l_current != Choice::MUSIC && std::find(l_choices.begin(), l_choices.end(), l_current) == l_choices.end())
 	{
 		// Files can have others.
 		l_choices.push_back(l_current);
@@ -379,8 +419,37 @@ static Choice drawChoices(const Parameter& p_parameter, const Parameter* p_defau
 		theme::popFont();
 		ItemFinder::add(l_label, l_rect.Min, l_rect.Max);
 	}
-	return l_clicked;
+	ImGui::SetCursorScreenPos(l_corner + ImVec2(0.0f, l_size.y + GAP));
+	return drawMusicChoice(l_current == Choice::MUSIC) ? Choice::MUSIC : l_clicked;
 }
+
+// What comes from a file or the microphone, up to now.
+static void drawHeard(ImDrawList* p_drawList, const ImRect& p_rect, float p_progress, bool p_isUpsideDown)
+{
+	const size_t l_count = 90;
+	const double l_now = ImGui::GetTime();
+	if (Timeline::isPlaying() && l_now - s_card.m_lastHeard > 0.03)
+	{
+		s_card.m_lastHeard = l_now;
+		s_card.m_heard.push_back(p_progress);
+		if (s_card.m_heard.size() > l_count)
+		{
+			s_card.m_heard.erase(s_card.m_heard.begin());
+		}
+	}
+	const auto l_place = [&](float p_x, float p_level) { return ImVec2(p_x, ImLerp(p_rect.Max.y, p_rect.Min.y, p_isUpsideDown ? 1.0f - p_level : p_level)); };
+	const float l_right = p_rect.Max.x - 14.0f, l_step = (l_right - p_rect.Min.x) / (l_count - 1);
+	for (size_t i = 0; i < s_card.m_heard.size(); i++)
+	{
+		p_drawList->PathLineTo(l_place(l_right - l_step * (s_card.m_heard.size() - i), s_card.m_heard[i]));
+	}
+	const ImVec2 l_dot = l_place(l_right, p_progress);
+	p_drawList->PathLineTo(l_dot);
+	p_drawList->PathStroke(ImGui::GetColorU32(theme::fade(theme::YELLOW, 0.55f)), 0, 2.5f);
+	p_drawList->AddCircleFilled(l_dot, 9.0f, ImGui::GetColorU32(theme::fade(theme::YELLOW, 0.25f)));
+	p_drawList->AddCircleFilled(l_dot, 5.5f, ImGui::GetColorU32(theme::YELLOW));
+}
+
 // The colors of the whole loop next to each other, with round corners.
 static void drawColors(ImDrawList* p_drawList, const ImRect& p_rect, const Parameter& p_parameter)
 {
@@ -397,11 +466,12 @@ static void drawColors(ImDrawList* p_drawList, const ImRect& p_rect, const Param
 static void drawLoop(const Parameter& p_parameter, const Motion& p_motion)
 {
 	const bool l_isColor = p_parameter.m_type == Parameter::Type::COLOR;
-	const ImVec2 l_size(WIDTH, l_isColor ? 34.0f : 70.0f);
+	const bool l_isLive = p_motion.isMusic() && Music::isLive();
+	const ImVec2 l_size(WIDTH, l_isColor && !l_isLive ? 34.0f : 70.0f);
 	const ImRect l_rect(ImGui::GetCursorScreenPos(), ImGui::GetCursorScreenPos() + l_size);
 	ImGui::InvisibleButton("Loop", l_size);
 	ItemFinder::add("Loop", l_rect.Min, l_rect.Max);
-	if (ImGui::IsItemActive())
+	if (ImGui::IsItemActive() && !l_isLive)
 	{
 		Timeline::hold();
 		if (ImGui::IsMousePosValid())
@@ -411,7 +481,7 @@ static void drawLoop(const Parameter& p_parameter, const Motion& p_motion)
 	}
 	ImDrawList* l_drawList = ImGui::GetWindowDrawList();
 	const float l_x = l_rect.Min.x + l_size.x * Timeline::getMoment();
-	if (l_isColor)
+	if (l_isColor && !l_isLive)
 	{
 		drawColors(l_drawList, l_rect, p_parameter);
 		const float l_lineX = ImClamp(l_x, l_rect.Min.x + 5.0f, l_rect.Max.x - 5.0f);
@@ -422,14 +492,36 @@ static void drawLoop(const Parameter& p_parameter, const Motion& p_motion)
 	l_drawList->AddRectFilled(l_rect.Min, l_rect.Max, ImGui::GetColorU32(theme::BACKGROUND), theme::FIELD_ROUNDING);
 	const ImRect l_inside(l_rect.Min + ImVec2(0.0f, 13.0f), l_rect.Max - ImVec2(0.0f, 13.0f));
 	const bool l_isUpsideDown = p_motion.m_from > p_motion.m_to;
+	if (l_isLive)
+	{
+		l_drawList->PushClipRect(l_rect.Min, l_rect.Max, true);
+		drawHeard(l_drawList, l_inside, p_motion.getProgress(), l_isUpsideDown);
+		l_drawList->PopClipRect();
+		return;
+	}
 	l_drawList->PushClipRect(l_rect.Min, l_rect.Max, true);
 	drawCurve(l_drawList, l_inside, p_motion, 1.0f, l_isUpsideDown, ImGui::GetColorU32(theme::fade(theme::YELLOW, 0.55f)), 2.5f);
 	l_drawList->PopClipRect();
-	const float l_progress = p_motion.getProgress(Timeline::getMoment());
+	const float l_progress = p_motion.getProgress();
 	const ImVec2 l_dot(l_x, ImLerp(l_inside.Max.y, l_inside.Min.y, l_isUpsideDown ? 1.0f - l_progress : l_progress));
 	l_drawList->AddLine(ImVec2(l_x, l_rect.Min.y + 4.0f), ImVec2(l_x, l_rect.Max.y - 4.0f), ImGui::GetColorU32(theme::fade(theme::TEXT, 0.15f)), 1.5f);
 	l_drawList->AddCircleFilled(l_dot, 9.0f, ImGui::GetColorU32(theme::fade(theme::YELLOW, 0.25f)));
 	l_drawList->AddCircleFilled(l_dot, 5.5f, ImGui::GetColorU32(theme::YELLOW));
+}
+
+// One of three next to each other.
+static bool drawOption(const char* p_label, bool p_isOn, float p_width)
+{
+	const ImRect l_rect(ImGui::GetCursorScreenPos(), ImGui::GetCursorScreenPos() + ImVec2(p_width, theme::ROW_SIZE));
+	const bool l_isClicked = ImGui::InvisibleButton(p_label, l_rect.GetSize());
+	const ImGuiID l_ID = ImGui::GetItemID();
+	const float l_hover = theme::animate(l_ID, ImGui::IsItemHovered() ? 1.0f : 0.0f, 0.0f);
+	const float l_on = theme::animate(ImHashStr("on", 0, l_ID), p_isOn ? 1.0f : 0.0f, p_isOn ? 1.0f : 0.0f);
+	ImDrawList* l_drawList = ImGui::GetWindowDrawList();
+	l_drawList->AddRectFilled(l_rect.Min, l_rect.Max, ImGui::GetColorU32(theme::mix(theme::mix(theme::FIELD, theme::HOVER, l_hover), theme::YELLOW, l_on)), theme::FIELD_ROUNDING);
+	theme::drawTextCentered(l_drawList, l_rect.GetCenter(), theme::mix(theme::mix(theme::QUIET, theme::TEXT, l_hover), theme::INK, l_on), p_label);
+	ItemFinder::add(p_label, l_rect.Min, l_rect.Max);
+	return l_isClicked;
 }
 
 // While someone changes one of the ends, everything stays at a moment where it is there, so that they see what they do.
@@ -441,6 +533,10 @@ static void holdEnd(const Motion& p_motion, int p_end)
 	}
 	if (p_end >= 0)
 	{
+		if (p_motion.isMusic())
+		{
+			Music::setLevel((float)p_end);
+		}
 		Timeline::hold();
 	}
 	s_card.m_heldEnd = p_end;
@@ -493,6 +589,72 @@ static void drawEnds(Parameter& p_parameter)
 	}
 	holdEnd(l_numbers[s_card.m_index].m_motion, l_heldEnd);
 	ImGui::SetCursorScreenPos(l_corner + ImVec2(0.0f, l_height + GAP));
+}
+
+// Which part of the music it follows, and where that comes from. The second one is the same for everything.
+static void drawMusic(Parameter& p_parameter)
+{
+	const std::vector<int> l_group = MotionMaker::getGroup(p_parameter, s_card.m_index);
+	const float l_third = (WIDTH - 2.0f * GAP) / 3.0f;
+	const Motion::Kind l_kind = p_parameter.m_numbers[s_card.m_index].m_motion.m_kind;
+	const std::pair<const char*, Motion::Kind> l_bands[] = { { "Bass", Motion::Kind::BASS }, { "Middle", Motion::Kind::MIDDLE }, { "Treble", Motion::Kind::TREBLE } };
+	for (const auto& l_band : l_bands)
+	{
+		if (l_band.second != Motion::Kind::BASS)
+		{
+			ImGui::SameLine();
+		}
+		if (drawOption(l_band.first, l_kind == l_band.second, l_third))
+		{
+			for (const int l_member : l_group)
+			{
+				p_parameter.m_numbers[l_member].m_motion.m_kind = l_band.second;
+			}
+			s_card.m_heard.clear();
+		}
+	}
+	if (!Music::canPlay())
+	{
+		ImGui::PushStyleColor(ImGuiCol_Text, theme::QUIET);
+		ImGui::PushTextWrapPos(ImGui::GetCursorPosX() + WIDTH);
+		ImGui::TextUnformatted("It follows a demo beat, which only plays in the browser version.");
+		ImGui::PopTextWrapPos();
+		ImGui::PopStyleColor();
+		return;
+	}
+
+	struct Option
+	{
+		const char* m_name;
+		Music::Source m_source;
+		const char* m_description;
+	};
+	static const Option s_options[] = {
+		{ "Beat", Music::Source::BEAT, "A demo beat that fits into the loop" },
+		{ "File", Music::Source::FILE, "Pick music from your computer. It stays there, and isn't part of the scene." },
+		{ "Mic", Music::Source::MICROPHONE, "Listen to the room. Nothing gets recorded or sent anywhere." },
+	};
+	const float l_width = (WIDTH - theme::ROW_SIZE - 3.0f * GAP) / 3.0f;
+	const Music::Source l_source = Music::getSource();
+	for (const Option& l_option : s_options)
+	{
+		// Another click on the file asks for another one.
+		if (drawOption(l_option.m_name, l_source == l_option.m_source, l_width) && (l_source != l_option.m_source || l_source == Music::Source::FILE))
+		{
+			Music::chooseSource(l_option.m_source);
+			s_card.m_heard.clear();
+		}
+		theme::tooltip(l_option.m_description);
+		ImGui::SameLine();
+	}
+	if (l_source == Music::Source::MICROPHONE)
+	{
+		ImGui::Dummy(ImVec2(theme::ROW_SIZE, theme::ROW_SIZE));
+	}
+	else if (theme::iconButton(ICON_SPEAKER_HIGH, Music::isAudible() ? "Turn off the sound" : "Turn on the sound", Music::isAudible()))
+	{
+		Music::setAudible(!Music::isAudible());
+	}
 }
 
 static void drawTiming(Parameter& p_parameter)
@@ -626,7 +788,14 @@ void MotionCard::draw(Parameter& p_parameter, const Parameter* p_default, const 
 		{
 			drawEnds(p_parameter);
 		}
-		drawTiming(p_parameter);
+		if (p_parameter.m_numbers[s_card.m_index].m_motion.isMusic())
+		{
+			drawMusic(p_parameter);
+		}
+		else
+		{
+			drawTiming(p_parameter);
+		}
 		if (theme::button("Stop moving", theme::Look::NORMAL, WIDTH))
 		{
 			MotionMaker::stop(p_parameter, s_card.m_index);

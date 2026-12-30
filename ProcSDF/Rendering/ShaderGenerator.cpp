@@ -5,6 +5,7 @@
 #include <sstream>
 #include "Common/custom.h"
 #include "Common/gl.h"
+#include "Common/Music.h"
 #include "Common/Timeline.h"
 #include "Rendering/Lamp.h"
 #include "Scene/Extent.h"
@@ -116,6 +117,8 @@ void ShaderGenerator::measureEfforts()
 		for (int i = 0; i < l_moments; i++)
 		{
 			const OtherMoment l_moment((float)i / l_moments);
+			// Nobody knows how loud the music will be, so it is silent, loud and in between.
+			const PretendedMusic l_music(i % 5 / 4.0f);
 			l_measure();
 		}
 	}

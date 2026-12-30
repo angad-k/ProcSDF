@@ -639,7 +639,11 @@ bool theme::beginCard(const char* p_ID, const ImVec2& p_min, const ImVec2& p_max
 	static std::unordered_map<ImGuiID, float> s_heights;
 	float& l_height = s_heights[ImGui::GetID(p_ID)];
 
-	const float l_gap = 24.0f, l_margin = 8.0f, l_middle = (p_min.y + p_max.y) * 0.5f;
+	// Rows can be scrolled partly or completely out of their panel.
+	const ImRect& l_panel = ImGui::GetCurrentWindow()->ClipRect;
+	const float l_top = std::max(p_min.y, l_panel.Min.y), l_bottom = std::min(p_max.y, l_panel.Max.y);
+	const bool l_isVisible = l_top < l_bottom;
+	const float l_gap = 24.0f, l_margin = 8.0f, l_middle = std::max(std::min((l_top + l_bottom) * 0.5f, l_panel.Max.y), l_panel.Min.y);
 	const ImVec2 l_screen = ImGui::GetIO().DisplaySize;
 	const ImVec2 l_end = l_screen - ImVec2(p_width + l_margin, l_height + l_margin);
 	const bool l_isRight = p_max.x + l_gap <= l_end.x;
@@ -671,7 +675,7 @@ bool theme::beginCard(const char* p_ID, const ImVec2& p_min, const ImVec2& p_max
 	}
 	l_height = ImGui::GetWindowHeight();
 	pushAppearance();
-	if (l_isBeside && l_middle > l_position.y + CARD_ROUNDING + 9.0f && l_middle < l_position.y + l_height - CARD_ROUNDING - 9.0f)
+	if (l_isBeside && l_isVisible && l_middle > l_position.y + CARD_ROUNDING + 9.0f && l_middle < l_position.y + l_height - CARD_ROUNDING - 9.0f)
 	{
 		const float l_side = l_isRight ? l_position.x + 1.0f : l_position.x + p_width - 1.0f;
 		ImDrawList* l_drawList = ImGui::GetWindowDrawList();

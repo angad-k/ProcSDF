@@ -13,6 +13,10 @@ struct Motion
 		BOUNCE, // like a ball on the ground
 		DRIFT, // wanders around
 		PULSE, // like a heart: a quick beat, and then slowly back
+		// The parts of the music that a number can follow. See Music.
+		BASS,
+		MIDDLE,
+		TREBLE,
 		COUNT
 	};
 
@@ -24,11 +28,28 @@ struct Motion
 	// How far ahead it is, as a part of one repeat.
 	float m_offset = 0.0f;
 
-	// How far it is on the way from m_from to m_to at a moment of the loop. Both go from 0 to 1.
+	bool isMusic() const
+	{
+		return m_kind == Kind::BASS || m_kind == Kind::MIDDLE || m_kind == Kind::TREBLE;
+	}
+	// Which part of the music it follows: 0 for the bass, 1 for the middle and 2 for the treble.
+	int getBand() const
+	{
+		return (int)m_kind - (int)Kind::BASS;
+	}
+
+	// How far it is on the way from m_from to m_to at a moment of the loop. Both go from 0 to 1. For music this is what the
+	// demo beat does.
 	float getProgress(float p_moment) const;
+	// The same for right now, whatever the music is.
+	float getProgress() const;
 	float getValue(float p_moment) const
 	{
 		return m_from + (m_to - m_from) * getProgress(p_moment);
+	}
+	float getValue() const
+	{
+		return m_from + (m_to - m_from) * getProgress();
 	}
 	// The moment closest to another one where it is this far on its way.
 	float findMoment(float p_progress, float p_closeTo) const;
