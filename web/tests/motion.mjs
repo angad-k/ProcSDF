@@ -175,7 +175,20 @@ export default {
       const context = new OffscreenCanvas(video.videoWidth, video.videoHeight).getContext('2d');
       const colors = [];
       for (const time of [0.01, 0.26, 1.01]) {
-        const found = new Promise(done => video.addEventListener('seeked', done, { once: true }));
+        // The event for the end of a jump can come before the new frame is there, so this waits for the frame itself.
+        const found = new Promise((done, failed) => {
+          const seen = [];
+          const check = (_, { mediaTime }) => {
+            seen.push(mediaTime);
+            if (Math.abs(mediaTime - time) < 0.03) {
+              done();
+            } else {
+              video.requestVideoFrameCallback(check);
+            }
+          };
+          video.requestVideoFrameCallback(check);
+          setTimeout(() => failed(new Error(`The video never showed ${time} s, only ${seen.join(', ') || 'nothing'}`)), 30000);
+        });
         video.currentTime = time;
         await found;
         // One pixel of what the video shows at the place where the box is only seen from the front.
