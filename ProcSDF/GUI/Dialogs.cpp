@@ -13,6 +13,7 @@
 #include "ImGUI/imgui_internal.h"
 #include "Common/Examples.h"
 #include "Common/gl.h"
+#include "Common/History.h"
 #include "Common/os.h"
 #include "Common/ProjectSaver.h"
 #include "Common/ShareLink.h"
@@ -224,7 +225,7 @@ static void drawExamples()
 		s_pictures[i].load(l_examples[i]);
 		if (drawExample(l_examples[i], s_pictures[i], l_size))
 		{
-			ProjectSaver::load(ShareLink::unpack(l_examples[i].m_packedScene));
+			History::getSingleton()->openExample((int)i);
 			ImGui::CloseCurrentPopup();
 		}
 	}

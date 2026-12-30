@@ -36,6 +36,7 @@ void History::addOpenedScene()
 {
 	record(true);
 	m_isKept = false;
+	m_example = -1;
 }
 
 void History::record(bool p_isOpened)
@@ -83,6 +84,7 @@ void History::restore(size_t p_index)
 	Scene::replaceSingleton(l_scene);
 	if (l_isOtherScene)
 	{
+		m_example = -1;
 		NodeEditor::getSingleton()->reset();
 		Renderer::getSingleton()->startNewScene();
 	}
@@ -123,15 +125,14 @@ void History::autosave()
 
 void History::openStartScene()
 {
-	const std::string l_example = ShareLink::unpack(getExamples()[0].m_packedScene);
 	const std::string l_kept = OS::recall(KEPT_SCENE);
 	if (l_kept.empty() || !ProjectSaver::load(l_kept))
 	{
-		ProjectSaver::load(l_example);
+		openExample(0);
 	}
 	else if (!OS::recall(IS_OPENING).empty())
 	{
-		ProjectSaver::load(l_example);
+		openExample(0);
 		GUI::getSingleton()->notify("Your last scene didn't finish loading last time, so this is a fresh start. Undo brings it back.");
 	}
 	else
@@ -141,6 +142,16 @@ void History::openStartScene()
 		return;
 	}
 	OS::remember(IS_OPENING, "");
+}
+
+bool History::openExample(int p_index)
+{
+	const bool l_isOpen = ProjectSaver::load(ShareLink::unpack(getExamples().at(p_index).m_packedScene));
+	if (l_isOpen)
+	{
+		m_example = p_index;
+	}
+	return l_isOpen;
 }
 
 void History::onReady()
