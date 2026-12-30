@@ -130,6 +130,21 @@ export default {
     await page.waitForPicture();
   },
 
+  async 'a key that is pressed shortly works once, however slow everything is'(page) {
+    await startNew(page);
+    await page.click('node 0');
+    await page.run(() => {
+      window.realFrame = window.requestAnimationFrame;
+      window.requestAnimationFrame = callback => realFrame(time => {
+        for (const end = performance.now() + 160; performance.now() < end;);
+        callback(time);
+      });
+    });
+    await page.press('Control+d');
+    await page.run(() => { window.requestAnimationFrame = realFrame; });
+    assert.deepEqual(await getObjects(page), ['Sphere', 'Sphere']);
+  },
+
   async 'deleting a node leaves the others connected'(page) {
     await startNew(page);
     await add(page, 'Move');
