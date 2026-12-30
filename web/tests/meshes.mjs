@@ -226,7 +226,7 @@ export default {
     for (const objects of Object.values(scenes)) {
       await openObjects(page, objects);
       const { message } = await exportSolid(page, LOW);
-      assert(!message.includes('forever'), message);
+      assert(!/forever|too thin/.test(message), message);
     }
   },
 
@@ -261,7 +261,7 @@ export default {
     ], { materials });
     const { name, bytes, message } = await exportMesh(page, GLB, MEDIUM);
     assert.equal(name, 'model.glb');
-    assert.match(message, /One object isn't in it/);
+    assert.match(message, /One object isn't in it, because it is inside of another one or too thin/);
     const { json, meshes } = readGLB(bytes);
     // The last one is inside of the first one, so nobody can see it.
     assert.deepEqual(meshes.map(mesh => mesh.material.name), ['Chalk', 'Größe 金', 'Glass', 'Lamp']);
@@ -283,6 +283,26 @@ export default {
     const alone = measureSolid(meshes[2].triangles);
     assert.equal(alone.problems, 0);
     isClose(alone.volume, 4 / 3 * Math.PI / 8, 0.01);
+  },
+
+  async 'parts that are too thin are mentioned'(page) {
+    const ball = [['Sphere', { radius: 1 }]];
+    const makeThing = (type, values, offset, turn) => [[type, values], ['Rotation_X', { angle: turn }], ['Rotation_Z', { angle: turn }], ['Translation', { offset }]];
+    const scenes = [
+      ['a plate next to a ball', [ball, makeThing('Box', { size: [1, 0.002, 1] }, [2, 0, 0], 0)], true],
+      ['a turned plate', [ball, makeThing('Box', { size: [1, 0.002, 1] }, [2, 0, 0], 33)], true],
+      ['a wire that sticks out of a ball', [[...ball, ['Union', {}, ['Capsule', { start: [0, 0, 0], end: [2, 1.3, 0.7], radius: 0.001 }]]]], true],
+      ['a grain of sand', [ball, makeThing('Sphere', { radius: 0.001 }, [1.51, 0.52, 0.53], 0)], true],
+      ['a turned box', [makeThing('Box', { size: [1, 2, 1] }, [0, 0, 0], 45)], false],
+      ['a box that is twisted a lot', [[['Box', { size: [0.6, 2, 0.6] }], ['Twist', { angle: 500 }]]], false],
+      ['a box that is bent', [[['Box', { size: [2, 0.3, 0.6] }], ['Bend', { angle: 170 }]]], false],
+      ['a plate that is thick enough', [ball, makeThing('Box', { size: [1, 0.12, 1] }, [2, 0, 0], 33)], false],
+    ];
+    for (const [name, objects, isThin] of scenes) {
+      await openObjects(page, objects);
+      const { message } = await exportSolid(page, LOW);
+      assert.equal(message.includes('Parts that are too thin'), isThin, `${name}: ${message}`);
+    }
   },
 
   async 'texts and patterns are in the mesh'(page) {

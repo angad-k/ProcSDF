@@ -223,7 +223,7 @@ void MeshExporter::cancel()
 {
 	m_stage = Stage::IDLE;
 	m_progress = 0.0f;
-	release(m_uniforms, m_texts, m_objects, m_materials, m_answers, m_answerBytes, m_items, m_distances, m_blockNumbers, m_blocks, m_edges, m_surface,
+	release(m_uniforms, m_texts, m_objects, m_materials, m_answers, m_answerBytes, m_items, m_distances, m_thinItems, m_blockNumbers, m_blocks, m_edges, m_surface,
 		m_quads, m_turnedSides, m_places, m_normals, m_cornerObjects, m_colors, m_colorCorners, m_order, m_file);
 	glDeleteTextures(1, &m_itemTexture);
 	glDeleteTextures(1, &m_answerTexture);
@@ -280,7 +280,8 @@ void MeshExporter::step()
 	case Stage::COMPILING: compile(); break;
 	case Stage::FINDING_BOUNDS: l_setProgress(0.05f, 0.1f, m_items.size() / 4); findBounds(); break;
 	case Stage::FINDING_BLOCKS: l_setProgress(0.1f, 0.12f, m_items.size() / 4); findBlocks(); break;
-	case Stage::MEASURING_BLOCKS: l_setProgress(0.12f, 0.55f, m_items.size() / 4); measureBlocks(); break;
+	case Stage::MEASURING_BLOCKS: l_setProgress(0.12f, 0.53f, m_items.size() / 4); measureBlocks(); break;
+	case Stage::FINDING_THIN_PARTS: l_setProgress(0.53f, 0.55f, m_thinItems.size() / 4); findThinParts(); break;
 	case Stage::MEASURING_EDGES: l_setProgress(0.55f, 0.8f, m_edges.size()); measureEdges(); break;
 	case Stage::SEPARATING: l_setProgress(0.8f, 0.83f, m_blocks.size()); separate(); break;
 	case Stage::PLACING_CORNERS: l_setProgress(0.83f, 0.9f, m_blocks.size()); placeCorners(); break;
@@ -750,6 +751,8 @@ void MeshExporter::startGrid()
 			}
 		}
 	}
+	m_thinItems.clear();
+	m_isMissingParts = false;
 	m_distances.assign((size_t)(m_blockCounts[0] + 1) * (m_blockCounts[1] + 1) * (m_blockCounts[2] + 1), 0.0f);
 	m_blockNumbers.assign((size_t)m_blockCounts[0] * m_blockCounts[1] * m_blockCounts[2], UNKNOWN_PLACE);
 	m_stage = Stage::FINDING_BLOCKS;
@@ -823,6 +826,42 @@ void MeshExporter::requestBlock(const std::array<int, 3>& p_place)
 	}
 }
 
+// Whether there is something at a point of a block that the grid misses: a surface that is close, but nothing around the
+// point is closer to it or inside. Where the block ends nobody knows what comes after it.
+bool MeshExporter::isLostPart(const float* p_distances, const std::array<int, 3>& p_point) const
+{
+	const float l_distance = p_distances[p_point[0] + 9 * (p_point[1] + 9 * p_point[2])];
+	if (l_distance < 0.0f || l_distance > (float)(HALF_DIAGONAL * m_cell))
+	{
+		return false;
+	}
+	// The points right next to it come first, because one of them is closer almost everywhere. Corners of boxes can be up
+	// to three cells away from the first point that is inside.
+	for (int l_reach = 1; l_reach <= 3; l_reach += 2)
+	{
+		std::array<int, 3> l_first, l_last;
+		for (int i = 0; i < 3; i++)
+		{
+			l_first[i] = std::max(p_point[i] - l_reach, 0);
+			l_last[i] = std::min(p_point[i] + l_reach, 8);
+		}
+		for (int z = l_first[2]; z <= l_last[2]; z++)
+		{
+			for (int y = l_first[1]; y <= l_last[1]; y++)
+			{
+				for (int x = l_first[0]; x <= l_last[0]; x++)
+				{
+					if (p_distances[x + 9 * (y + 9 * z)] < (l_reach == 1 ? l_distance : 0.0f))
+					{
+						return false;
+					}
+				}
+			}
+		}
+	}
+	return true;
+}
+
 void MeshExporter::measureBlocks()
 {
 	const int l_count = getBatch(m_items.size() / 4, ItemKind::BLOCKS);
@@ -836,10 +875,20 @@ void MeshExporter::measureBlocks()
 		int l_inside = 0;
 		for (int j = 0; j < BLOCK_POINTS; j++)
 		{
+			const std::array<int, 3> l_point = { j % 9, j / 9 % 9, j / 81 };
 			if (l_distances[j] < 0.0f)
 			{
 				l_block.m_inside[j / 64] |= (uint64_t)1 << (j % 64);
 				l_inside++;
+			}
+			else if (isLostPart(l_distances, l_point))
+			{
+				// A block with the point in its middle shows more.
+				for (int k = 0; k < 3; k++)
+				{
+					m_thinItems.push_back(l_block.m_place[k] + (l_point[k] - 4) / 8.0f);
+				}
+				m_thinItems.push_back(0.0f);
 			}
 		}
 		int& l_number = m_blockNumbers[l_block.m_place[0] + m_blockCounts[0] * (l_block.m_place[1] + m_blockCounts[1] * l_block.m_place[2])];
@@ -905,6 +954,56 @@ void MeshExporter::measureBlocks()
 		fail("There is nothing to export here. The shapes are too thin or empty.");
 		return;
 	}
+
+	// Most of these places are only at the end of their block, and a block next to it has the rest of the surface.
+	size_t l_kept = 0;
+	for (size_t i = 0; i < m_thinItems.size(); i += 4)
+	{
+		bool l_isNextToSurface = false;
+		for (int j = 0; j < 8 && !l_isNextToSurface; j++)
+		{
+			std::array<int, 3> l_cell;
+			bool l_isInGrid = true;
+			for (int k = 0; k < 3; k++)
+			{
+				l_cell[k] = (int)(8.0f * m_thinItems[i + k]) + 4 - ((j >> k) & 1);
+				l_isInGrid = l_isInGrid && l_cell[k] >= 0 && l_cell[k] < 8 * m_blockCounts[k];
+			}
+			l_isNextToSurface = l_isInGrid && getCorners(l_cell) != 0;
+		}
+		if (!l_isNextToSurface)
+		{
+			std::copy_n(m_thinItems.begin() + i, 4, m_thinItems.begin() + l_kept);
+			l_kept += 4;
+		}
+	}
+	m_thinItems.resize(l_kept);
+	m_next = 0;
+	m_stage = Stage::FINDING_THIN_PARTS;
+}
+
+void MeshExporter::findThinParts()
+{
+	const size_t l_all = m_thinItems.size() / 4;
+	if (m_next < l_all)
+	{
+		const int l_count = getBatch(l_all, ItemKind::BLOCKS);
+		const float* l_answers = measure(&m_thinItems[4 * m_next], l_count, ItemKind::BLOCKS);
+		for (int i = 0; i < l_count; i++)
+		{
+			m_isMissingParts = m_isMissingParts || isLostPart(l_answers + 4 * (size_t)BLOCK_PIXELS * i, { 4, 4, 4 });
+		}
+		m_next += l_count;
+	}
+	if (m_isMissingParts || m_next >= l_all)
+	{
+		release(m_thinItems);
+		startEdges();
+	}
+}
+
+void MeshExporter::startEdges()
+{
 	m_items.clear();
 	m_items.reserve(4 * m_edges.size());
 	for (const Block& l_block : m_blocks)
@@ -1600,6 +1699,10 @@ void MeshExporter::save()
 	}
 
 	const auto l_lost = std::count_if(m_objects.begin(), m_objects.end(), [](const MeshObject& p_object) { return p_object.m_quadCount == 0; });
+	if (m_isMissingParts)
+	{
+		l_message += " Parts that are too thin for this level of detail are missing.";
+	}
 	if (l_lost > 0)
 	{
 		l_message += (l_lost == 1 ? " One object isn't in it, because it is" : " " + std::to_string(l_lost) + " objects aren't in it, because they are")
