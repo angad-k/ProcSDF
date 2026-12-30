@@ -46,6 +46,7 @@ add_executable(ProcSDF
 	ProcSDF/GUI/Tour.cpp
 	ProcSDF/GUI/VideoDialog.cpp
 	ProcSDF/Rendering/Camera.cpp
+	ProcSDF/Rendering/MeshExporter.cpp
 	ProcSDF/Rendering/Renderer.cpp
 	ProcSDF/Rendering/ShaderGenerator.cpp
 	ProcSDF/Scene/Extent.cpp

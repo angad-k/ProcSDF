@@ -26,8 +26,6 @@ jobs:
         with:
           version: 7.0.5
           actions-cache-folder: emsdk-cache
-      - name: Check the examples
-        run: node web/pack-examples.mjs --check
       - name: Build
         run: |
           emcmake cmake -B build-web -DCMAKE_BUILD_TYPE=Release

@@ -6,6 +6,7 @@
 #include "Common/ProjectSaver.h"
 #include "Common/Timeline.h"
 #include "GUI/GUI.h"
+#include "Rendering/MeshExporter.h"
 #include "Rendering/Renderer.h"
 #include "Rendering/ShaderGenerator.h"
 #include "Scene/Scene.h"
@@ -40,6 +41,7 @@ static void drawFrame()
 		ShaderGenerator::getSingleton()->generate();
 		Renderer::getSingleton()->setShader(ShaderGenerator::getSingleton()->getShader());
 	}
+	MeshExporter::getSingleton()->update();
 	Renderer::getSingleton()->draw(l_gui->getRenderWidth(), l_gui->getRenderHeight());
 	l_gui->renderFrame();
 }

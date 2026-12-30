@@ -1,8 +1,9 @@
-// Puts the projects in Assets/TestProcSDFFiles into the app, packed like the ones in links (see ShareLink.cpp).
-//   node web/pack-examples.mjs           writes ProcSDF/Common/Examples.cpp
-//   node web/pack-examples.mjs --check   only checks that it is up to date
-import { existsSync, readFileSync, writeFileSync } from 'node:fs';
-import { deflateSync, inflateSync } from 'node:zlib';
+// Puts the projects in Assets/TestProcSDFFiles into the app, packed like the ones in links (see ShareLink.cpp). The app itself
+// packs them, so build it first, and once more afterwards. The tests check that the examples are up to date.
+//   node web/pack-examples.mjs [folder]   writes ProcSDF/Common/Examples.cpp
+import { existsSync, writeFileSync } from 'node:fs';
+import { serve } from './serve.mjs';
+import { openPage, readProject } from './tests/page.mjs';
 
 // The name that people see, and the name of the project, which is also the name of its picture in web/examples.
 const EXAMPLES = [
@@ -20,32 +21,32 @@ const EXAMPLES = [
 ];
 
 const root = new URL('../', import.meta.url);
-const target = new URL('ProcSDF/Common/Examples.cpp', root);
-const scenes = EXAMPLES.map(([name, file]) => {
-  const text = readFileSync(new URL(`Assets/TestProcSDFFiles/${file}.procsdf`, root), 'utf8');
-  return { name, file, json: JSON.stringify(JSON.parse(text)) };
-});
-
-const withoutPicture = scenes.filter(({ file }) => !existsSync(new URL(`web/examples/${file}.jpg`, root)));
+const withoutPicture = EXAMPLES.filter(([, file]) => !existsSync(new URL(`web/examples/${file}.jpg`, root)));
 if (withoutPicture.length) {
-  console.error(`These have no picture in web/examples: ${withoutPicture.map(({ file }) => file).join(', ')}`);
+  console.error(`These have no picture in web/examples: ${withoutPicture.map(([, file]) => file).join(', ')}`);
   process.exit(1);
 }
 
-if (process.argv.includes('--check')) {
-  // Not every version of zlib packs the same way, so compare what is inside.
-  const packed = [...readFileSync(target, 'utf8').matchAll(/\{ "(.*?)", "(.*?)", "1([\w-]+)" \}/g)];
-  const isCurrent = packed.length === scenes.length && scenes.every(({ name, file, json }, i) =>
-    packed[i][1] === name && packed[i][2] === file && inflateSync(Buffer.from(packed[i][3], 'base64url')).toString() === json);
-  if (!isCurrent) {
-    console.error('Examples.cpp is out of date. Run: node web/pack-examples.mjs');
-    process.exit(1);
+const server = await serve(process.argv[2] ?? 'build-web/site', 0);
+const page = await openPage(`http://127.0.0.1:${server.address().port}/`, { flags: ['--use-angle=swiftshader', '--enable-unsafe-swiftshader'] });
+const lines = [];
+try {
+  await page.open();
+  for (const [name, file] of EXAMPLES) {
+    await page.openFile(`${file}.procsdf`, readProject(file));
+    const { notification } = await page.status();
+    if (notification) {
+      throw new Error(`${file}: ${notification}`);
+    }
+    const packed = await page.pack();
+    lines.push(`\t\t{ "${name}", "${file}", "${packed}" },`);
+    console.log(`${name}: ${packed.length} characters`);
   }
-  console.log(`${scenes.length} examples are up to date.`);
-} else {
-  const lines = scenes.map(({ name, file, json }) =>
-    `\t\t{ "${name}", "${file}", "1${deflateSync(json, { level: 9 }).toString('base64url')}" },`);
-  writeFileSync(target, `#include "Common/Examples.h"
+} finally {
+  await page.close();
+  server.close();
+}
+writeFileSync(new URL('ProcSDF/Common/Examples.cpp', root), `#include "Common/Examples.h"
 
 // Made by web/pack-examples.mjs from the projects in Assets/TestProcSDFFiles.
 const std::vector<Example>& getExamples()
@@ -56,5 +57,3 @@ ${lines.join('\n')}
 \treturn s_examples;
 }
 `);
-  console.log(`Packed ${scenes.length} examples.`);
-}
