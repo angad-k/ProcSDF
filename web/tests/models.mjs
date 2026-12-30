@@ -136,6 +136,26 @@ export default {
     await page.press('Escape');
   },
 
+  async 'nothing moves in the menu while it is open'(page) {
+    // The browser says that it can make videos just when the menu is there.
+    await page.run(() => {
+      window.realVideo = procsdf.video;
+      procsdf.video = { ...realVideo, isAvailable: () => window.canMakeVideos };
+      window.canMakeVideos = false;
+    });
+    await page.click('Export');
+    const before = await page.findArea('3D model');
+    await page.run(() => { window.canMakeVideos = true; });
+    await page.sleep(300);
+    assert.deepEqual(await page.findArea('3D model'), before);
+    await page.press('Escape');
+    await page.waitFor('the menu to close', async () => !await isThere(page, '3D model'));
+    await page.click('Export');
+    await page.findArea('Video');
+    await page.press('Escape');
+    await page.run(() => { procsdf.video = realVideo; });
+  },
+
   async 'an empty scene gets a hint instead'(page) {
     await page.click('New');
     await page.press('Control+a');

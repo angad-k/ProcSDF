@@ -70,7 +70,13 @@ static void drawExportMenu()
 	{
 		Dialogs::open(Dialogs::Kind::EXPORT_PICTURE);
 	}
-	if (VideoDialog::isAvailable() && theme::menuItem(ICON_FILM_STRIP, "Video"))
+	// The browser can take a while to say whether it makes videos. Nothing may move while someone is about to click.
+	static bool s_hasVideo = false;
+	if (ImGui::IsWindowAppearing())
+	{
+		s_hasVideo = VideoDialog::isAvailable();
+	}
+	if (s_hasVideo && theme::menuItem(ICON_FILM_STRIP, "Video"))
 	{
 		VideoDialog::open();
 	}
