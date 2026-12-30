@@ -427,6 +427,7 @@ bool ProjectSaver::load(const std::string& p_text)
 		const float l_length = loadFloat(l_project.get("loop", Timeline::DEFAULT_LENGTH));
 
 		// Nothing can go wrong anymore, so this is the moment to let go of the current scene.
+		History::getSingleton()->finishChange();
 		Timeline::setLength(l_length);
 		openScene(l_scene.release());
 		return true;
@@ -472,6 +473,7 @@ void ProjectSaver::newProject()
 	l_scene->connect(l_sphere, l_object, 0);
 	l_scene->arrangeNodes();
 
+	History::getSingleton()->finishChange();
 	Timeline::setLength(Timeline::DEFAULT_LENGTH);
 	openScene(l_scene);
 }

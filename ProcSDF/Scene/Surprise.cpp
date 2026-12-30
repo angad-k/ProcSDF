@@ -231,6 +231,7 @@ public:
 			l_camera.m_origin[i] = l_target[i] + l_rotation[6 + i] * l_camera.m_distance;
 		}
 		m_scene->arrangeNodes();
+		History::getSingleton()->finishChange();
 		Timeline::setLength(between(5.0f, 9.0f));
 		ProjectSaver::openScene(m_scene.release());
 	}
@@ -431,6 +432,7 @@ void Surprise::remixScene()
 	setColor(l_scene->getSetting("sun", "color"), l_palette.m_sun);
 	setColor(l_scene->getSetting("ground", "color"), l_palette.m_ground);
 	l_scene->getSetting("sun", "direction").m_numbers[0].m_value = between(-70.0f, 70.0f);
+	History::getSingleton()->finishChange();
 	ProjectSaver::openScene(l_scene.release());
 	History::getSingleton()->keep();
 }
