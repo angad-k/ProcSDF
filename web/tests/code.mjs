@@ -58,7 +58,9 @@ export default {
     await page.press('Enter');
     await page.findArea('It works. Changes show as soon as you stop typing.');
     await page.waitForPicture();
-    assert.deepEqual((await getScene(page)).nodes.find(node => node.type === 'MyOperation').inputs, [0, 2]);
+    const { nodes } = await getScene(page);
+    // The box was placed beside the sphere.
+    assert.deepEqual(nodes.find(node => node.type === 'MyOperation').inputs.map(id => nodes.find(node => node.id === id).type), ['Sphere', 'Translation']);
     await page.click('New');
     await page.click('node 1');
     await page.click('Your own');
