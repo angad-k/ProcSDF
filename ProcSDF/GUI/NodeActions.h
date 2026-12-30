@@ -12,7 +12,8 @@ struct Node;
 namespace NodeActions
 {
 	// Adds a node and returns its ID. If something is selected, a shape goes into its free input and anything else goes
-	// right behind it. Operations combine everything that is selected. Otherwise the node goes to the position.
+	// right behind it. Operations combine everything that is selected. Otherwise the node goes to the position, and a
+	// shape also gets a place beside the others in the scene.
 	int add(const NodeTypePointer& p_type, const std::vector<int>& p_selection, const ImVec2& p_position);
 	// Adds a node at the end of a wire that comes out of a node, or at the start of one that goes into an input.
 	int addBehind(const NodeTypePointer& p_type, int p_from, const ImVec2& p_position);

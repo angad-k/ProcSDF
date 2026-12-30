@@ -110,6 +110,10 @@ Json::Value ProjectSaver::toJson(const Scene& p_scene)
 		{
 			l_saved["material"] = l_node->m_materialID;
 		}
+		if (l_node->m_type->m_hasText)
+		{
+			l_saved["text"] = l_node->m_text;
+		}
 		saveParameters(l_saved, "values", l_node->m_parameters, l_node->m_type->m_parameters);
 		l_project["nodes"].append(l_saved);
 	}
@@ -119,7 +123,7 @@ Json::Value ProjectSaver::toJson(const Scene& p_scene)
 		Json::Value l_saved;
 		l_saved["id"] = l_material->m_ID;
 		l_saved["type"] = l_material->m_type->m_name;
-		if (l_material->is(MaterialKind::CUSTOM))
+		if (l_material->m_type->isCode())
 		{
 			l_saved["custom"] = true;
 		}
@@ -141,7 +145,7 @@ Json::Value ProjectSaver::toJson(const Scene& p_scene)
 	for (const auto& l_custom : p_scene.m_customMaterials)
 	{
 		if (std::any_of(p_scene.m_materials.begin(), p_scene.m_materials.end(), [&](const Material* p_material) {
-			return p_material->is(MaterialKind::CUSTOM) && p_material->m_type->m_name == l_custom.first;
+			return p_material->m_type->isCode() && p_material->m_type->m_name == l_custom.first;
 		}))
 		{
 			l_project["customMaterials"].append(l_custom.second);
@@ -159,10 +163,37 @@ std::string ProjectSaver::write(const Json::Value& p_project, bool p_isCompact)
 	return Json::writeString(l_writer, p_project);
 }
 
+// Whether the nodes are where loading would put them if it didn't know any positions.
+static bool isArranged(Scene& p_scene)
+{
+	std::vector<ImVec2> l_positions;
+	for (Node* l_node : p_scene.m_nodes)
+	{
+		l_positions.push_back(l_node->m_position);
+		l_node->m_position = ImVec2(0.0f, 0.0f);
+	}
+	p_scene.arrangeNodes();
+	bool l_isArranged = true;
+	for (size_t i = 0; i < l_positions.size(); i++)
+	{
+		ImVec2& l_position = p_scene.m_nodes[i]->m_position;
+		l_isArranged = l_isArranged && std::lround(l_position.x) == std::lround(l_positions[i].x) && std::lround(l_position.y) == std::lround(l_positions[i].y);
+		l_position = l_positions[i];
+	}
+	return l_isArranged;
+}
+
 std::string ProjectSaver::save(bool p_isCompact)
 {
-	const Scene& l_scene = *Scene::getSingleton();
+	Scene& l_scene = *Scene::getSingleton();
 	Json::Value l_project = toJson(l_scene);
+	if (p_isCompact && isArranged(l_scene))
+	{
+		for (Json::Value& l_node : l_project["nodes"])
+		{
+			l_node.removeMember("at");
+		}
+	}
 	Json::Value& l_camera = l_project["camera"];
 	for (float l_value : l_scene.m_camera.m_origin)
 	{
@@ -261,6 +292,10 @@ static void loadNodes(const Json::Value& p_saved, Scene& p_scene)
 		Node* l_node = p_scene.addNode(l_type, l_saved["id"].asInt());
 		loadParameters(l_saved["values"], l_node->m_parameters);
 		l_node->m_materialID = l_saved["material"].asInt();
+		if (l_type->m_hasText)
+		{
+			l_node->m_text = l_saved["text"].asString().substr(0, 200);
+		}
 		if (l_saved.isMember("at"))
 		{
 			l_node->m_position = ImVec2(loadFloat(l_saved["at"][0], -1e6f, 1e6f), loadFloat(l_saved["at"][1], -1e6f, 1e6f));

@@ -22,6 +22,7 @@ private:
 	double m_lastCheck = 0.0;
 	// Whether the scene that is open is also the one that gets opened next time.
 	bool m_isKept = false;
+	int m_example = -1;
 	// Whether the last scene was left out because it didn't finish loading.
 	bool m_hasSkippedScene = false;
 
@@ -54,6 +55,12 @@ public:
 
 	// Opens the scene that was edited last, or the first example.
 	void openStartScene();
+	bool openExample(int p_index);
+	// The example that is open, or -1 if it is something else.
+	int getExample() const
+	{
+		return m_example;
+	}
 	// Call it when the first picture is there, which proves that the scene didn't crash the graphics card.
 	void onReady();
 	// Opens this scene again the next time. Edits do that by themselves.

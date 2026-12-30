@@ -14,6 +14,7 @@ set(CMAKE_CXX_EXTENSIONS OFF)
 add_executable(ProcSDF
 	ProcSDF/Main.cpp
 	ProcSDF/Common/Clipboard.cpp
+	ProcSDF/Common/custom.cpp
 	ProcSDF/Common/Examples.cpp
 	ProcSDF/Common/History.cpp
 	ProcSDF/Common/MotionMaker.cpp
@@ -23,9 +24,12 @@ add_executable(ProcSDF
 	ProcSDF/Common/ProjectSaver.cpp
 	ProcSDF/Common/ShareLink.cpp
 	ProcSDF/Common/Timeline.cpp
+	ProcSDF/Common/VideoFile.cpp
 	ProcSDF/Common/WebInterface.cpp
 	ProcSDF/Common/WindowsInterface.cpp
 	ProcSDF/GUI/AddMenu.cpp
+	ProcSDF/GUI/CodeEditor.cpp
+	ProcSDF/GUI/CodeField.cpp
 	ProcSDF/GUI/ColorPicker.cpp
 	ProcSDF/GUI/Dialogs.cpp
 	ProcSDF/GUI/Field.cpp
@@ -43,10 +47,13 @@ add_executable(ProcSDF
 	ProcSDF/GUI/PlayBar.cpp
 	ProcSDF/GUI/Theme.cpp
 	ProcSDF/GUI/TopBar.cpp
+	ProcSDF/GUI/Tour.cpp
 	ProcSDF/GUI/VideoDialog.cpp
 	ProcSDF/Rendering/Camera.cpp
+	ProcSDF/Rendering/Lamp.cpp
 	ProcSDF/Rendering/Renderer.cpp
 	ProcSDF/Rendering/ShaderGenerator.cpp
+	ProcSDF/Rendering/TextAtlas.cpp
 	ProcSDF/Scene/Extent.cpp
 	ProcSDF/Scene/Material.cpp
 	ProcSDF/Scene/Node.cpp

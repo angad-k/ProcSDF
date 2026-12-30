@@ -3,6 +3,7 @@
 #include <algorithm>
 #include <cfloat>
 #include <cmath>
+#include <initializer_list>
 #include <iterator>
 #include <map>
 #include <unordered_map>
@@ -51,6 +52,7 @@ const char* theme::getIcon(const NodeType& p_type)
 		{ "Rotation_Z", ICON_ARROW_CLOCKWISE }, { "Scale", ICON_RESIZE },
 		{ "Twist", ICON_SPIRAL }, { "Bend", ICON_RAINBOW }, { "Repeat", ICON_DOTS_NINE }, { "Mirror", ICON_FLIP_HORIZONTAL },
 		{ "Object node", ICON_PAINT_BRUSH },
+		{ "New shape", ICON_CODE }, { "New operation", ICON_CODE }, { "New transform", ICON_CODE },
 	};
 	const auto l_icon = s_icons.find(p_type.m_name);
 	return p_type.m_isCustom || l_icon == s_icons.end() ? ICON_PUZZLE_PIECE : l_icon->second;
@@ -75,6 +77,7 @@ const char* theme::getIcon(MaterialKind p_kind)
 	case MaterialKind::METAL: return ICON_SPARKLE;
 	case MaterialKind::GLASS: return ICON_DROP;
 	case MaterialKind::LIGHT: return ICON_LIGHTBULB;
+	case MaterialKind::PATTERN:
 	case MaterialKind::CUSTOM: return ICON_PUZZLE_PIECE;
 	default: return ICON_PALETTE;
 	}
@@ -150,6 +153,7 @@ static ImFont* s_regular = nullptr;
 static ImFont* s_bold = nullptr;
 static ImFont* s_small = nullptr;
 static ImFont* s_title = nullptr;
+static ImFont* s_code = nullptr;
 static ImFont* s_largeRegular = nullptr;
 static ImFont* s_largeBold = nullptr;
 
@@ -182,13 +186,14 @@ void theme::loadFonts(float p_pixelScale)
 	s_bold = addFont(fonts::NUNITO_BOLD, fonts::NUNITO_BOLD_SIZE, TEXT_SIZE * p_pixelScale, s_all);
 	s_small = addFont(fonts::NUNITO_REGULAR, fonts::NUNITO_REGULAR_SIZE, 16.0f * p_pixelScale, s_all);
 	s_title = addFont(fonts::NUNITO_BOLD, fonts::NUNITO_BOLD_SIZE, 27.0f * p_pixelScale, s_common);
+	s_code = addFont(fonts::JETBRAINS_MONO, fonts::JETBRAINS_MONO_SIZE, 18.0f * p_pixelScale, s_common);
 	s_largeRegular = addFont(fonts::NUNITO_REGULAR, fonts::NUNITO_REGULAR_SIZE, LARGE_TEXT_SIZE * p_pixelScale, s_common);
 	s_largeBold = addFont(fonts::NUNITO_BOLD, fonts::NUNITO_BOLD_SIZE, LARGE_TEXT_SIZE * p_pixelScale, s_common);
 }
 
 void theme::pushFont(Font p_font)
 {
-	ImGui::PushFont(p_font == Font::BOLD ? s_bold : p_font == Font::SMALL ? s_small : p_font == Font::TITLE ? s_title : s_regular);
+	ImGui::PushFont(p_font == Font::BOLD ? s_bold : p_font == Font::SMALL ? s_small : p_font == Font::TITLE ? s_title : p_font == Font::CODE ? s_code : s_regular);
 }
 
 void theme::popFont()
@@ -330,6 +335,11 @@ bool theme::isAnimating()
 void theme::setAnimated(bool p_isAnimated)
 {
 	s_isAnimated = p_isAnimated;
+}
+
+bool theme::isAnimated()
+{
+	return s_isAnimated;
 }
 
 // WIDGETS
@@ -583,7 +593,7 @@ bool theme::menuItem(const char* p_icon, const std::string& p_label, const std::
 	return l_isPressed;
 }
 
-bool theme::beginDialog(const std::string& p_title, float p_width)
+bool theme::beginDialog(const std::string& p_title, float p_width, bool p_canClose)
 {
 	const ImVec2 l_screen = ImGui::GetIO().DisplaySize;
 	ImGui::SetNextWindowPos(l_screen * 0.5f, ImGuiCond_Always, ImVec2(0.5f, 0.5f));
@@ -600,9 +610,13 @@ bool theme::beginDialog(const std::string& p_title, float p_width)
 	ImGui::AlignTextToFramePadding();
 	ImGui::TextUnformatted(p_title.substr(0, p_title.find("##")).c_str());
 	popFont();
+	if (!p_canClose)
+	{
+		return true;
+	}
 	ImGui::SameLine(ImGui::GetWindowContentRegionMax().x - ROW_SIZE);
 	const bool l_isClickedOutside = ImGui::IsMouseClicked(ImGuiMouseButton_Left) && !ImGui::IsWindowHovered(ImGuiHoveredFlags_RootAndChildWindows) && !ImGui::IsWindowAppearing();
-	if (iconButton(ICON_X, "Close") || l_isClickedOutside || ImGui::IsKeyPressed(ImGuiKey_Escape))
+	if (iconButton(ICON_X, "Close") || l_isClickedOutside || (ImGui::IsKeyPressed(ImGuiKey_Escape) && !ImGui::GetIO().WantTextInput))
 	{
 		ImGui::CloseCurrentPopup();
 	}
@@ -642,7 +656,10 @@ bool theme::beginCard(const char* p_ID, const ImVec2& p_min, const ImVec2& p_max
 	const ImGuiWindowFlags l_flags = ImGuiWindowFlags_NoTitleBar | ImGuiWindowFlags_NoResize | ImGuiWindowFlags_NoMove | ImGuiWindowFlags_NoSavedSettings
 		| ImGuiWindowFlags_NoScrollbar | ImGuiWindowFlags_NoScrollWithMouse;
 	ImGui::PushStyleColor(ImGuiCol_WindowBg, PANEL);
+	// The window behind everything has no round corners, and this would take that over.
+	ImGui::PushStyleVar(ImGuiStyleVar_WindowRounding, CARD_ROUNDING);
 	const bool l_isOpen = p_isPopup ? ImGui::BeginPopup(p_ID, l_flags) : ImGui::Begin(p_ID, nullptr, l_flags);
+	ImGui::PopStyleVar();
 	ImGui::PopStyleColor();
 	if (!l_isOpen)
 	{
@@ -682,15 +699,31 @@ void theme::endCard()
 
 void theme::drawShadow(ImDrawList* p_drawList, const ImVec2& p_min, const ImVec2& p_max, float p_rounding, float p_size, float p_opacity)
 {
-	// Rings next to each other. Their smooth edges overlap, so that no lines can be seen between them.
-	const float l_step = 2.0f;
-	for (float l_distance = l_step * 0.5f; l_distance < p_size; l_distance += l_step)
+	// Rings of triangles, with colors that fade into each other. Lines next to each other would leave stripes.
+	const int l_rings = 10, l_cornerPoints = 9, l_points = 4 * l_cornerPoints;
+	const ImVec2 l_uv = ImGui::GetFontTexUvWhitePixel();
+	p_drawList->PrimReserve(l_rings * l_points * 6, (l_rings + 1) * l_points);
+	const unsigned int l_first = p_drawList->_VtxCurrentIdx;
+	for (int i = 0; i <= l_rings; i++)
 	{
-		const float l_strength = 1.0f - l_distance / p_size;
-		const ImVec2 l_grow(l_distance, l_distance);
-		// A bit further down than up, because light comes from above.
-		p_drawList->AddRect(p_min - l_grow + ImVec2(0.0f, l_distance * 0.35f), p_max + l_grow + ImVec2(0.0f, l_distance * 0.35f),
-			fade(IM_COL32(8, 5, 20, 255), p_opacity * l_strength * l_strength), p_rounding + l_distance, 0, l_step);
+		const float l_strength = 1.0f - (float)i / l_rings, l_distance = p_size * i / l_rings;
+		const ImU32 l_color = fade(IM_COL32(8, 5, 20, 255), p_opacity * l_strength * l_strength);
+		for (int j = 0; j < l_points; j++)
+		{
+			const int l_corner = j / l_cornerPoints, l_next = (j + 1) % l_points;
+			const float l_angle = 0.5f * IM_PI * (l_corner + (float)(j % l_cornerPoints) / (l_cornerPoints - 1));
+			const ImVec2 l_middle(l_corner == 0 || l_corner == 3 ? p_max.x - p_rounding : p_min.x + p_rounding, l_corner < 2 ? p_max.y - p_rounding : p_min.y + p_rounding);
+			// A bit further down than up, because light comes from above.
+			p_drawList->PrimWriteVtx(l_middle + ImVec2(std::cos(l_angle), std::sin(l_angle)) * (p_rounding + l_distance) + ImVec2(0.0f, l_distance * 0.35f), l_uv, l_color);
+			if (i < l_rings)
+			{
+				const unsigned int l_ring = l_first + i * l_points;
+				for (const unsigned int l_index : { l_ring + j, l_ring + l_next, l_ring + l_points + l_next, l_ring + j, l_ring + l_points + l_next, l_ring + l_points + j })
+				{
+					p_drawList->PrimWriteIdx((ImDrawIdx)l_index);
+				}
+			}
+		}
 	}
 }
 

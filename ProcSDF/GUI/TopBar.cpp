@@ -12,6 +12,7 @@
 #include "GUI/GUI.h"
 #include "GUI/Inspector.h"
 #include "GUI/Theme.h"
+#include "GUI/Tour.h"
 #include "GUI/VideoDialog.h"
 #include "Scene/Surprise.h"
 
@@ -84,6 +85,10 @@ static void drawHelpMenu()
 	if (!theme::beginMenu("Help menu", 230.0f))
 	{
 		return;
+	}
+	if (theme::menuItem(ICON_HAND_WAVING, "Show me around"))
+	{
+		Tour::start();
 	}
 	if (theme::menuItem(ICON_KEYBOARD, "Shortcuts", "?"))
 	{
@@ -177,6 +182,7 @@ void TopBar::draw(float p_width)
 	if (drawButton(ICON_DICE_FIVE, "Surprise me", l_hasLabel[SURPRISE], "Makes a new scene by chance.", theme::Look::NORMAL))
 	{
 		Surprise::makeScene();
+		Tour::onSurprise();
 	}
 	ImGui::SameLine();
 	if (theme::iconButton(ICON_SHUFFLE, "Remix this scene##Remix", false, "", ICON_BUTTON_SIZE))
@@ -194,6 +200,7 @@ void TopBar::draw(float p_width)
 	if (drawButton(ICON_SHARE_NETWORK, "Share", l_hasLabel[SHARE], "", theme::Look::PRIMARY))
 	{
 		OS::shareScene(ShareLink::pack(ProjectSaver::save(true)));
+		Tour::onShare();
 	}
 	ImGui::SameLine();
 	if (theme::iconButton(ICON_QUESTION, "Help", false, "", ICON_BUTTON_SIZE))

@@ -230,13 +230,17 @@ export async function openPage(site, { flags = [], browserName = 'chrome', pictu
     assert.fail(`Waited ${seconds} seconds for ${what}. Problems: ${page.problems.join('\n') || 'none'}`);
   };
 
-  // Loads the site, for instance with the hash of a link. It has forgotten everything unless isFresh is false.
-  page.open = async (hash = '', { isFresh = true } = {}) => {
+  // Loads the site, for instance with the hash of a link. It has forgotten everything unless isFresh is false, but the
+  // tour for new people only comes when hasTour is true.
+  page.open = async (hash = '', { isFresh = true, hasTour = false } = {}) => {
     // From another page of the site, because a new # alone doesn't load anything.
     await browser.navigate(site + 'icon.png');
     await page.waitFor('another page', () => page.run(() => location.pathname.endsWith('/icon.png')));
     if (isFresh) {
       await page.run(() => localStorage.clear());
+      if (!hasTour) {
+        await page.run(() => localStorage.setItem('tour', 'seen'));
+      }
     }
     await browser.navigate(site + hash);
     await page.waitFor('the first picture', () => page.run(() => Boolean(window.procsdf) && document.getElementById('cover').hidden));

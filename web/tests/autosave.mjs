@@ -30,6 +30,10 @@ export default {
     await page.run(() => localStorage.setItem('opening', 'yes'));
     await page.open('', { isFresh: false });
     assert(!(await getTypes(page)).includes('Cone'));
+    // Nobody can read it while the page is busy, so that time doesn't count.
+    await page.run(() => { for (const end = performance.now() + 6000; performance.now() < end;); });
+    await page.sleep(300);
     assert.match((await page.status()).notification, /Undo brings it back/);
+    await page.waitFor('the message to go away', async () => !(await page.status()).notification);
   },
 };

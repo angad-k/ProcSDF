@@ -184,3 +184,18 @@ Parameter* findParameter(std::vector<Parameter>& p_parameters, const std::string
 	}
 	return nullptr;
 }
+
+std::vector<Parameter> takeOverValues(const std::vector<Parameter>& p_new, const std::vector<Parameter>& p_old, const std::vector<Parameter>& p_oldDefaults)
+{
+	std::vector<Parameter> l_result = p_new, l_old = p_old, l_defaults = p_oldDefaults;
+	for (Parameter& l_parameter : l_result)
+	{
+		const Parameter* l_before = findParameter(l_old, l_parameter.m_key);
+		const Parameter* l_default = findParameter(l_defaults, l_parameter.m_key);
+		if (l_before && l_before->m_numbers.size() == l_parameter.m_numbers.size() && !(l_default && l_before->hasSameValue(*l_default)))
+		{
+			l_parameter.m_numbers = l_before->m_numbers;
+		}
+	}
+	return l_result;
+}

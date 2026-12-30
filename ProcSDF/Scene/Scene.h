@@ -67,9 +67,14 @@ public:
 	// Falls back to the first one when there is none with this ID.
 	Material* getMaterial(int p_ID) const;
 
-	// Makes a custom node or material available. nullptr when the code doesn't start with the comments that describe it.
+	// Makes a custom node or material available. nullptr when nobody can tell what the code is for.
+	// Everything that uses one with the same name gets the new code.
 	NodeTypePointer addCustomNode(const std::string& p_code);
 	MaterialTypePointer addCustomMaterial(const std::string& p_code);
+	// Changes the code of the one with this name, and its name if the function has another one now. Returns what is
+	// wrong with the code, or an empty string.
+	std::string changeCustomNode(const std::string& p_name, const std::string& p_code);
+	std::string changeCustomMaterial(const std::string& p_name, const std::string& p_code);
 
 	Parameter& getSetting(const std::string& p_group, const std::string& p_key);
 	// The first number of a setting, as it is right now.
