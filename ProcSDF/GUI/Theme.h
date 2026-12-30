@@ -113,8 +113,9 @@ namespace theme
 	bool menuItem(const char* p_icon, const std::string& p_label, const std::string& p_shortcut = "", ImU32 p_iconColor = QUIET);
 
 	// A card in the middle of the window that has to be closed before anything else can be used. Opens with
-	// ImGui::OpenPopup too. Call endDialog only if beginDialog was true.
-	bool beginDialog(const std::string& p_title, float p_width = 460.0f);
+	// ImGui::OpenPopup too. People can't close it themselves while p_canClose is false. Call endDialog only if beginDialog
+	// was true.
+	bool beginDialog(const std::string& p_title, float p_width = 460.0f, bool p_canClose = true);
 	void endDialog();
 
 	// A card that opens next to something and points at it. A popup opens with ImGui::OpenPopup and closes when people click

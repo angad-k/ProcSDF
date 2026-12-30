@@ -13,6 +13,7 @@ const assets = [
   join(buildFolder, 'procsdf.js'),
   join(buildFolder, 'procsdf.wasm'),
   join(webFolder, 'app.js'),
+  join(webFolder, 'video.js'),
   join(webFolder, 'style.css'),
 ];
 const hash = createHash('sha256');

@@ -60,4 +60,6 @@ namespace field
 	Event label(const std::string& p_label, float p_height = theme::ROW_SIZE, const Options& p_options = Options());
 	// Whether someone is changing the last field right now, with the mouse, the keyboard or the palette.
 	bool isInUse();
+	// Whether a number is being dragged. Escape brings back what it was, and shouldn't do anything else then.
+	bool isDragging();
 }

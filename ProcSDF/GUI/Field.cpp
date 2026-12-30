@@ -25,6 +25,7 @@ static const double TYPING_PAUSE = 0.35;
 // There is only one mouse and one keyboard, so one drag and one text are enough for all fields.
 struct Drag
 {
+	ImGuiID m_ID = 0;
 	float m_original = 0.0f;
 	// Where the mouse was in the last frame.
 	float m_mouse = 0.0f;
@@ -230,6 +231,7 @@ static void updateDrag(float p_width, const field::Format& p_format, float& p_va
 	if (GImGui->ActiveIdIsJustActivated)
 	{
 		s_drag = Drag();
+		s_drag.m_ID = GImGui->ActiveId;
 		s_drag.m_original = s_drag.m_start = s_drag.m_exact = p_value;
 		s_drag.m_mouse = l_io.MousePos.x;
 	}
@@ -742,6 +744,11 @@ field::Event field::number(const std::string& p_label, float& p_value, const For
 field::Event field::number(const std::string& p_label, Number& p_number, const Format& p_format, const Options& p_options)
 {
 	return drawNumber(p_label, p_number.m_value, p_number.isMoving() ? &p_number.m_motion : nullptr, p_format, p_options);
+}
+
+bool field::isDragging()
+{
+	return s_drag.m_ID != 0 && s_drag.m_ID == GImGui->ActiveId;
 }
 
 bool field::isInUse()

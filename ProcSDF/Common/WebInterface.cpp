@@ -12,6 +12,7 @@
 #include "GUI/GUI.h"
 #include "GUI/Inspector.h"
 #include "GUI/ItemFinder.h"
+#include "GUI/VideoDialog.h"
 #include "Rendering/Renderer.h"
 #include "Rendering/ShaderGenerator.h"
 #include "Scene/Scene.h"
@@ -219,6 +220,12 @@ EMSCRIPTEN_KEEPALIVE const char* procsdf_find(const char* p_label)
 EMSCRIPTEN_KEEPALIVE const char* procsdf_list_items()
 {
 	return toPage(ItemFinder::list());
+}
+
+// Real videos would take too long for the tests.
+EMSCRIPTEN_KEEPALIVE void procsdf_make_tiny_videos()
+{
+	VideoDialog::makeTinyVideos();
 }
 
 EMSCRIPTEN_KEEPALIVE const char* procsdf_status()

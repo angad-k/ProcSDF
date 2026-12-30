@@ -16,8 +16,10 @@
 #include "Common/ProjectSaver.h"
 #include "Common/Timeline.h"
 #include "GUI/Dialogs.h"
+#include "GUI/Field.h"
 #include "GUI/Inspector.h"
 #include "GUI/ItemFinder.h"
+#include "GUI/MotionCard.h"
 #include "GUI/NodeEditor.h"
 #include "GUI/PictureView.h"
 #include "GUI/PlayBar.h"
@@ -221,7 +223,7 @@ void GUI::handleShortcuts()
 	{
 		return;
 	}
-	if (ImGui::IsKeyPressed(ImGuiKey_Escape, false) && !l_editor->cancel())
+	if (ImGui::IsKeyPressed(ImGuiKey_Escape, false) && !field::isDragging() && !MotionCard::close() && !l_editor->cancel())
 	{
 		m_isEditorHidden = false;
 	}

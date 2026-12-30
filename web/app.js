@@ -1,6 +1,7 @@
 // Everything around the app that a browser does better than ImGui: loading, links, files, touch and messages.
 // The functions with procsdf in their names are in ProcSDF/Common/WebInterface.cpp.
 import createProcSDF from './procsdf.js';
+import * as video from './video.js';
 
 // Longer links get cut off by some chat and mail apps.
 const LINK_LIMIT = 2000;
@@ -250,7 +251,7 @@ async function start() {
   });
 
   app = await createProcSDF({
-    canvas, askForFile, downloadFile, showShareDialog, storeText, loadText, hasLink, hideLoadingScreen: hideCover,
+    canvas, askForFile, downloadFile, showShareDialog, storeText, loadText, hasLink, video, hideLoadingScreen: hideCover,
   });
 
   addViewerScenes();

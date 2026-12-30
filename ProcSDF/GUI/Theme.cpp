@@ -583,7 +583,7 @@ bool theme::menuItem(const char* p_icon, const std::string& p_label, const std::
 	return l_isPressed;
 }
 
-bool theme::beginDialog(const std::string& p_title, float p_width)
+bool theme::beginDialog(const std::string& p_title, float p_width, bool p_canClose)
 {
 	const ImVec2 l_screen = ImGui::GetIO().DisplaySize;
 	ImGui::SetNextWindowPos(l_screen * 0.5f, ImGuiCond_Always, ImVec2(0.5f, 0.5f));
@@ -600,9 +600,13 @@ bool theme::beginDialog(const std::string& p_title, float p_width)
 	ImGui::AlignTextToFramePadding();
 	ImGui::TextUnformatted(p_title.substr(0, p_title.find("##")).c_str());
 	popFont();
+	if (!p_canClose)
+	{
+		return true;
+	}
 	ImGui::SameLine(ImGui::GetWindowContentRegionMax().x - ROW_SIZE);
 	const bool l_isClickedOutside = ImGui::IsMouseClicked(ImGuiMouseButton_Left) && !ImGui::IsWindowHovered(ImGuiHoveredFlags_RootAndChildWindows) && !ImGui::IsWindowAppearing();
-	if (iconButton(ICON_X, "Close") || l_isClickedOutside || ImGui::IsKeyPressed(ImGuiKey_Escape))
+	if (iconButton(ICON_X, "Close") || l_isClickedOutside || (ImGui::IsKeyPressed(ImGuiKey_Escape) && !ImGui::GetIO().WantTextInput))
 	{
 		ImGui::CloseCurrentPopup();
 	}
