@@ -87,7 +87,7 @@ static void move(Number& p_number, Motion::Kind p_kind, float p_from, float p_to
 	p_number.m_motion.m_offset = p_offset;
 }
 
-// Puts a scene together. Sizes are chosen so that everything fits around a point that is 1 above the ground.
+// Puts a scene together, on a ground that is at height 0.
 class Builder
 {
 private:
@@ -197,8 +197,9 @@ public:
 		return m_palette.m_isNight;
 	}
 
-	// Gives it light and a ground, places the nodes and opens it.
-	void open(float p_distance, float p_pitch = 14.0f)
+	// Gives it light and a ground, places the nodes and opens it. The camera looks at a point at some height, and shows
+	// everything that isn't further from there than the size.
+	void open(float p_size, float p_height, float p_pitch = 14.0f)
 	{
 		setColor(m_scene->getSetting("sky", "top"), m_palette.m_skyTop);
 		setColor(m_scene->getSetting("sky", "bottom"), m_palette.m_skyBottom);
@@ -207,23 +208,27 @@ public:
 		setSetting("sun", "height", between(28.0f, 58.0f));
 		if (m_palette.m_isNight)
 		{
-			m_scene->getSetting("sun", "strength").m_numbers[0].m_value *= 0.35f;
+			setSetting("sun", "strength", 0.75f);
+			setSetting("sky", "strength", 1.8f);
 		}
 		setSetting("ground", "show", 1.0f);
 		setSetting("ground", "height", 0.0f);
 		setSetting("ground", "shine", isLucky(0.5f) ? between(0.1f, 0.4f) : 0.0f);
 		setColor(m_scene->getSetting("ground", "color"), m_palette.m_ground);
 
+		const float FOCAL_LENGTH = 2.0f;
+		setSetting("camera", "focal", FOCAL_LENGTH);
 		Camera& l_camera = m_scene->m_camera;
-		l_camera.m_distance = p_distance;
+		// The ground and the light around it need some room too.
+		l_camera.m_distance = 1.35f * p_size * FOCAL_LENGTH;
 		l_camera.m_yaw = between(-25.0f, 25.0f);
 		l_camera.m_pitch = p_pitch;
 		float l_rotation[9];
 		l_camera.getRotation(l_rotation);
-		const float l_target[3] = { 0.0f, 1.0f, 0.0f };
+		const float l_target[3] = { 0.0f, p_height, 0.0f };
 		for (int i = 0; i < 3; i++)
 		{
-			l_camera.m_origin[i] = l_target[i] + l_rotation[6 + i] * p_distance;
+			l_camera.m_origin[i] = l_target[i] + l_rotation[6 + i] * l_camera.m_distance;
 		}
 		m_scene->arrangeNodes();
 		Timeline::setLength(between(5.0f, 9.0f));
@@ -255,7 +260,7 @@ static void makeBlobs(Builder& p_builder)
 	{
 		p_builder.show(l_addBall(between(0.2f, 0.42f), 1.7f), p_builder.addMaterial(isLucky(0.75f) ? "Shiny" : "Metal"));
 	}
-	p_builder.open(6.5f);
+	p_builder.open(1.9f, 1.05f);
 }
 
 // Rings that turn around each other, with something in the middle.
@@ -270,13 +275,8 @@ static void makeGyroscope(Builder& p_builder)
 		p_builder.show(p_builder.moveTo(l_turned, 0.0f, 1.55f, 0.0f), p_builder.addMaterial(isLucky(0.5f) ? "Metal" : "Shiny"));
 	}
 	Node* l_core = Builder::set(p_builder.add("Sphere"), "radius", 0.38f);
-	Material* l_material = p_builder.addMaterial(p_builder.isNight() || isLucky(0.4f) ? "Light" : "Shiny");
-	if (l_material->is(MaterialKind::LIGHT))
-	{
-		findParameter(l_material->m_parameters, "energy")->m_numbers[0].m_value = 4.0f;
-	}
-	p_builder.show(p_builder.moveTo(l_core, 0.0f, 1.55f, 0.0f), l_material);
-	p_builder.open(6.2f, 10.0f);
+	p_builder.show(p_builder.moveTo(l_core, 0.0f, 1.55f, 0.0f), p_builder.addMaterial(p_builder.isNight() || isLucky(0.4f) ? "Light" : "Shiny"));
+	p_builder.open(0.65f + 0.28f * (l_count - 1) + 0.15f, 1.5f, 10.0f);
 }
 
 // A cube with balls cut out of its sides, so that you can see what is inside.
@@ -293,7 +293,7 @@ static void makeCarvedCube(Builder& p_builder)
 	Node* l_core = Builder::set(p_builder.add("Sphere"), "radius", l_size * 0.3f);
 	move(Builder::get(l_core, "radius"), Motion::Kind::SWING, l_size * 0.22f, l_size * 0.36f, 2);
 	p_builder.show(p_builder.moveTo(l_core, 0.0f, l_height, 0.0f), p_builder.addMaterial(p_builder.isNight() ? "Light" : isLucky(0.5f) ? "Dielectric" : "Shiny"));
-	p_builder.open(5.6f, 18.0f);
+	p_builder.open(l_size, l_height, 18.0f);
 }
 
 // Layers like the ones of an onion, cut open.
@@ -310,7 +310,7 @@ static void makeLayers(Builder& p_builder)
 		Node* l_open = i == l_count - 1 ? l_ball : p_builder.add("Subtraction", { l_ball, p_builder.moveTo(l_cut, 1.5f - l_step, 1.5f - l_step, 1.5f - l_step) });
 		p_builder.show(p_builder.moveTo(p_builder.turn(l_open, 'Y', -20.0f), 0.0f, 1.2f, 0.0f), p_builder.addMaterial(isLucky(0.8f) ? "Shiny" : "Diffuse"));
 	}
-	p_builder.open(5.6f, 24.0f);
+	p_builder.open(1.35f, 1.15f, 24.0f);
 }
 
 // A planet with rings and a few moons.
@@ -330,7 +330,7 @@ static void makePlanet(Builder& p_builder)
 		Node* l_orbit = p_builder.spin(p_builder.moveTo(l_moon, 1.5f + 0.25f * i, 0.0f, 0.0f), 'Y', between(1, 2), between(0.0f, 1.0f));
 		p_builder.show(p_builder.moveTo(p_builder.turn(l_orbit, 'Z', l_tilt * between(-1.0f, 1.0f)), 0.0f, l_height, 0.0f), p_builder.addMaterial(p_builder.isNight() ? "Light" : "Shiny"));
 	}
-	p_builder.open(7.0f, 12.0f);
+	p_builder.open(2.0f, 1.5f, 12.0f);
 }
 
 // Different shapes on top of each other.
@@ -354,7 +354,7 @@ static void makeTotem(Builder& p_builder)
 		p_builder.show(p_builder.moveTo(p_builder.spin(l_shape, 'Y', between(1, 2)), 0.0f, l_height + l_half, 0.0f), p_builder.addAnyMaterial());
 		l_height += 2.0f * l_half + 0.03f;
 	}
-	p_builder.open(5.0f + 0.7f * l_count, 12.0f);
+	p_builder.open(0.5f * l_height + 0.35f, 0.5f * l_height, 12.0f);
 }
 
 void Surprise::makeScene()
