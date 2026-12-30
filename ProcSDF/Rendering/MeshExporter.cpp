@@ -243,6 +243,13 @@ void MeshExporter::update()
 		return;
 	}
 	GUI::getSingleton()->keepAwake();
+	if (m_framebuffer != 0)
+	{
+		// Reading waits until everything that was drawn before is done, so that nobody takes it for a part of our work.
+		float l_pixel[4];
+		glBindFramebuffer(GL_FRAMEBUFFER, m_framebuffer);
+		glReadPixels(0, 0, 1, 1, GL_RGBA, m_canDrawFloats ? GL_FLOAT : GL_UNSIGNED_BYTE, l_pixel);
+	}
 	const double l_end = glfwGetTime() + FRAME_TIME;
 	const Stage l_first = m_stage;
 	do

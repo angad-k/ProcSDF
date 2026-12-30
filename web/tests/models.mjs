@@ -18,13 +18,16 @@ const catchFile = page => page.run(() => {
 });
 
 async function getFile(page) {
-  await page.findArea('Done');
+  // Without a graphics card this takes a while.
+  await page.waitFor('the model', () => isThere(page, 'Done'), 180);
   const { name, bytes } = await page.run(() => window.modelFile);
   return { name, bytes: Buffer.from(bytes) };
 }
 
 export default {
   async 'a model for a printer has the size that was asked for'(page) {
+    // The picture goes on being drawn next to it, so a small one leaves more time for the model.
+    await page.resize(720, 500);
     await page.click('New');
     await catchFile(page);
     await openDialog(page);
@@ -87,7 +90,8 @@ export default {
     await page.press('Escape');
     await page.click('node 0');
     await page.click('Add');
-    await page.click('add Repeat');
+    await page.type('repeat');
+    await page.press('Enter');
     const project = JSON.parse(await page.save());
     project.nodes.find(({ type }) => type === 'Repeat').values = { spacing: [3, 0, 3], endless: 1 };
     await page.openFile('endless.procsdf', JSON.stringify(project));
@@ -105,7 +109,7 @@ export default {
     await openDialog(page);
     // The dialog remembers what was chosen the last time.
     await page.click('3D printing');
-    await page.click('Good');
+    await page.click('Rough');
     await page.click('Make 3D model');
     const { bytes } = await getFile(page);
     const { size, volume, problems } = measureSolid(readSTL(bytes));

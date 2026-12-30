@@ -38,6 +38,7 @@ enum class Step
 };
 static Step s_step = Step::CHOOSING;
 static bool s_mustOpen = false;
+static bool s_isOpen = false;
 static MeshSettings s_settings;
 // What the exporter said in the end.
 static std::string s_message;
@@ -45,6 +46,11 @@ static std::string s_message;
 void MeshDialog::open()
 {
 	s_mustOpen = true;
+}
+
+bool MeshDialog::isWorking()
+{
+	return s_isOpen && s_step == Step::WORKING;
 }
 
 static void drawText(const std::string& p_text, ImU32 p_color = theme::QUIET)
@@ -245,7 +251,8 @@ void MeshDialog::draw()
 		ImGui::OpenPopup(TITLE);
 	}
 	const bool l_isFinished = s_step == Step::WORKING && !MeshExporter::getSingleton()->isBusy();
-	if (!theme::beginDialog(TITLE))
+	s_isOpen = theme::beginDialog(TITLE);
+	if (!s_isOpen)
 	{
 		if (l_isFinished)
 		{
