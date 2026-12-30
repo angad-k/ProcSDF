@@ -36,6 +36,7 @@ add_executable(ProcSDF
 	ProcSDF/Rendering/Camera.cpp
 	ProcSDF/Rendering/Renderer.cpp
 	ProcSDF/Rendering/ShaderGenerator.cpp
+	ProcSDF/Rendering/TextAtlas.cpp
 	ProcSDF/Scene/Material.cpp
 	ProcSDF/Scene/Node.cpp
 	ProcSDF/Scene/NodeType.cpp

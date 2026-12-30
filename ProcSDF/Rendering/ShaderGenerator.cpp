@@ -176,6 +176,10 @@ std::string ShaderGenerator::generateInput(size_t p_input, const Node* p_source,
 std::string ShaderGenerator::generateCall(const Node* p_node, std::string p_arguments)
 {
 	m_usedNodes.insert(p_node);
+	if (p_node->m_type->m_hasText)
+	{
+		p_arguments += ", " + p_node->getTextUniformName();
+	}
 	for (const Parameter& l_parameter : p_node->m_parameters)
 	{
 		const std::string l_uniform = p_node->getUniformName(l_parameter);

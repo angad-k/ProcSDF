@@ -8,6 +8,7 @@
 #include "Common/Timeline.h"
 #include "GUI/GUI.h"
 #include "Rendering/ShaderGenerator.h"
+#include "Rendering/TextAtlas.h"
 #include "Scene/Scene.h"
 
 #ifndef GL_COMPLETION_STATUS_KHR
@@ -328,6 +329,7 @@ void Renderer::draw(int p_width, int p_height)
 	}
 
 	glUseProgram(m_program);
+	TextAtlas::getSingleton()->bind(m_program);
 	glBindVertexArray(m_VAO);
 	glDisable(GL_DEPTH_TEST);
 	glDisable(GL_CULL_FACE);
@@ -508,6 +510,7 @@ void Renderer::resize(int p_width, int p_height)
 
 void Renderer::uploadUniforms()
 {
+	m_mustRestart |= TextAtlas::getSingleton()->update();
 	const Scene* l_scene = Scene::getSingleton();
 	const auto l_upload = [&](const std::vector<Uniform>& p_uniforms) {
 		for (const Uniform& l_uniform : p_uniforms)

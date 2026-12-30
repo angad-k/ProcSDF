@@ -43,6 +43,12 @@ static std::vector<NodeTypePointer> makeNodeTypes()
 		Parameter::number("radius", "Radius", 1.0f).describe("Below 0 it becomes a spindle, if the tube is thick enough."),
 		Parameter::number("tube", "Tube radius", 0.3f, 0.0f, 1000.0f),
 	}, "ring donut");
+	l_add("Text", "3D text", NodeKind::SHAPE, "Shapes", "Solid letters. Type whatever you like.", {}, {
+		Parameter::number("size", "Size", 0.8f, 0.0f, 100.0f).describe("How tall the capital letters are."),
+		Parameter::number("depth", "Depth", 0.3f, 0.0f, 100.0f),
+		Parameter::number("corner", "Roundness", 0.03f, 0.0f, 10.0f).describe("How much of the edges is rounded off."),
+	}, "letters word name font write type");
+	std::const_pointer_cast<NodeType>(l_types.back())->m_hasText = true;
 
 	l_add("Union", "Union", NodeKind::OPERATION, "Combine", "Both shapes together.", { "First", "Second" }, { l_blend }, "add join merge melt smooth");
 	l_add("Subtraction", "Subtraction", NodeKind::OPERATION, "Combine", "The first shape, with the second one cut out of it.", { "Shape", "Cut out" }, { l_blend }, "cut minus hole difference");
