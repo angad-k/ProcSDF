@@ -3,6 +3,7 @@
 #include <cstdlib>
 #include <emscripten/emscripten.h>
 #include <json/json.h>
+#include "ImGUI/imgui_internal.h"
 #include "Common/Examples.h"
 #include "Common/History.h"
 #include "Common/os.h"
@@ -12,6 +13,7 @@
 #include "GUI/GUI.h"
 #include "GUI/Inspector.h"
 #include "GUI/ItemFinder.h"
+#include "GUI/Theme.h"
 #include "Rendering/Renderer.h"
 #include "Rendering/ShaderGenerator.h"
 #include "Scene/Scene.h"
@@ -28,6 +30,14 @@ EM_JS(void, showShareDialog, (const char* p_packedScene), {
 });
 EM_JS(void, openTab, (const char* p_address), {
 	window.open(UTF8ToString(p_address), '_blank', 'noopener');
+});
+EM_JS(int, loadPicture, (const char* p_path), {
+	const picture = Module['getPicture'](UTF8ToString(p_path));
+	if (picture) {
+		GLctx.texImage2D(GLctx.TEXTURE_2D, 0, GLctx.RGBA, GLctx.RGBA, GLctx.UNSIGNED_BYTE, picture);
+		picture.close();
+	}
+	return picture ? 1 : 0;
 });
 EM_JS(void, hideLoadingScreen, (), {
 	Module['hideLoadingScreen']();
@@ -64,6 +74,11 @@ void OS::shareScene(const std::string& p_packedScene)
 void OS::openLink(const std::string& p_address)
 {
 	openTab(p_address.c_str());
+}
+
+bool OS::loadPicture(const std::string& p_path)
+{
+	return ::loadPicture(p_path.c_str());
 }
 
 void OS::onReady()
@@ -176,6 +191,11 @@ EMSCRIPTEN_KEEPALIVE const char* procsdf_example_name(int p_index)
 	return getExamples().at(p_index).m_name;
 }
 
+EMSCRIPTEN_KEEPALIVE const char* procsdf_example_file(int p_index)
+{
+	return getExamples().at(p_index).m_file;
+}
+
 EMSCRIPTEN_KEEPALIVE int procsdf_open_example(int p_index)
 {
 	GUI::getSingleton()->keepAwake();
@@ -192,6 +212,23 @@ EMSCRIPTEN_KEEPALIVE void procsdf_surprise()
 EMSCRIPTEN_KEEPALIVE void procsdf_set_scene_only(int p_isSceneOnly)
 {
 	GUI::getSingleton()->setSceneOnly(p_isSceneOnly);
+	GUI::getSingleton()->keepAwake();
+}
+
+EMSCRIPTEN_KEEPALIVE void procsdf_set_playing(int p_isPlaying)
+{
+	Timeline::setPlaying(p_isPlaying);
+	GUI::getSingleton()->keepAwake();
+}
+
+// For people who don't want things to move by themselves. They can still press play.
+EMSCRIPTEN_KEEPALIVE void procsdf_set_animated(int p_isAnimated)
+{
+	theme::setAnimated(p_isAnimated);
+	if (!p_isAnimated)
+	{
+		Timeline::setPlaying(false);
+	}
 	GUI::getSingleton()->keepAwake();
 }
 
@@ -232,12 +269,15 @@ EMSCRIPTEN_KEEPALIVE const char* procsdf_status()
 	l_status["progress"] = l_renderer->getProgress();
 	l_status["samples"] = l_renderer->getSampleCount();
 	l_status["moment"] = Timeline::getMoment();
+	l_status["hasMotion"] = Scene::getSingleton()->hasMotion();
 	l_status["isPlaying"] = Timeline::isPlaying();
 	l_status["isMoving"] = Timeline::isPlaying() && Scene::getSingleton()->hasMotion();
 	l_status["error"] = l_renderer->getShaderError();
 	l_status["warning"] = l_generator->getWarning();
 	l_status["notification"] = l_gui->getNotification();
 	l_status["isNotificationError"] = l_gui->isNotificationError();
+	// Clicks and keys that are still waiting for a frame.
+	l_status["inputs"] = ImGui::GetCurrentContext()->InputEventsQueue.Size;
 	return toPage(Json::writeString(Json::StreamWriterBuilder(), l_status));
 }
 

@@ -22,6 +22,8 @@ static const float MAXIMUM_ZOOM = 2.0f;
 static const float DRAG_THRESHOLD = 4.0f;
 // How far away on the screen a pin attracts a wire.
 static const float ATTRACTION = 32.0f;
+// New nodes don't push the others out of view as long as all of them fit at this size.
+static const float SMALLEST_OVERVIEW = 0.45f;
 
 NodeEditor* NodeEditor::s_nodeEditor = nullptr;
 
@@ -162,7 +164,7 @@ void NodeEditor::panAtEdges()
 void NodeEditor::reveal(const std::vector<int>& p_IDs)
 {
 	const View l_all = getFittingView(getAllIDs());
-	if (m_isFitted && l_all.m_zoom > 0.6f)
+	if (m_isFitted && l_all.m_zoom > SMALLEST_OVERVIEW)
 	{
 		m_targetView = l_all;
 		return;
@@ -1242,11 +1244,13 @@ void NodeEditor::drawControls()
 	}
 	theme::tooltip("Everything you can add. A right click opens this too.");
 	const std::string l_hint = getHint();
-	const float l_hintStart = ImGui::GetItemRectMax().x + 14.0f;
-	if (!l_hint.empty() && l_hintStart + theme::getTextSize(l_hint, 16.0f).x + 14.0f < m_corner.x + m_size.x)
+	const ImVec2 l_hintSize = theme::getTextSize(l_hint, 16.0f), l_hintCorner(ImGui::GetItemRectMax().x + 16.0f, m_corner.y + 14.0f + (theme::ROW_SIZE - 16.0f) * 0.5f);
+	if (!l_hint.empty() && l_hintCorner.x + l_hintSize.x + 16.0f < m_corner.x + m_size.x)
 	{
 		const float l_opacity = theme::animate(ImGui::GetID(l_hint.c_str()), 1.0f, 0.0f, 10.0f);
-		theme::drawText(ImGui::GetWindowDrawList(), ImVec2(l_hintStart, m_corner.y + 14.0f + (theme::ROW_SIZE - 16.0f) * 0.5f), theme::fade(theme::QUIET, l_opacity), l_hint, 16.0f);
+		// There can be nodes behind it.
+		ImGui::GetWindowDrawList()->AddRectFilled(l_hintCorner - ImVec2(8.0f, 4.0f), l_hintCorner + l_hintSize + ImVec2(8.0f, 5.0f), ImGui::GetColorU32(theme::fade(theme::CANVAS, 0.85f * l_opacity)), 10.0f);
+		theme::drawText(ImGui::GetWindowDrawList(), l_hintCorner, theme::fade(theme::QUIET, l_opacity), l_hint, 16.0f);
 	}
 
 	const float l_size = 30.0f;

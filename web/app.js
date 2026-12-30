@@ -10,11 +10,14 @@ const canvas = element('canvas');
 const cover = element('cover');
 let app;
 
-function showCover(message, button, onClick) {
+// For when something went wrong. While it loads, the cover is there by itself.
+function showCover(title, message, button, onClick) {
+  element('cover-title').textContent = title;
   element('cover-message').textContent = message;
   element('cover-button').textContent = button ?? '';
   element('cover-button').hidden = !button;
   element('cover-button').onclick = onClick;
+  cover.classList.add('still');
   cover.classList.remove('leaving');
   cover.hidden = false;
 }
@@ -69,15 +72,42 @@ function downloadFile(name, content) {
   setTimeout(() => URL.revokeObjectURL(link.href), 60000);
 }
 
-addEventListener('dragover', event => event.preventDefault());
+addEventListener('dragover', event => {
+  event.preventDefault();
+  element('drop-hint').hidden = !event.dataTransfer.types.includes('Files');
+});
+addEventListener('dragleave', event => {
+  // It is also called between the parts of the page. Only outside of it there is nothing that the mouse goes to.
+  element('drop-hint').hidden ||= !event.relatedTarget;
+});
 addEventListener('drop', async event => {
   event.preventDefault();
+  element('drop-hint').hidden = true;
   const file = event.dataTransfer.files[0];
   if (file && app) {
     const content = await file.text();
     withTexts([file.name, content], app._procsdf_file_dropped);
   }
 });
+
+// Pictures. The app asks for one in every frame until it gets it, so that the page doesn't load what nobody looks at.
+
+const pictures = new Map();
+const getPictureAddress = path => new URL(path, import.meta.url).href;
+
+async function loadPicture(path) {
+  const response = await fetch(getPictureAddress(path));
+  pictures.set(path, await createImageBitmap(await response.blob()));
+  app._procsdf_wake_up();
+}
+
+function getPicture(path) {
+  if (!pictures.has(path)) {
+    pictures.set(path, null);
+    loadPicture(path).catch(error => console.info(`${path} didn't load:`, error.message));
+  }
+  return pictures.get(path);
+}
 
 // What the app keeps for the next time. Browsers can be out of room for it or not allow it.
 
@@ -109,25 +139,44 @@ function showShareDialog(packedScene) {
     ? `This is a big scene, so its link has ${link.length.toLocaleString()} characters. Some apps cut off links that long. A file always works: people can drag it onto this page to open it.`
     : 'Anyone who opens this link gets their own copy of the scene.';
   element('share-link').value = link;
-  element('share-copy').textContent = 'Copy link';
-  element('share-copy').classList.toggle('recommended', !isLong);
-  element('share-download').classList.toggle('recommended', isLong);
+  setCopyButton('copy', 'Copy link');
+  element('share-copy').classList.toggle('primary', !isLong);
+  element('share-download').classList.toggle('primary', isLong);
   element('share').showModal();
   element(isLong ? 'share-download' : 'share-copy').focus();
+}
+
+function setIcon(button, name) {
+  const use = button.querySelector('use');
+  if (use.getAttribute('href') !== `#icon-${name}`) {
+    use.setAttribute('href', `#icon-${name}`);
+  }
+}
+
+function setCopyButton(icon, text) {
+  setIcon(element('share-copy'), icon);
+  element('share-copy').lastChild.textContent = text;
 }
 
 element('share-copy').onclick = async () => {
   try {
     await navigator.clipboard.writeText(element('share-link').value);
-    element('share-copy').textContent = 'Copied';
+    setCopyButton('check', 'Copied');
   } catch {
     element('share-link').select();
-    element('share-copy').textContent = 'Press Ctrl+C to copy';
+    setCopyButton('copy', `Press ${/Mac/.test(navigator.platform) ? 'Cmd' : 'Ctrl'}+C to copy`);
   }
 };
 element('share-link').onfocus = event => event.target.select();
 element('share-download').onclick = () => downloadFile('scene.procsdf', app.UTF8ToString(app._procsdf_save()));
 element('share-close').onclick = () => element('share').close();
+element('share').onclick = event => {
+  // Next to the card it is the dialog itself that gets the click.
+  const { left, right, top, bottom } = element('share').getBoundingClientRect();
+  if (event.target === element('share') && (event.clientX < left || event.clientX > right || event.clientY < top || event.clientY > bottom)) {
+    element('share').close();
+  }
+};
 element('viewer-share').onclick = async () => {
   const packedScene = app.UTF8ToString(app._procsdf_pack());
   const url = makeLink(packedScene);
@@ -170,32 +219,70 @@ async function openSceneInLink() {
 // Phones get the picture without the editor, which needs a mouse and a big screen.
 
 const smallScreen = matchMedia('(pointer: coarse), (max-width: 700px)');
+// Everything else goes by this, because Chrome doesn't report a change when something has asked smallScreen just before.
+let isViewing = false;
+let knowsGestures = false;
 
+// This also changes how much space the app gets, so the first time is before it starts.
 function updateViewer() {
-  element('viewer').hidden = !smallScreen.matches;
-  app._procsdf_set_scene_only(smallScreen.matches);
+  isViewing = smallScreen.matches;
+  document.body.classList.toggle('viewing', isViewing);
+  app?._procsdf_set_scene_only(isViewing);
 }
 
 function updateViewerStatus() {
-  if (!smallScreen.matches || document.hidden) {
+  if (!isViewing || document.hidden) {
     return;
   }
   const status = getStatus();
-  element('viewer-status').textContent = status.notification || status.error || (status.isCompiling ? 'Compiling…' : '');
+  const text = status.notification || status.error || (status.isCompiling ? 'Getting it ready' : knowsGestures ? '' : 'Drag to turn, pinch to zoom');
+  const message = element('viewer-status');
+  message.classList.toggle('shown', text !== '');
+  message.classList.toggle('error', status.notification ? status.isNotificationError : status.error !== '');
+  // The old text stays while it fades out.
+  if (text && message.textContent !== text) {
+    message.textContent = text;
+  }
+
+  const play = element('viewer-play');
+  play.hidden = !status.hasMotion;
+  play.setAttribute('aria-label', status.isPlaying ? 'Pause' : 'Play');
+  setIcon(play, status.isPlaying ? 'pause' : 'play');
+}
+
+element('viewer-play').onclick = () => {
+  app._procsdf_set_playing(!getStatus().isPlaying);
+  updateViewerStatus();
+};
+
+function markViewerScene(button) {
+  element('viewer-scenes').querySelector('[aria-current]')?.removeAttribute('aria-current');
+  button?.setAttribute('aria-current', 'true');
 }
 
 function addViewerScenes() {
   for (let i = 0; i < app._procsdf_example_count(); i++) {
     const button = document.createElement('button');
-    button.textContent = app.UTF8ToString(app._procsdf_example_name(i));
+    const picture = document.createElement('img');
+    // Hidden ones don't load, so computers leave these out.
+    picture.loading = 'lazy';
+    picture.alt = '';
+    picture.src = getPictureAddress(`examples/${app.UTF8ToString(app._procsdf_example_file(i))}.jpg`);
+    const name = document.createElement('span');
+    name.textContent = app.UTF8ToString(app._procsdf_example_name(i));
+    button.append(picture, name);
     button.onclick = () => {
       app._procsdf_open_example(i);
-      element('viewer-scenes').querySelector('[aria-current]')?.removeAttribute('aria-current');
-      button.setAttribute('aria-current', 'true');
+      markViewerScene(button);
     };
     element('viewer-scenes').append(button);
   }
 }
+
+element('viewer-surprise').onclick = () => {
+  app._procsdf_surprise();
+  markViewerScene(null);
+};
 
 const fingers = new Map();
 
@@ -223,6 +310,7 @@ const gestures = element('gestures');
 gestures.onpointerdown = event => {
   gestures.setPointerCapture(event.pointerId);
   fingers.set(event.pointerId, { x: event.clientX, y: event.clientY });
+  knowsGestures = true;
 };
 gestures.onpointermove = moveFinger;
 gestures.onpointerup = event => fingers.delete(event.pointerId);
@@ -230,6 +318,9 @@ gestures.onpointercancel = event => fingers.delete(event.pointerId);
 gestures.onwheel = event => app._procsdf_move_camera(0, 0, 0, 0, 1.001 ** event.deltaY);
 
 // Start
+
+// People can tell their computer that they don't want things to move by themselves.
+const lessMotion = matchMedia('(prefers-reduced-motion: reduce)');
 
 async function start() {
   // The app asks for the context again and gets this one, with settings that it can't choose itself.
@@ -241,21 +332,25 @@ async function start() {
     powerPreference: 'high-performance',
   });
   if (!context) {
-    showCover('ProcSDF draws with WebGL 2, and this browser doesn\'t offer it. An up-to-date browser with hardware acceleration turned on should work.');
+    showCover('This browser can\'t draw 3D here', 'ProcSDF needs WebGL 2, which the newest versions of all big browsers have. If yours is up to date, turn on hardware acceleration in its settings.');
     return;
   }
   canvas.oncontextmenu = event => event.preventDefault();
   canvas.addEventListener('webglcontextlost', () => {
-    showCover('Your graphics card stopped working on this page. The scene may be too much for it.', 'Reload', () => location.reload());
+    showCover('The graphics card stopped', 'This scene may be too much for it. Reloading the page usually helps.', 'Reload', () => location.reload());
   });
 
+  updateViewer();
   app = await createProcSDF({
-    canvas, askForFile, downloadFile, showShareDialog, storeText, loadText, hasLink, hideLoadingScreen: hideCover,
+    canvas, askForFile, downloadFile, showShareDialog, getPicture, storeText, loadText, hasLink, hideLoadingScreen: hideCover,
   });
 
   addViewerScenes();
   updateViewer();
   smallScreen.addEventListener('change', updateViewer);
+  const updateAnimated = () => app._procsdf_set_animated(!lessMotion.matches);
+  updateAnimated();
+  lessMotion.addEventListener('change', updateAnimated);
   setInterval(updateViewerStatus, 250);
   document.addEventListener('visibilitychange', () => {
     app._procsdf_autosave();
@@ -273,5 +368,5 @@ async function start() {
 
 start().catch(error => {
   console.error(error);
-  showCover('ProcSDF couldn\'t start. Reloading the page might help.', 'Reload', () => location.reload());
+  showCover('ProcSDF couldn\'t start', 'Reloading the page might help.', 'Reload', () => location.reload());
 });

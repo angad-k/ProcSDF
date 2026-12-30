@@ -12,6 +12,7 @@
 #include "GUI/GUI.h"
 #include "Rendering/Lamp.h"
 #include "Rendering/ShaderGenerator.h"
+#include "Scene/Extent.h"
 #include "Scene/Scene.h"
 
 #ifndef GL_COMPLETION_STATUS_KHR
@@ -31,7 +32,7 @@ Renderer* Renderer::s_renderer = nullptr;
 
 // How long nothing has to change before the picture gets its full resolution.
 static const double SETTLE_TIME = 0.15;
-static const double MINIMUM_BUDGET = 10000.0;
+static const double MINIMUM_BUDGET = 1500.0;
 static const double STARTING_BUDGET = 100000.0;
 // How many shaders to keep.
 static const size_t PROGRAM_LIMIT = 12;
@@ -330,7 +331,9 @@ void Renderer::updateBudget(double p_now)
 			// Drawing less doesn't help, so something else makes the frames this slow.
 			m_idleFrameTime = std::min(l_frameTime, 0.1);
 		}
-		l_pixels *= 0.7;
+		// Machines without a graphics card need to get to a fraction of the first guess before anything works well.
+		m_slowFrames = l_frameTime > 5.0 * m_idleFrameTime ? m_slowFrames + 1 : 0;
+		l_pixels *= m_slowFrames > 1 ? 0.3 : 0.7;
 		m_framesToWait = 6;
 	}
 	else if (m_framesToWait > 0)
@@ -483,7 +486,7 @@ void Renderer::drawRows(const Target& p_target, float p_scale, int p_rows)
 void Renderer::drawPreview()
 {
 	const float l_affordable = (float)std::sqrt(m_previewBudget.m_pixels / (m_width * m_height));
-	m_scale = std::min(std::max(std::floor(l_affordable * 16.0f) / 16.0f, 0.25f), 1.0f);
+	m_scale = std::min(std::max(std::floor(l_affordable * 16.0f) / 16.0f, 0.0625f), 1.0f);
 	drawRows(m_preview, m_scale, m_height);
 	m_row = 0;
 	m_usedBudget = &m_previewBudget;
@@ -656,6 +659,7 @@ void Renderer::uploadUniforms()
 			setUniform(l_uniform.m_name, l_uniform.m_values, l_uniform.m_size);
 		}
 	};
+	const ExtentMemory l_memory;
 	for (const Node* l_node : l_scene->m_nodes)
 	{
 		l_upload(l_node->getUniforms());

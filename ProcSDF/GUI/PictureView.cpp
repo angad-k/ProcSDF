@@ -180,7 +180,7 @@ static void drawButtons(const ImRect& p_picture)
 	GUI* l_gui = GUI::getSingleton();
 	ImVec2 l_corner(p_picture.Max.x - MARGIN - BUTTON_SIZE, p_picture.Min.y + MARGIN);
 	const bool l_isHidden = l_gui->isEditorHidden();
-	if (drawButton(l_corner, l_isHidden ? ICON_X : ICON_FRAME_CORNERS, l_isHidden ? "Back to the editor##Hide the editor" : "Hide the editor", l_isHidden ? "Esc" : ""))
+	if (drawButton(l_corner, l_isHidden ? ICON_X : ICON_ARROWS_OUT, l_isHidden ? "Back to the editor##Hide the editor" : "Hide the editor", l_isHidden ? "Esc" : ""))
 	{
 		l_gui->setEditorHidden(!l_isHidden);
 	}
@@ -350,10 +350,11 @@ void PictureView::draw(const ImVec2& p_size, float p_pixelScale, float p_roundin
 		Handles::getSingleton()->letGo();
 	}
 
-	if (!GUI::getSingleton()->isSceneOnly())
+	// Phones have buttons and messages of their own.
+	if (!l_gui->isSceneOnly())
 	{
 		drawProgress(l_rect);
 		drawButtons(l_rect);
+		drawMessages(l_rect);
 	}
-	drawMessages(l_rect);
 }

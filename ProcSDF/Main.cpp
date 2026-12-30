@@ -35,7 +35,7 @@ static void drawFrame()
 	GUI* l_gui = GUI::getSingleton();
 	l_gui->setupFrame();
 	History::getSingleton()->update();
-	if (Scene::getSingleton()->takeChange())
+	if (Scene::getSingleton()->takeChange() || ShaderGenerator::getSingleton()->isOutdated())
 	{
 		ShaderGenerator::getSingleton()->generate();
 		Renderer::getSingleton()->setShader(ShaderGenerator::getSingleton()->getShader());

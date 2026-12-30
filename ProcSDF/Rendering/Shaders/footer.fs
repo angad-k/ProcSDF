@@ -269,6 +269,7 @@ vec3 get_light(in vec3 origin, in vec3 direction)
                     spread = max(spread, blur);
                 }
 
+)"" /* Visual Studio takes at most 16380 bytes in one piece. */ R""(
                 vec3 ambient = get_sky_light(facing);
                 vec2 chance = get_random_pair();
                 vec3 facet = facing;

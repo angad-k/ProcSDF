@@ -4,7 +4,9 @@
 #include <cstdlib>
 #include <sstream>
 #include "Common/gl.h"
+#include "Common/Timeline.h"
 #include "Rendering/Lamp.h"
+#include "Scene/Extent.h"
 #include "Scene/Scene.h"
 
 static const std::string SHADER_COLORS =
@@ -60,6 +62,8 @@ void ShaderGenerator::generate()
 	m_objectIDs.clear();
 	m_customNames.clear();
 
+	measureEfforts();
+	const ExtentMemory l_memory;
 	for (const Node* l_node : Scene::getSingleton()->m_nodes)
 	{
 		if (l_node->is(NodeKind::OBJECT) && generateNodeFunction(l_node, "object_" + std::to_string(m_objects.size() + 1)))
@@ -83,6 +87,59 @@ void ShaderGenerator::generate()
 	m_shader = makeShader(SHADER_LIGHT + SHADER_FOOTER);
 }
 
+// Finds out how much the shader has to do for the nodes, now and at every other moment of the loop.
+void ShaderGenerator::measureEfforts()
+{
+	m_efforts.clear();
+	const auto l_measure = [&] {
+		const ExtentMemory l_memory;
+		for (const Node* l_node : Scene::getSingleton()->m_nodes)
+		{
+			const std::array<int, 3> l_effort = getEffort(l_node);
+			std::array<int, 3>& l_most = m_efforts[l_node];
+			for (int i = 0; i < 3; i++)
+			{
+				l_most[i] = std::max(l_most[i], l_effort[i]);
+			}
+		}
+	};
+	l_measure();
+	if (Scene::getSingleton()->hasMotion())
+	{
+		// This is a prime, so that nothing that repeats can hide between the moments.
+		const int l_moments = 97;
+		for (int i = 0; i < l_moments; i++)
+		{
+			const OtherMoment l_moment((float)i / l_moments);
+			l_measure();
+		}
+	}
+}
+
+bool ShaderGenerator::isOutdated() const
+{
+	const ExtentMemory l_memory;
+	const std::vector<Node*>& l_nodes = Scene::getSingleton()->m_nodes;
+	return std::any_of(l_nodes.begin(), l_nodes.end(), [&](const Node* p_node) {
+		const auto l_known = m_efforts.find(p_node);
+		const std::array<int, 3> l_effort = getEffort(p_node);
+		return l_known == m_efforts.end() || l_effort[0] > l_known->second[0] || l_effort[1] > l_known->second[1] || l_effort[2] > l_known->second[2];
+	});
+}
+
+// In how many places the shader looks for the shape that goes into a transform.
+int ShaderGenerator::countPlaces(const Node* p_node) const
+{
+	const std::array<int, 3>& l_effort = m_efforts.at(p_node);
+	return l_effort[0] * l_effort[1] * l_effort[2];
+}
+
+// Whether all that a transform has to do is to move the position.
+bool ShaderGenerator::isMove(const Node* p_node) const
+{
+	return p_node->is(NodeKind::TRANSFORM) && !p_node->m_type->m_changesDistance && countPlaces(p_node) == 1;
+}
+
 // Writes the function for the distance to what a node makes, after the functions which that one needs.
 // Returns false when nothing comes out of the node. Then there is no function either.
 bool ShaderGenerator::generateNodeFunction(const Node* p_node, const std::string& p_functionName)
@@ -97,11 +154,11 @@ bool ShaderGenerator::generateNodeFunction(const Node* p_node, const std::string
 	std::vector<std::string> l_distances;
 	for (size_t i = 0; i < p_node->m_inputs.size(); i++)
 	{
-		// Follow the wire back to the shape or operation that it comes from. Transforms on the way only change where
+		// Follow the wire back to the shape or operation that it comes from. Most transforms on the way only change where
 		// that gets looked up, starting with the last one that gets applied to it.
 		std::vector<const Node*> l_transforms;
 		const Node* l_source = p_node->m_inputs[i];
-		while (l_source && l_source->is(NodeKind::TRANSFORM) && l_source->m_type->m_lookups == 0)
+		while (l_source && isMove(l_source))
 		{
 			l_transforms.push_back(l_source);
 			if (!l_source->m_inputs[0])
@@ -136,10 +193,16 @@ bool ShaderGenerator::generateNodeFunction(const Node* p_node, const std::string
 	{
 		l_result = l_distances[0];
 	}
-	else if (p_node->m_type->m_lookups > 0)
+	else if (p_node->m_type->m_changesDistance || p_node->m_type->m_hasPlaces)
 	{
 		l_body = generateLookups(p_node, l_body);
 		l_result = "closest";
+	}
+	else if (p_node->is(NodeKind::OPERATION) && m_efforts[p_node][0] == 0)
+	{
+		// Nothing melts, and that is a lot shorter.
+		const std::string& l_type = p_node->m_type->m_name;
+		l_result = l_type == "Union" ? "min(distance_0, distance_1)" : l_type == "Subtraction" ? "max(distance_0, -distance_1)" : "max(distance_0, distance_1)";
 	}
 	else
 	{
@@ -177,42 +240,48 @@ std::string ShaderGenerator::generateInput(size_t p_input, const Node* p_source,
 	return l_code + "float distance_" + l_index + " = f_" + p_source->getVariableName() + "(" + l_position + ");\n";
 }
 
-// Some transforms do more than to move the position. They look for the shape in one place after the other and keep the
-// shortest distance. See transforms.fs.
+// Some transforms do more than to move the position: they change the distance, or they look for the shape in one place
+// after the other and keep the shortest distance. See transforms.fs.
 std::string ShaderGenerator::generateLookups(const Node* p_node, const std::string& p_input)
 {
-	m_usedNodes.insert(p_node);
-	const int l_lookups = p_node->m_type->m_lookups;
-	const std::string l_name = "u_" + p_node->getVariableName();
-	std::string l_arguments = l_lookups > 1 ? "start, next" : "position";
-	for (const Uniform& l_uniform : p_node->getUniforms())
+	const std::array<int, 3>& l_places = m_efforts[p_node];
+	const int l_count = countPlaces(p_node);
+	const std::string l_start = l_count > 1 ? "start" : "position";
+	std::string l_code = p_node->m_type->m_changesDistance
+		? "shape_lookup lookup = " + generateCall(p_node, l_start) + ";\nposition = lookup.position;\n"
+		: "position = " + generateCall(p_node, l_start) + ";\n";
+	l_code += p_input;
+	const std::string l_distance = p_node->m_type->m_changesDistance ? "get_lookup_distance(lookup, distance_0)" : "distance_0";
+	if (l_count == 1)
 	{
-		l_arguments += ", " + l_uniform.m_name;
+		return l_code + "float closest = " + l_distance + ";\n";
 	}
-	const std::string l_lookup = "shape_lookup lookup = " + p_node->m_type->m_name + "(" + l_arguments + ");\n";
-	if (l_lookups == 1)
+	// Counts along x first, then along y and then along z.
+	std::string l_place;
+	for (int i = 0, l_step = 1; i < 3; l_step *= l_places[i++])
 	{
-		return l_lookup + "position = lookup.position;\n" + p_input + "float closest = get_lookup_distance(lookup, distance_0);\n";
+		l_place += (i > 0 ? ", uint(i)/" : "uint(i)/") + std::to_string(l_step) + "u%" + std::to_string(l_places[i]) + "u";
 	}
-	// It doesn't look up the shape where its box is too far away already.
-	return "vec3 start = position;\nvec3 next = vec3(0.0);\nfloat closest = 1e20;\n"
+	return "vec3 places = vec3(" + std::to_string(l_places[0]) + ", " + std::to_string(l_places[1]) + ", " + std::to_string(l_places[2]) + ");\n"
+		"vec3 start = position;\nfloat closest = 1e20;\n"
 		// Compilers write out all the rounds of a loop if they can tell how many there are, and u_sample is never below 0.
-		"for(int i = min(u_sample, 0); i < " + std::to_string(l_lookups) + "; i++)\n{\n" + l_lookup
-		+ "bool is_close = get_lookup_distance(lookup, Box(lookup.position - " + l_name + "_center, 2.0*" + l_name + "_reach)) < closest;\n"
-		"if(is_close)\n{\nposition = lookup.position;\n" + p_input + "closest = min(closest, get_lookup_distance(lookup, distance_0));\n}\n"
-		"if(!go_to_next_place(next, " + l_name + "_places, is_close)) break;\n}\n";
+		"for(int i = min(u_sample, 0); i < " + std::to_string(l_count) + "; i++)\n{\nvec3 place = vec3(" + l_place + ");\n"
+		+ l_code + "closest = min(closest, " + l_distance + ");\n}\n";
 }
 
-// The call of the function that a type of node is named after: what goes in first, then its parameters.
+// The call of the function that a type of node is named after: what goes in first, then its numbers.
 std::string ShaderGenerator::generateCall(const Node* p_node, std::string p_arguments)
 {
 	m_usedNodes.insert(p_node);
-	for (const Parameter& l_parameter : p_node->m_parameters)
+	if (p_node->m_type->m_hasPlaces)
 	{
-		const std::string l_uniform = p_node->getUniformName(l_parameter);
+		p_arguments += countPlaces(p_node) == 1 ? ", vec3(0.0), vec3(1.0)" : ", place, places";
+	}
+	for (const Uniform& l_uniform : p_node->getUniforms())
+	{
+		const std::string& l_name = l_uniform.m_name;
 		// Custom nodes have always got their vectors as three separate numbers.
-		p_arguments += ", " + (p_node->m_type->m_isCustom && l_parameter.m_type == Parameter::Type::VECTOR
-			? l_uniform + ".x, " + l_uniform + ".y, " + l_uniform + ".z" : l_uniform);
+		p_arguments += ", " + (p_node->m_type->m_isCustom && l_uniform.m_size == 3 ? l_name + ".x, " + l_name + ".y, " + l_name + ".z" : l_name);
 	}
 	return p_node->m_type->m_name + "(" + p_arguments + ")";
 }
