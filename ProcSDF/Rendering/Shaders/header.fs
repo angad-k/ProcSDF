@@ -46,45 +46,26 @@ float random( vec2  v ) { return to_fraction(hash(floatBitsToUint(v))); }
 float random( vec3  v ) { return to_fraction(hash(floatBitsToUint(v))); }
 float random( vec4  v ) { return to_fraction(hash(floatBitsToUint(v))); }
 
-uint reverse_bits( uint x ) {
-    x = (x << 16u) | (x >> 16u);
-    x = ((x & 0x00FF00FFu) << 8u) | ((x >> 8u) & 0x00FF00FFu);
-    x = ((x & 0x0F0F0F0Fu) << 4u) | ((x >> 4u) & 0x0F0F0F0Fu);
-    x = ((x & 0x33333333u) << 2u) | ((x >> 2u) & 0x33333333u);
-    return ((x & 0x55555555u) << 1u) | ((x >> 1u) & 0x55555555u);
-}
+// Pairs of random numbers for this sample. All samples together spread them evenly, so the picture gets smooth much
+// sooner than by pure chance.
+uniform vec2 u_random_pairs[64];
+int random_pairs_used = 0;
 
-// Only lets a bit depend on the ones below it (Laine and Karras).
-uint scramble( uint x, uint seed ) {
-    x += seed;
-    x ^= x*0x6C50B47Cu;
-    x ^= x*0xB82F1E52u;
-    x ^= x*0xC7AFE638u;
-    return x ^ (x*0x8D22F6E6u);
-}
-
-uint random_pairs_used = 0u;
-
-// The next two random numbers of this sample. All samples of a pixel together spread them evenly, so the picture gets
-// smooth much sooner than by pure chance (Sobol numbers, shuffled and scrambled as described by Brent Burley).
 vec2 get_random_pair()
 {
-    if(u_is_preview)
-    {
-        return vec2(0.5);
-    }
-    uint seed = hash(uvec3(gl_FragCoord.xy, random_pairs_used));
+    // Every pixel shifts them by a different amount (PCG by Mark Jarzynski and Marc Olano).
+    uvec2 x = uvec2(gl_FragCoord.xy) + uint(random_pairs_used)*uvec2(36969u, 18000u);
+    x = x*1664525u + 1013904223u;
+    x.x += x.y*1664525u;
+    x.y += x.x*1664525u;
+    x ^= x >> 16u;
+    x.x += x.y*1664525u;
+    x.y += x.x*1664525u;
+    x ^= x >> 16u;
+    vec2 pair = u_random_pairs[random_pairs_used & 63];
     random_pairs_used++;
-    uint x = reverse_bits(scramble(reverse_bits(uint(u_sample)), seed));
-    uint y = x;
-    y ^= (y >> 16u) & 0x0000FFFFu;
-    y ^= (y >> 8u) & 0x00FF00FFu;
-    y ^= (y >> 4u) & 0x0F0F0F0Fu;
-    y ^= (y >> 2u) & 0x33333333u;
-    y ^= (y >> 1u) & 0x55555555u;
-    return vec2(to_fraction(reverse_bits(scramble(x, hash(seed)))), to_fraction(reverse_bits(scramble(y, hash(seed + 1u)))));
+    return mix(fract(pair + vec2(to_fraction(x.x), to_fraction(x.y))), vec2(0.5), bvec2(u_is_preview));
 }
-
 // Another one for every surface that light bounces off.
 vec2 random_val = vec2(0.5);
 
@@ -201,7 +182,8 @@ struct surroundings_info
     int glass_index;
     // The glass that the position is in, or 0.
     int medium;
+    // Objects that shine count as solid too. This is how far away the one is that was asked for.
+    float lamp_distance;
 };
-
 // END OF STRUCTS
 )""
