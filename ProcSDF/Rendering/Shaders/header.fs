@@ -46,6 +46,9 @@ uint hash( uvec4 v ) { return hash( v.x + hash(v.yzw)          ); }
 // From 0 up to 1, but never 1 itself.
 float to_fraction( uint x ) { return float(x >> 8u)/16777216.0; }
 
+// Where a ray goes that is looking for the next surface. 0 when that is not what a distance is for.
+vec3 ray_direction = vec3(0.0);
+
 // The same number always gives the same answer.
 float random( float x ) { return to_fraction(hash(floatBitsToUint(x))); }
 float random( vec2  v ) { return to_fraction(hash(floatBitsToUint(v))); }
@@ -175,6 +178,21 @@ struct material_info
     float ior;
     // How bright a light is.
     float energy;
+};
+
+// For a wall with windows.
+struct windows_info
+{
+    // Where this is on the wall before that got moved or twisted, and where a place a bit further out is.
+    vec3 position;
+    vec3 outside;
+    vec3 light;
+    // How far they are apart, and how much wall is in between.
+    vec3 size;
+    // How many have light, how bright that is, and the shift.
+    vec3 lit;
+    // The seed, and how rough the wall is.
+    vec2 other;
 };
 
 // All that a ray has to know about a position.

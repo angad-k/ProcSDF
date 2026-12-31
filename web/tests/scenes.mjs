@@ -81,6 +81,47 @@ export default {
     assert(finished.every((value, i) => Math.abs(value - preview[i]) < 25), `The preview is ${preview} and the picture ${finished}`);
   },
 
+  async 'haze hides what is far away, and lets what is close through'(page) {
+    await page.resize(...SIZE);
+    const getColor = async (distance, fog) => {
+      await page.openFile('haze.procsdf', JSON.stringify({
+        version: 3, camera: { origin: [0, 0, 5 + distance], distance: 5 + distance }, settings: { fog },
+        materials: [{ id: 0, type: 'Glow', name: 'Glow', values: { color: [0.9, 0.05, 0.05], energy: 0.8 } }],
+        nodes: [{ id: 0, at: [0, 0], type: 'Box', values: { size: [400, 400, 1] } }, { id: 1, at: [200, 0], type: 'Object node', inputs: [0], material: 0 }],
+      }));
+      await page.waitForPicture(10);
+      const { x, y, width, height } = await page.findArea('Picture');
+      return (await page.getColors([x + width / 2, y + height / 2]))[0];
+    };
+    const fog = { amount: 5, color: [0.1, 0.8, 0.1] };
+    const isRed = ([red, green]) => red > green + 60;
+    const clear = await getColor(100, { amount: 0 }), close = await getColor(1, fog), far = await getColor(100, fog);
+    assert(isRed(clear), `Without haze it is ${clear}`);
+    assert(isRed(close), `Close to it, it is ${close}`);
+    assert(far[1] > far[0] + 60, `Far away it is ${far}`);
+    // It lies low, so there is less of it up where the camera is.
+    const low = await getColor(100, { ...fog, height: 0.01 });
+    assert(isRed(low), `Above the haze it is ${low}`);
+  },
+
+  async 'windows are lit by chance'(page) {
+    await page.resize(...SIZE);
+    const getLitShare = async lit => {
+      await page.openFile('windows.procsdf', JSON.stringify({
+        version: 3, camera: { origin: [0, 0, 12], distance: 12 }, settings: { sky: { strength: 0 }, sun: { strength: 0 } },
+        materials: [{ id: 0, type: 'Windows', name: 'Wall', values: { lit, energy: 1, width: 1, height: 1 } }],
+        nodes: [{ id: 0, at: [0, 0], type: 'Box', values: { size: [40, 40, 1] } }, { id: 1, at: [200, 0], type: 'Object node', inputs: [0], material: 0 }],
+      }));
+      await page.waitForPicture(10);
+      const { x, y, width, height } = await page.findArea('Picture');
+      const places = Array.from({ length: 400 }, (_, i) => [x + width * (0.1 + 0.8 * (i % 20) / 20), y + height * (0.2 + 0.6 * Math.floor(i / 20) / 20)]);
+      return (await page.getColors(...places)).filter(([red]) => red > 90).length / places.length;
+    };
+    const [none, some, all] = [await getLitShare(0), await getLitShare(0.5), await getLitShare(1)];
+    assert.equal(none, 0);
+    assert(some > all * 0.3 && some < all * 0.7, `${some} of the wall is lit, and ${all} with light in every window`);
+  },
+
   async 'every kind of node draws'(page) {
     await page.resize(...SIZE);
     await page.openFile('all_nodes.procsdf', readProject('all_nodes'));

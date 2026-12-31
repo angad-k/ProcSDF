@@ -65,6 +65,7 @@ export default {
     assert.deepEqual(nodes.find(node => node.type === 'MyOperation').inputs.map(id => nodes.find(node => node.id === id).type), ['Sphere', 'Translation']);
     await page.click('New');
     await page.click('node 1');
+    await page.scroll('Material name', 300);
     await page.click('Your own');
     await page.findArea('Code');
     await page.waitForPicture();

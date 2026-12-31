@@ -33,6 +33,10 @@ Renderer* Renderer::s_renderer = nullptr;
 
 // How long nothing has to change before the picture gets its full resolution.
 static const double SETTLE_TIME = 0.15;
+// How long a frame may take. Below this scale a sharper picture is worth more than a smoother one.
+static const double FRAME_TIME = 1.0 / 55.0;
+static const double SLOW_FRAME_TIME = 1.0 / 32.0;
+static const float COARSE_SCALE = 0.45f;
 static const double MINIMUM_BUDGET = 1500.0;
 static const double STARTING_BUDGET = 100000.0;
 // How many shaders to keep.
@@ -382,7 +386,8 @@ void Renderer::updateBudget(double p_now)
 		return;
 	}
 	double& l_pixels = m_usedBudget->m_pixels;
-	if (l_frameTime > 1.4 * m_idleFrameTime && l_frameTime > 1.0 / 55.0)
+	const bool l_isCoarse = m_usedBudget == &m_previewBudget && l_pixels < COARSE_SCALE * COARSE_SCALE * m_width * m_height;
+	if (l_frameTime > 1.4 * m_idleFrameTime && l_frameTime > (l_isCoarse ? SLOW_FRAME_TIME : FRAME_TIME))
 	{
 		if (l_pixels <= MINIMUM_BUDGET)
 		{
@@ -724,6 +729,7 @@ void Renderer::uploadUniforms()
 	for (const Node* l_node : l_scene->m_nodes)
 	{
 		l_upload(l_node->getUniforms());
+		l_upload(ShaderGenerator::getBoxUniforms(l_node));
 		if (l_node->is(NodeKind::OBJECT) && l_scene->getMaterial(l_node->m_materialID)->is(MaterialKind::LIGHT))
 		{
 			l_upload(getLampUniforms(l_node));

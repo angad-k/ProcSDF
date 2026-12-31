@@ -49,10 +49,85 @@ function getStatus() {
 
 // Keys
 
+// Languages like Japanese and Hindi can need several keys for a letter, and browsers only put those together in a text field.
+// So this one has the focus while people type into a field of the app. It is where the cursor is, and shows while a word
+// isn't finished.
+const writing = element('writing');
+let isWriting = false;
+// The app takes most keys itself. What they write doesn't have to go through here as well.
+let keyForApp = '';
+
+function setWriting(isNow, x, y, height) {
+  if (isNow) {
+    writing.style.left = `${x}px`;
+    writing.style.top = `${y}px`;
+    writing.style.fontSize = `${height * 0.8}px`;
+    writing.style.lineHeight = `${height}px`;
+  }
+  isWriting = isNow;
+  if (isWriting && document.activeElement === canvas) {
+    writing.focus({ preventScroll: true });
+  } else if (!isWriting && document.activeElement === writing) {
+    canvas.focus();
+  }
+}
+
+function finishWriting() {
+  const text = writing.value;
+  writing.value = '';
+  writing.classList.remove('shown');
+  if (text) {
+    withTexts([text], app._procsdf_type);
+  }
+}
+writing.addEventListener('beforeinput', event => {
+  if (!event.isComposing && event.data === keyForApp) {
+    event.preventDefault();
+  }
+});
+writing.addEventListener('compositionstart', () => writing.classList.add('shown'));
+writing.addEventListener('compositionend', finishWriting);
+writing.addEventListener('input', event => {
+  if (event.isComposing) {
+    writing.style.width = `${writing.value.length * 1.1 + 1}em`;
+  } else {
+    finishWriting();
+  }
+});
+// The app gets it from the document.
+writing.addEventListener('paste', event => event.preventDefault());
+
+// To the app it is a part of the canvas, so going from one to the other doesn't count.
+for (const type of ['focus', 'blur']) {
+  canvas.addEventListener(type, event => {
+    if (event.relatedTarget === writing) {
+      event.stopImmediatePropagation();
+    }
+    if (type === 'focus' && isWriting) {
+      writing.focus({ preventScroll: true });
+    }
+  });
+  writing.addEventListener(type, event => {
+    if (event.relatedTarget !== canvas) {
+      canvas.dispatchEvent(new FocusEvent(type));
+    }
+  });
+}
+
 // The app listens to the whole document. While a dialog is open, what people press is meant for that, even if the browser
 // says that the canvas still has the focus. This has to listen before the app does, and leaves the rest to the browser.
 const keysOfApp = new Set();
 function keepFromApp(event) {
+  if (event.type === 'keydown') {
+    // Browsers use this number while a word isn't finished. Some keys on Hindi keyboards write several characters at once.
+    const isUnfinished = event.isComposing || event.keyCode === 229;
+    if (isUnfinished || (isWriting && (['', 'Dead', 'Unidentified'].includes(event.key) || /^[^\0-\x7F]{2,}$/.test(event.key)))) {
+      keyForApp = '';
+      event.stopImmediatePropagation();
+      return;
+    }
+    keyForApp = event.key;
+  }
   // The app still has to hear when someone lets go of a key that it knows about.
   const isEnd = event.type === 'keyup' && keysOfApp.delete(event.code);
   // Whoever closes a dialog with a key may hold it a bit longer.
@@ -385,7 +460,7 @@ async function start() {
 
   updateViewer();
   app = await createProcSDF({
-    canvas, askForFile, downloadFile, showShareDialog, getPicture, storeText, loadText, hasLink, music, video, hideLoadingScreen: hideCover,
+    canvas, askForFile, downloadFile, showShareDialog, getPicture, storeText, loadText, hasLink, music, video, setWriting, hideLoadingScreen: hideCover,
   });
 
   music.setUp(message => (message ? withTexts([message], app._procsdf_music_failed) : app._procsdf_wake_up()));

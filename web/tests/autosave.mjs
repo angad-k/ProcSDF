@@ -1,4 +1,5 @@
 import assert from 'node:assert/strict';
+import { readProject } from './page.mjs';
 
 const getTypes = async page => JSON.parse(await page.save()).nodes.map(node => node.type);
 
@@ -18,7 +19,7 @@ export default {
   },
 
   async 'a link leaves it alone'(page) {
-    await page.run(() => procsdf._procsdf_open_example(3));
+    await page.openFile('donut.procsdf', readProject('donut'));
     const link = `#s=${await page.pack()}`;
     await page.open(link, { isFresh: false });
     assert(!(await getTypes(page)).includes('Cone'));

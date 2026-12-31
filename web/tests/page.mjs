@@ -27,6 +27,10 @@ function describeKey(key) {
   const codes = { Delete: 46, Escape: 27, Tab: 9, Enter: 13, Backspace: 8, ArrowUp: 38, ArrowDown: 40, ArrowLeft: 37, ArrowRight: 39, Home: 36, End: 35, ' ': 32, '+': 187, '-': 189, '/': 191 };
   const names = { ' ': 'Space', '+': 'Equal', '-': 'Minus', '/': 'Slash' };
   const isLetter = /^[a-z]$/i.test(key);
+  // Letters of other scripts are on the same keys as Latin ones.
+  if (key.charCodeAt(0) > 0x7F) {
+    return { key, code: 'KeyK', number: 75 };
+  }
   const code = isLetter ? `Key${key.toUpperCase()}` : /^\d$/.test(key) ? `Digit${key}` : names[key] ?? key;
   return { key, code, number: codes[key] ?? key.toUpperCase().charCodeAt(0) };
 }
@@ -134,9 +138,16 @@ async function openChrome(flags, report) {
     scroll: (x, y, distance, modifiers) => call('Input.dispatchMouseEvent', { type: 'mouseWheel', x, y, deltaX: 0, deltaY: distance, modifiers }),
     // Where every finger is now. Without any the touch is over.
     touch: (type, places = []) => call('Input.dispatchTouchEvent', { type, touchPoints: places.map(([x, y], id) => ({ x, y, id })) }),
+    // Like a Japanese keyboard, which shows what someone means so far and then the finished word.
+    async compose(steps) {
+      for (const text of steps) {
+        await call('Input.imeSetComposition', { text, selectionStart: text.length, selectionEnd: text.length });
+      }
+      await call('Input.insertText', { text: steps.at(-1) });
+    },
     async key(name, modifiers, isDown) {
       const { key, code, number } = describeKey(name);
-      const text = key.length === 1 && !(modifiers & (MODIFIERS.Control | MODIFIERS.Alt | MODIFIERS.Meta)) ? key : key === 'Enter' ? '\r' : undefined;
+      const text = (key.length === 1 || key.charCodeAt(0) > 0x7F) && !(modifiers & (MODIFIERS.Control | MODIFIERS.Alt | MODIFIERS.Meta)) ? key : key === 'Enter' ? '\r' : undefined;
       const done = call('Input.dispatchKeyEvent', { type: isDown ? (text ? 'keyDown' : 'rawKeyDown') : 'keyUp', key, code, windowsVirtualKeyCode: number, modifiers, text: isDown ? text : undefined });
       // Keyboards don't wait until a busy page has noticed that a key is down. Otherwise it stays down for so long that it repeats.
       if (!isDown) {
@@ -378,6 +389,12 @@ export async function openPage(site, { flags = [], browserName = 'chrome', pictu
       await browser.key(character, 0, true);
       await browser.key(character, 0, false);
     }
+    await page.settle();
+  };
+
+  // Only in Chrome.
+  page.compose = async (...steps) => {
+    await browser.compose(steps);
     await page.settle();
   };
 

@@ -26,6 +26,12 @@ void main()
         vec3 direction = normalize(roll(seed) - 0.5);
         float there = get_closest_object_info(position + 0.995*abs(dist)*direction).closest_distance;
         overlap = max(overlap, dist < 0.0 ? there : -there);
+        // A distance that is only for one direction can be longer, but nothing may be on the way.
+        ray_direction = direction;
+        float way = min(get_closest_object_info(position).closest_distance, 2.0*u_test_size);
+        ray_direction = vec3(0.0);
+        there = get_closest_object_info(position + roll(seed).x*0.999*way*direction).closest_distance;
+        overlap = max(overlap, dist < 0.0 ? 0.0 : -there);
     }
     FragColor = vec4(dist, overlap, 0.0, 1.0);
 }`;
@@ -136,6 +142,10 @@ const SCENES = {
   'a bend that is too tight for its shape': [['Torus', { radius: 1, tube: 0.6 }], ['Translation', { offset: [-1.3, -0.7, 0] }], ['Bend', { angle: -315, length: 3 }]],
   'copies that overlap': [['Cone', {}], ['Translation', { offset: [0.7, 0.4, 0] }], ['Repeat', { spacing: [1.1, 0, 2.5], copies: 4 }]],
   'an endless grid': [['Capsule', {}], ['Rotation_Z', { angle: 40 }], ['Repeat', { spacing: [1.8, 2.5, 2.1], endless: 1 }]],
+  'copies with gaps': [['Box', {}], ['Repeat', { spacing: [1.5, 0, 1.5], endless: 1, gaps: 0.7 }]],
+  'copies that are all different': [['Box', { size: [1, 1.6, 0.4] }], ['Repeat', { spacing: [2, 2.6, 2], endless: 1, gaps: 0.4, shuffle: [0.5, 0.4, 0.8], turn: 180, seed: 5 }]],
+  'a few different copies in a row': [['Cylinder', {}], ['Repeat', { spacing: [0, 0, 1.6], copies: 4, shuffle: [1, 0.5, 0.3], gaps: 0.3, seed: 3 }], ['Translation', { offset: [1, 0.5, 0] }]],
+  'different copies on something bent': [['Box', { size: [0.5, 1, 0.5] }], ['Repeat', { spacing: [1, 0, 1], copies: 5, shuffle: [0.2, 0.5, 0.2], gaps: 0.2 }], ['Bend', { angle: 200, length: 6 }]],
   'eight mirror images': [['Cylinder', { start: [0, 0, 0], end: [1.5, 1, 0.5], radius: 0.3 }], ['Mirror', { x: 1, y: 1, z: 1, distance: 0.2 }]],
   'a mirror that goes through its shape': [['Box', { size: [2, 1, 1] }], ['Rotation_Y', { angle: 30 }], ['Mirror', { distance: -0.4 }]],
   'everything after the other': [BAR, ['Twist', { angle: 60 }], ['Repeat', { spacing: [0, 0, 1.4], copies: 2 }], ['Bend', { angle: 90 }], ['Mirror', { x: 0, y: 1, distance: 1 }], ['Scale', { factor: -0.8 }]],
@@ -174,6 +184,57 @@ export default {
       const { distances } = await measure(page, 12);
       const image = [...shape, ['Translation', { offset: [distance, 0, 0] }]];
       compare(distances, await measureTogether(page, image, flip(image)));
+    }
+  },
+
+  async 'chance leaves out copies, and always the same ones'(page) {
+    await page.resize(...SIZE);
+    await watchPrograms(page);
+    const getShare = async values => {
+      await openSteps(page, [['Box', { size: [1, 1, 1] }], ['Repeat', { spacing: [1, 1, 1], endless: 1, ...values }]]);
+      const { distances } = await measure(page, 60);
+      return { distances, share: distances.filter(distance => distance < 0).length / distances.length };
+    };
+    assert((await getShare({ gaps: 0 })).share > 0.98);
+    const some = await getShare({ gaps: 0.3, seed: 7 });
+    assert(Math.abs(some.share - 0.7) < 0.05, `${some.share} of the copies are left instead of 0.7`);
+    assert.deepEqual((await getShare({ gaps: 0.3, seed: 7 })).distances, some.distances);
+    assert.notDeepEqual((await getShare({ gaps: 0.3, seed: 8 })).distances, some.distances);
+    assert.equal((await getShare({ gaps: 1 })).share, 0);
+  },
+
+  // The shader leaves out big groups of shapes that are too far away to matter.
+  async 'big scenes have the same distances as their parts'(page) {
+    await page.resize(...SIZE);
+    const measureNodes = async build => {
+      const nodes = [];
+      build((type, inputs, values) => nodes.push({ id: nodes.length, at: [0, 0], type, inputs, values, ...(type === 'Object node' ? { material: 0 } : {}) }) - 1);
+      await page.openFile('big.procsdf', JSON.stringify({ version: 3, camera: { origin: [0, 0, 12] }, nodes, materials: [{ id: 0, type: 'Diffuse', name: 'Matte' }] }));
+      await page.waitForPicture();
+      const usesBoxes = await page.run(() => /_box_\d/.test(window.sceneProgram.source));
+      return { ...await measure(page, 12), usesBoxes };
+    };
+    const makeGroup = (add, side) => Array.from({ length: 32 }, (_, i) =>
+      add('Translation', [add(i % 2 ? 'Sphere' : 'Box', [], {})], { offset: [side * (2 + i % 4), 1.3 * Math.floor(i / 4) - 4.5, Math.sin(i) * 2] }));
+    const join = (add, shapes) => shapes.reduce((all, shape) => add('Union', [all, shape], {}));
+
+    await watchPrograms(page);
+    const apart = [];
+    for (const side of [-1, 1]) {
+      const { distances, usesBoxes } = await measureNodes(add => makeGroup(add, side).forEach(shape => add('Object node', [shape])));
+      assert(!usesBoxes);
+      apart.push(distances);
+    }
+    const [left, right] = apart;
+    for (const [type, blend, getDistance] of [
+      ['Union', 0, (a, b) => Math.min(a, b)],
+      ['Union', 1.5, (a, b) => Math.min(a, b) - Math.max(1.5 - Math.abs(a - b), 0) ** 2 / 6],
+      ['Subtraction', 0, (a, b) => Math.max(a, -b)],
+      ['Subtraction', 1.5, (a, b) => Math.max(a, -b) + Math.max(1.5 - Math.abs(a + b), 0) ** 2 / 6],
+    ]) {
+      const { distances, usesBoxes } = await measureNodes(add => add('Object node', [add(type, [join(add, makeGroup(add, -1)), join(add, makeGroup(add, 1))], { blend })]));
+      assert(usesBoxes, 'The scene is too small for this test');
+      compare(distances, left.map((distance, i) => getDistance(distance, right[i])));
     }
   },
 

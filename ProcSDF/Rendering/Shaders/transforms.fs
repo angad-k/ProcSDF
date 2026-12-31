@@ -56,6 +56,52 @@ struct shape_lookup
     float least;
 };
 
+// The first of the copies that Repeat looks at.
+vec3 get_first_copy(in vec3 position, in vec3 places, in vec3 center, in vec3 spacing, in vec3 last)
+{
+    vec3 middle = fract(last);
+    vec3 first = round((position - center)/spacing - 0.5*(places - 1.0) - middle) + middle;
+    return clamp(first, -last, max(last - places + 1.0, -last));
+}
+
+// The same as Repeat, but chance leaves out some of the copies, moves them and turns them. chance has how many are missing,
+// how far they turn and the seed.
+shape_lookup RepeatVaried(in vec3 position, in vec3 place, in vec3 places, in vec3 center, in vec3 spacing, in vec3 last, in vec3 room, in vec3 shuffle, in vec3 chance)
+{
+    vec3 copy = min(get_first_copy(position, places, center, spacing, last) + place, last);
+    // Between copies of an even number are halves.
+    uvec3 key = uvec3(ivec3(round(2.0*copy)));
+    uint number = hash(key.x*1597334673u + key.y*3812015801u + key.z*2798796415u + uint(chance.z)*1979697957u);
+    float missing = to_fraction(number);
+    // Every part of a number is as random as all of it, and this happens too often to make a new one each time.
+    uint other = hash(number);
+    vec4 moved = vec4(uvec4(other, other >> 8u, other >> 16u, other >> 24u) & 255u)/127.5 - 1.0;
+    position -= spacing*copy + shuffle*moved.xyz + center;
+    position = Rotation_Y(position, vec2(cos(chance.y*moved.w), sin(chance.y*moved.w))) + center;
+    return shape_lookup(position, 1.0, 0.0, 0.0, missing < chance.x ? 1e20 : -1e20);
+}
+
+// How far it is at least to the copies that RepeatVaried didn't look at. Those that it did may all be missing.
+// For a ray this is how far it can go in its direction. Without one that is 0, and it counts for all directions.
+float get_way_to_others(in vec3 position, in vec3 direction, in vec3 places, in vec3 center, in vec3 spacing, in vec3 last, in vec3 room, in vec3 shuffle, in vec3 chance)
+{
+    vec3 first = get_first_copy(position, places, center, spacing, last);
+    vec3 before = max(position - center - spacing*(first - 1.0) - room, 0.01*spacing) + 1e20*step(first - 0.75, -last);
+    vec3 after = max(spacing*(first + places) - position + center - room, 0.01*spacing) + 1e20*step(last, first + places - 0.25);
+    // All of them are at the same place along an axis without copies.
+    vec3 alone = step(last, vec3(0.25));
+    vec3 outside = alone*max(abs(position - center) - room, 0.0);
+    if(direction == vec3(0.0))
+    {
+        vec3 way = min(before, after);
+        float closest = min(way.x, min(way.y, way.z));
+        return closest > 1e19 ? closest : length(vec4(outside, closest));
+    }
+    vec3 way = min(before/max(-direction, 1e-6), after/max(direction, 1e-6));
+    vec3 to_row = outside/max(-direction*sign(position - center), 1e-6);
+    return max(min(way.x, min(way.y, way.z)), max(to_row.x, max(to_row.y, to_row.z)));
+}
+
 // How far away something is that was found at some distance from the position of a lookup.
 float get_lookup_distance(in shape_lookup lookup, in float dist)
 {

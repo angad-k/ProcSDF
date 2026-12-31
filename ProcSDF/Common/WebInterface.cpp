@@ -54,6 +54,9 @@ EM_JS(char*, loadText, (const char* p_name), {
 EM_JS(int, hasLink, (), {
 	return Module['hasLink']();
 });
+EM_JS(void, setWriting, (int p_isWriting, float p_x, float p_y, float p_height), {
+	Module['setWriting'](p_isWriting !== 0, p_x, p_y, p_height);
+});
 
 static OS::FileCallback s_onOpened;
 
@@ -87,6 +90,9 @@ bool OS::loadPicture(const std::string& p_path)
 void OS::onReady()
 {
 	hideLoadingScreen();
+	ImGui::GetIO().SetPlatformImeDataFn = [](ImGuiViewport*, ImGuiPlatformImeData* p_data) {
+		setWriting(p_data->WantVisible, p_data->InputPos.x, p_data->InputPos.y, p_data->InputLineHeight);
+	};
 	History::getSingleton()->onReady();
 }
 
@@ -264,6 +270,13 @@ EMSCRIPTEN_KEEPALIVE void procsdf_export_mesh(int p_format, int p_detail, float 
 EMSCRIPTEN_KEEPALIVE void procsdf_cancel_mesh()
 {
 	MeshExporter::getSingleton()->cancel();
+}
+
+// What people wrote with more than one key for a letter, into the field that they are in.
+EMSCRIPTEN_KEEPALIVE void procsdf_type(const char* p_text)
+{
+	ImGui::GetIO().AddInputCharactersUTF8(p_text);
+	GUI::getSingleton()->keepAwake();
 }
 
 EMSCRIPTEN_KEEPALIVE void procsdf_wake_up()

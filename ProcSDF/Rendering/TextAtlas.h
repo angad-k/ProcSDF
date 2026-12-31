@@ -48,6 +48,6 @@ public:
 	Uniform getPlace(const std::string& p_uniformName, const std::string& p_text) const;
 	// How much room a text needs to both sides and up and down, when its capital letters are 1 high.
 	static ImVec2 getReach(const std::string& p_text);
-	// Whether the font has every character of a text. The others are just missing in the picture.
+	// Whether the fonts have every character of a text. The others are just missing in the picture.
 	static bool hasLetters(const std::string& p_text);
 };

@@ -50,12 +50,12 @@ Feeling nostalgic? ProcSDF as we made it for our BTP lives on at [sdf-archive.an
 
 - Features :
     - Primitives, Operations on them, translations, scaling and rotations. Operations can blend, so things melt into each other.
-    - Twist, bend, repeat and mirror anything.
+    - Twist, bend, repeat and mirror anything. Copies can differ by chance, so a few nodes make a whole city.
     - Click something in the picture to move, turn or resize it right there.
     - Any number can move. Click the wave next to it and pick a motion. It loops perfectly.
-    - Materials like glass, metal and candy, and a sun with soft shadows.
+    - Materials like glass, metal, candy and lit windows, a sun with soft shadows, and haze.
     - Adding your own custom SDFs and materials (it's just GLSL!), with an editor that shows changes while you type.
-    - 3D text.
+    - 3D text, also in Hindi and Japanese.
     - Saving your loops as MP4 videos.
     - Exporting 3D models as STL for 3D printing or GLB for Blender and games. [Here's how distances turn into triangles](docs/sdf-to-triangles.md).
     - Undo, redo and autosave, so go ahead and break things.

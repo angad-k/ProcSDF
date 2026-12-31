@@ -31,6 +31,11 @@ const std::vector<SettingGroup>& getDefaultSettings()
 			Parameter::color("color", "Color", 0.93f, 0.9f, 0.87f),
 			Parameter::number("shine", "Shine", 0.15f, 0.0f, 1.0f, 0.005f).describe("How much it reflects. 1 is a mirror."),
 		} },
+		{ "fog", "Haze", "Makes everything fade the further away it is.", {
+			Parameter::number("amount", "Amount", 0.0f, 0.0f, 1000.0f, 0.05f).describe("How thick it is. With 1, about two thirds are left of something 40 away."),
+			Parameter::color("color", "Color", 0.78f, 0.82f, 0.88f),
+			Parameter::number("height", "Height", 0.0f, 0.0f, 100000.0f).describe("How high it reaches from the ground. It gets thinner on the way up. 0 is everywhere."),
+		} },
 		{ "camera", "Camera", "Drag the picture to look around.", {
 			Parameter::number("focal", "Focal length", 1.0f, 0.1f, 20.0f).describe("Higher values zoom in without moving closer."),
 			Parameter::angle("turn", "Turn", 0.0f).describe("Goes around what you look at. Let it move to see all sides."),

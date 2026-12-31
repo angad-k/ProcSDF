@@ -20,6 +20,8 @@ const getMarked = page => page.run(() => [...document.querySelectorAll('#viewer-
 async function tap(page, selector) {
   const place = await page.waitFor(`${selector}, which can't be reached`, () => page.run(selector => {
     const button = document.querySelector(selector);
+    // People swipe to the scenes that aren't on the screen.
+    button.scrollIntoView({ inline: 'nearest', block: 'nearest' });
     const { x, y, width, height } = button.getBoundingClientRect();
     const middle = [x + width / 2, y + height / 2];
     return button.contains(document.elementFromPoint(...middle)) ? middle : null;

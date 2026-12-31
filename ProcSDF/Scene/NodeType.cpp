@@ -87,7 +87,11 @@ static std::vector<NodeTypePointer> makeNodeTypes()
 		Parameter::vector("spacing", "Spacing", 3.0f, 0.0f, 0.0f).describe("How far the copies are apart in each direction. 0 makes no copies that way."),
 		Parameter::whole("copies", "Copies", 3, 1, 100).describe("How many there are in a row."),
 		Parameter::toggle("endless", "Endless", false).describe("Lets the rows go on forever."),
-	}, "copy copies array grid row pattern tile duplicate many infinite", false, true);
+		Parameter::number("gaps", "Leave out", 0.0f, 0.0f, 1.0f, 0.005f).describe("How many copies are missing, by chance. 0.5 is every other one on average."),
+		Parameter::vector("shuffle", "Shuffle", 0.0f, 0.0f, 0.0f).describe("How far each copy moves out of its row by chance, to either side."),
+		Parameter::angle("turn", "Turn", 0.0f).describe("How far each copy turns around the y axis by chance, to either side."),
+		Parameter::whole("seed", "Seed", 1, 0, 1000).describe("Another number leaves out other copies and shuffles them differently."),
+	}, "copy copies array grid row pattern tile duplicate many infinite random vary city", false, true);
 	l_add("Mirror", "Mirror", NodeKind::TRANSFORM, "Bend and repeat", "Adds a mirror image of a shape.", { "Shape" }, {
 		Parameter::toggle("x", "Left and right", true).describe("Puts the mirror image next to it, along the x axis."),
 		Parameter::toggle("y", "Up and down", false).describe("Puts the mirror image below it, along the y axis."),

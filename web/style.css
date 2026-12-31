@@ -146,6 +146,29 @@ button:active,
   outline: none;
 }
 
+/* Only there while someone writes a word that needs several keys for a letter. */
+#writing {
+  position: absolute;
+  width: 1em;
+  height: 1.3em;
+  padding: 0;
+  border: 0;
+  border-radius: 4px;
+  outline: none;
+  background: var(--hover);
+  color: var(--text);
+  font-family: Nunito, ui-rounded, system-ui, sans-serif;
+  white-space: nowrap;
+  overflow: hidden;
+  resize: none;
+  opacity: 0;
+  pointer-events: none;
+}
+
+#writing.shown {
+  opacity: 1;
+}
+
 /* Covers everything until there is something to see, or when there never will be. */
 #cover {
   position: fixed;

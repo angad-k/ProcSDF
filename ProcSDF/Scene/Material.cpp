@@ -31,6 +31,22 @@ static std::vector<MaterialTypePointer> makeMaterialTypes()
 		Parameter::color("color", "Color", 1.0f, 0.9f, 0.7f),
 		Parameter::number("energy", "Strength", 1.0f, 0.0f, 100.0f, 0.05f),
 	});
+	l_add("Glow", "Glow", MaterialKind::GLOW, "Shines without lighting up what is around it. A scene can have thousands of these.", {
+		Parameter::color("color", "Color", 0.3f, 0.9f, 1.0f),
+		Parameter::number("energy", "Strength", 1.0f, 0.0f, 100.0f, 0.05f),
+	});
+	l_add("Windows", "Windows", MaterialKind::WINDOWS, "A wall full of windows. There is light behind some of them.", {
+		Parameter::color("color", "Wall", 0.45f, 0.45f, 0.48f),
+		Parameter::number("roughness", "Roughness", 0.8f, 0.0f, 1.0f, 0.005f).describe("How rough the wall is. 0 is polished."),
+		Parameter::color("light", "Light", 1.0f, 0.75f, 0.42f),
+		Parameter::number("energy", "Strength", 1.0f, 0.0f, 100.0f, 0.05f),
+		Parameter::number("lit", "Lit", 0.35f, 0.0f, 1.0f, 0.005f).describe("How many windows have light, by chance."),
+		Parameter::number("width", "Width", 0.5f, 0.01f, 1000.0f).describe("How far the windows are apart, from one to the next."),
+		Parameter::number("height", "Floor height", 0.5f, 0.01f, 1000.0f).describe("How far the floors are apart."),
+		Parameter::number("frame", "Wall between", 0.4f, 0.0f, 1.0f, 0.005f).describe("How much of the wall is in between the windows."),
+		Parameter::number("shift", "Shift", 0.0f).describe("Lets some lights go on and others off. From 0 to 1 everything is as before, so it can spin."),
+		Parameter::whole("seed", "Seed", 1, 0, 1000).describe("Another number lights up other windows."),
+	});
 	return l_types;
 }
 

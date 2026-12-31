@@ -13,7 +13,9 @@ enum class MaterialKind
 	GLASS,
 	LIGHT,
 	PATTERN, // matte or shiny, with a color for every place that someone's own code gives it
-	CUSTOM // someone's own code says where light goes
+	CUSTOM, // someone's own code says where light goes
+	WINDOWS, // a wall with windows, and light behind some of them
+	GLOW // shines, but isn't a lamp
 };
 
 // All there is to know about a sort of material.

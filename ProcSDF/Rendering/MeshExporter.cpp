@@ -1528,7 +1528,7 @@ std::string MeshExporter::describeScene(size_t p_dataSize, size_t p_cornerCount,
 			Json::Value l_material;
 			l_material["name"] = l_source.m_name;
 			Json::Value& l_surface = l_material["pbrMetallicRoughness"];
-			const bool l_isLight = l_source.m_kind == MaterialKind::LIGHT;
+			const bool l_isLight = l_source.m_kind == MaterialKind::LIGHT || l_source.m_kind == MaterialKind::GLOW;
 			for (int i = 0; i < 3; i++)
 			{
 				l_surface["baseColorFactor"].append(l_isLight ? 0.0f : l_source.m_color[i]);
