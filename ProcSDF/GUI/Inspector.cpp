@@ -202,7 +202,7 @@ void Inspector::drawNode(Node& p_node)
 		}
 		if (!TextAtlas::hasLetters(p_node.m_text))
 		{
-			drawHint("Some of these characters don't show, because the font only has Latin letters.");
+			drawHint("Some of these characters don't show, because the fonts only have Latin, Hindi and some Japanese ones.");
 			ItemFinder::add("Missing letters", ImGui::GetItemRectMin(), ImGui::GetItemRectMax());
 		}
 	}

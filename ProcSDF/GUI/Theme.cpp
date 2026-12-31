@@ -177,6 +177,21 @@ static ImFont* addFont(const unsigned char* p_data, int p_dataSize, float p_size
 	return l_font;
 }
 
+// Hindi and Japanese only go into one font, because hundreds of signs in every size would take a lot of memory.
+static void addOtherScripts(float p_size)
+{
+	static const ImWchar s_hindi[] = { 0x900, 0x97F, 0 };
+	static const ImWchar s_japanese[] = { 0x3000, 0x30FF, 0x4E00, 0x9FFF, 0xFF01, 0xFF5E, 0 };
+	ImFontConfig l_config;
+	l_config.FontDataOwnedByAtlas = false;
+	l_config.MergeMode = true;
+	l_config.OversampleH = 1;
+	ImFontAtlas* l_atlas = ImGui::GetIO().Fonts;
+	// About as big as the Latin letters look, and not higher than a line.
+	l_atlas->AddFontFromMemoryTTF((void*)fonts::BALOO_BOLD, fonts::BALOO_BOLD_SIZE, std::round(0.9f * p_size), &l_config, s_hindi);
+	l_atlas->AddFontFromMemoryTTF((void*)fonts::MPLUS_BOLD, fonts::MPLUS_BOLD_SIZE, std::round(0.86f * p_size), &l_config, s_japanese);
+}
+
 void theme::loadFonts(float p_pixelScale)
 {
 	static const ImWchar s_all[] = { 0x20, 0x17F, 0x2010, 0x2212, 0 };
@@ -184,6 +199,7 @@ void theme::loadFonts(float p_pixelScale)
 	ImGui::GetIO().Fonts->Clear();
 	ImGui::GetIO().FontGlobalScale = 1.0f / p_pixelScale;
 	s_regular = addFont(fonts::NUNITO_REGULAR, fonts::NUNITO_REGULAR_SIZE, TEXT_SIZE * p_pixelScale, s_all);
+	addOtherScripts(TEXT_SIZE * p_pixelScale);
 	s_bold = addFont(fonts::NUNITO_BOLD, fonts::NUNITO_BOLD_SIZE, TEXT_SIZE * p_pixelScale, s_all);
 	s_small = addFont(fonts::NUNITO_REGULAR, fonts::NUNITO_REGULAR_SIZE, 16.0f * p_pixelScale, s_all);
 	s_title = addFont(fonts::NUNITO_BOLD, fonts::NUNITO_BOLD_SIZE, 27.0f * p_pixelScale, s_common);
@@ -202,8 +218,13 @@ void theme::popFont()
 	ImGui::PopFont();
 }
 
-static ImFont* getFontFor(float p_size, bool p_isBold)
+static ImFont* getFontFor(const std::string& p_text, float p_size, bool p_isBold)
 {
+	// In UTF-8 everything from 0x900 on starts with one of these.
+	if (std::any_of(p_text.begin(), p_text.end(), [](char p_byte) { const unsigned char l_byte = p_byte; return l_byte == 0xE0 || (l_byte >= 0xE3 && l_byte != 0xEE); }))
+	{
+		return s_regular;
+	}
 	if (p_size > theme::TEXT_SIZE * 1.15f)
 	{
 		return p_isBold ? s_largeBold : s_largeRegular;
@@ -213,12 +234,12 @@ static ImFont* getFontFor(float p_size, bool p_isBold)
 
 ImVec2 theme::getTextSize(const std::string& p_text, float p_size, bool p_isBold)
 {
-	return getFontFor(p_size, p_isBold)->CalcTextSizeA(p_size, FLT_MAX, 0.0f, p_text.c_str());
+	return getFontFor(p_text, p_size, p_isBold)->CalcTextSizeA(p_size, FLT_MAX, 0.0f, p_text.c_str());
 }
 
 void theme::drawText(ImDrawList* p_drawList, const ImVec2& p_position, ImU32 p_color, const std::string& p_text, float p_size, bool p_isBold)
 {
-	p_drawList->AddText(getFontFor(p_size, p_isBold), p_size, p_position, ImGui::GetColorU32(p_color), p_text.c_str());
+	p_drawList->AddText(getFontFor(p_text, p_size, p_isBold), p_size, p_position, ImGui::GetColorU32(p_color), p_text.c_str());
 }
 
 void theme::drawTextCentered(ImDrawList* p_drawList, const ImVec2& p_middle, ImU32 p_color, const std::string& p_text, float p_size, bool p_isBold)
@@ -228,7 +249,7 @@ void theme::drawTextCentered(ImDrawList* p_drawList, const ImVec2& p_middle, ImU
 
 std::string theme::shorten(const std::string& p_text, float p_width, float p_size, bool p_isBold)
 {
-	const ImFont* l_font = getFontFor(p_size, p_isBold);
+	const ImFont* l_font = getFontFor(p_text, p_size, p_isBold);
 	const char* l_end = nullptr;
 	const char* l_textEnd = p_text.c_str() + p_text.size();
 	if (l_font->CalcTextSizeA(p_size, FLT_MAX, 0.0f, p_text.c_str(), l_textEnd).x <= p_width)
