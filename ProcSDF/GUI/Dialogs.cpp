@@ -415,7 +415,7 @@ static void drawAbout()
 	}
 	ImGui::Dummy(ImVec2(0.0f, 4.0f));
 	theme::pushFont(theme::Font::SMALL);
-	drawParagraph("Font: Nunito. Icons: Phosphor. Interface: Dear ImGui.", theme::QUIET);
+	drawParagraph("Fonts: Nunito, Baloo 2 and M PLUS Rounded 1c. Icons: Phosphor. Interface: Dear ImGui.", theme::QUIET);
 	theme::popFont();
 }
 

@@ -7,6 +7,10 @@ namespace fonts
 	extern const int NUNITO_REGULAR_SIZE;
 	extern const unsigned char NUNITO_BOLD[];
 	extern const int NUNITO_BOLD_SIZE;
+	extern const unsigned char BALOO_BOLD[];
+	extern const int BALOO_BOLD_SIZE;
+	extern const unsigned char MPLUS_BOLD[];
+	extern const int MPLUS_BOLD_SIZE;
 	extern const unsigned char JETBRAINS_MONO[];
 	extern const int JETBRAINS_MONO_SIZE;
 	extern const unsigned char ICONS[];
