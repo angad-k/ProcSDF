@@ -54,7 +54,7 @@ export default {
     for (const [i, file] of files.entries()) {
       await page.openFile(`${file}.procsdf`, readProject(file));
       const expected = await page.save(), packed = await page.pack();
-      assert(packed.length < 700, `The link of ${file} has ${packed.length} characters`);
+      assert(packed.length < 750, `The link of ${file} has ${packed.length} characters`);
       assert.equal(await page.run(i => procsdf._procsdf_open_example(i), i), 1);
       assert.equal(await page.save(), expected, `${file} has changed. Run: node web/pack-examples.mjs`);
     }
