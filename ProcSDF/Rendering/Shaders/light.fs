@@ -72,11 +72,101 @@ vec3 get_shine(in vec3 color, in float energy)
     return LIGHT_POWER*energy*to_linear(color);
 }
 
+// Turns the material of a wall into the one of a window where there is one, and gives the light that comes out of it.
+// Pixel is how wide the pixel is there.
+vec3 add_windows(in windows_info windows, in float pixel, inout material_info made_of)
+{
+    vec3 side = abs(windows.outside - windows.position);
+    bool is_across = side.x > side.z;
+    vec3 place = windows.position;
+    vec2 size = max(windows.size.xy, 1e-3);
+    vec2 at = vec2(is_across ? place.z : place.x, place.y)/size;
+    vec2 window = floor(at);
+    at -= window;
+    // Far away many of them are in one pixel, and that gets the average.
+    vec2 soft = max(vec2(pixel)/size, 1e-4);
+    vec2 inside = clamp((0.5 - abs(at - 0.5) - 0.5*windows.size.z)/soft + 0.5, 0.0, 1.0);
+    float is_far = smoothstep(0.4, 1.2, max(soft.x, soft.y));
+    float glass = mix(inside.x*inside.y, (1.0 - windows.size.z)*(1.0 - windows.size.z), is_far)*float(side.y < 0.7*(side.x + side.z));
+
+    // Walls that face the same way have other lights when they aren't in the same place.
+    float wall = floor(0.73*(is_across ? place.x : place.z) + 0.137);
+    uint number = hash(uvec4(uvec3(ivec3(window, wall)), uint(windows.other.x) + 7919u*uint(is_across)));
+    vec4 chance;
+    for(int i = 0; i < 4; i++)
+    {
+        chance[i] = to_fraction(number);
+        number = hash(number);
+    }
+    float is_lit = float(fract(chance.x + windows.lit.z*float(chance.w < 0.3)) < windows.lit.x);
+    // Lamps are at the ceiling, some have their curtains closed, and here and there someone watches television.
+    float bright = (0.25 + 1.1*chance.y*chance.y)*(0.55 + 0.7*at.y)*mix(1.0, 0.45, step(0.72, chance.z)*step(at.x, 0.55));
+    vec3 light = mix(to_linear(windows.light), vec3(0.35, 0.6, 1.0), 0.75*step(0.93, fract(17.0*chance.y)));
+    light = mix(is_lit*bright*light, 0.55*windows.lit.x*to_linear(windows.light), is_far);
+
+    made_of.color = mix(made_of.color, vec3(0.13, 0.15, 0.18), glass);
+    made_of.roughness = mix(windows.other.y, 0.04, glass);
+    // The mirror image in a window is faint, but the preview would need as long for it as for all the rest.
+    made_of.kind = !u_is_preview && (glass > 0.5 || windows.other.y < 0.5) ? SHINY : MATTE;
+    return 0.5*LIGHT_POWER*windows.lit.y*glass*light;
+}
+
+// How much of the light gets through the haze on some way.
+float get_clearness(in vec3 origin, in vec3 direction, in float way)
+{
+    float thickness = 0.01*u_fog_amount;
+    if(u_fog_height > 0.0)
+    {
+        float start = max((origin.y - u_ground_height)/u_fog_height, -20.0);
+        float climb = clamp(way*direction.y/u_fog_height, -40.0, 40.0);
+        thickness *= exp(-start)*(abs(climb) < 1e-3 ? 1.0 : (1.0 - exp(-climb))/climb);
+    }
+    return exp(-min(thickness*way, 80.0));
+}
+
+// The light that the haze sends here from this direction, where it is so thick that nothing gets through.
+vec3 get_haze(in vec3 direction)
+{
+    float glow = max(dot(direction, sun_direction), 0.0);
+    glow *= glow;
+    return to_linear(u_fog_color) + sun_light*(0.12*glow*glow + 0.25*pow(glow, 16.0));
+}
+
+// How far a ray goes until the haze hides whatever comes after that.
+float get_end_of_sight(in vec3 origin, in vec3 direction)
+{
+    // Next to nothing is left of the light after this much haze.
+    float most = 6.0;
+    float thickness = max(0.01*u_fog_amount, 1e-6);
+    if(u_fog_height > 0.0)
+    {
+        thickness *= exp(-max((origin.y - u_ground_height)/u_fog_height, -20.0));
+        float climb = direction.y/u_fog_height;
+        // Less than that is left above when a ray goes up.
+        float left = 1.0 - most*climb/thickness;
+        if(abs(climb) > 1e-5)
+        {
+            return left > 0.0 ? -log(left)/climb : 3e+38;
+        }
+    }
+    return most/thickness;
+}
+
+// Whether the ray that get_end was last asked about ends at the ground.
+bool is_ground_next = false;
+
 // How far a ray can go before it meets the ground, or else leaves the scene.
 float get_end(in vec3 origin, in vec3 direction)
 {
     bool is_above = u_ground_show > 0.5 && direction.y < 0.0 && origin.y > u_ground_height;
-    return min(u_quality_distance, mix(3e+38, (u_ground_height - origin.y)/direction.y, is_above));
+    float ground = mix(3e+38, (u_ground_height - origin.y)/direction.y, is_above);
+    float end = u_quality_distance;
+    if(HAS_FOG)
+    {
+        end = min(end, get_end_of_sight(origin, direction));
+    }
+    is_ground_next = ground < end;
+    return min(end, ground);
 }
 
 // What is left of white light after some way through glass. After two units it has the color that someone picked.
@@ -215,6 +305,25 @@ int pick_lamp(in vec3 position, inout float pick, out float all_lamps)
         picked += (lamp - picked)*int(is_picked);
     }
     return picked;
+}
+
+// The light of the lamps that haze sends to the camera from the way of a ray. Things in between don't count.
+vec3 get_halos(in vec3 origin, in vec3 direction, in float way)
+{
+    vec3 light = vec3(0.0);
+    for(int lamp = 1; lamp <= LIGHTS; lamp++)
+    {
+        lamp_info shining = get_lamp(get_lamp_object(lamp));
+        vec3 to_lamp = shining.center - origin;
+        float closest = dot(to_lamp, direction);
+        vec3 sides = shining.reach.yzx*shining.reach.zxy;
+        float area = sides.x + sides.y + sides.z;
+        float beside = sqrt(max(dot(to_lamp, to_lamp) - closest*closest, 0.0) + 0.5*area);
+        // Rows that never end would light up everything.
+        float seen = step(area, 1e4)*(atan((way - closest)/beside) + atan(closest/beside))/beside;
+        light += area*seen*get_clearness(origin, direction, clamp(closest, 0.0, way))*get_shine(shining.color, shining.energy);
+    }
+    return 0.0015*u_fog_amount*light;
 }
 #endif
 

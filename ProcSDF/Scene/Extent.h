@@ -56,8 +56,10 @@ public:
 // How much the shader has to do for a node right now. For a transform that is in how many places it has to look for its
 // shape along every axis. That is 1 when the closest copy of the shape is always the one that counts. For an operation the
 // first number is 1 if its shapes melt into each other, and 0 if not.
+// The last number is 1 when the copies of a Repeat aren't all the same.
 // Shaders that can do no more than what is needed compile and draw a lot faster.
-std::array<int, 3> getEffort(const Node* p_node);
+typedef std::array<int, 4> Effort;
+Effort getEffort(const Node* p_node);
 
 // What a transform with m_changesDistance or m_hasPlaces tells the shader instead of its parameters, in the order that its
 // function in transforms.fs gets them.

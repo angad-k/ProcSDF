@@ -70,6 +70,7 @@ void ShaderGenerator::generate()
 	m_customCode.clear();
 
 	measureEfforts();
+	findStraightNodes();
 	const ExtentMemory l_memory;
 	for (const Node* l_node : Scene::getSingleton()->m_nodes)
 	{
@@ -111,9 +112,9 @@ void ShaderGenerator::measureEfforts()
 		const ExtentMemory l_memory;
 		for (const Node* l_node : Scene::getSingleton()->m_nodes)
 		{
-			const std::array<int, 3> l_effort = getEffort(l_node);
-			std::array<int, 3>& l_most = m_efforts[l_node];
-			for (int i = 0; i < 3; i++)
+			const Effort l_effort = getEffort(l_node);
+			Effort& l_most = m_efforts[l_node];
+			for (size_t i = 0; i < l_effort.size(); i++)
 			{
 				l_most[i] = std::max(l_most[i], l_effort[i]);
 			}
@@ -138,24 +139,84 @@ bool ShaderGenerator::isOutdated() const
 {
 	const ExtentMemory l_memory;
 	const std::vector<Node*>& l_nodes = Scene::getSingleton()->m_nodes;
-	return std::any_of(l_nodes.begin(), l_nodes.end(), [&](const Node* p_node) {
+	return (needsHaze() && !m_hasHaze) || std::any_of(l_nodes.begin(), l_nodes.end(), [&](const Node* p_node) {
 		const auto l_known = m_efforts.find(p_node);
-		const std::array<int, 3> l_effort = getEffort(p_node);
-		return l_known == m_efforts.end() || l_effort[0] > l_known->second[0] || l_effort[1] > l_known->second[1] || l_effort[2] > l_known->second[2];
+		const Effort l_effort = getEffort(p_node);
+		return l_known == m_efforts.end() || l_effort[0] > l_known->second[0] || l_effort[1] > l_known->second[1] || l_effort[2] > l_known->second[2]
+			|| l_effort[3] > l_known->second[3];
 	});
 }
 
 // In how many places the shader looks for the shape that goes into a transform.
 int ShaderGenerator::countPlaces(const Node* p_node) const
 {
-	const std::array<int, 3>& l_effort = m_efforts.at(p_node);
+	const Effort& l_effort = m_efforts.at(p_node);
 	return l_effort[0] * l_effort[1] * l_effort[2];
+}
+
+void ShaderGenerator::findStraightNodes()
+{
+	m_straightNodes.clear();
+	std::set<const Node*> l_others;
+	std::vector<const Node*> l_waiting;
+	for (const Node* l_node : Scene::getSingleton()->m_nodes)
+	{
+		if (l_node->is(NodeKind::OBJECT))
+		{
+			m_straightNodes.insert(l_node);
+			l_waiting.push_back(l_node);
+		}
+		else if (l_node->m_type->m_name != "Translation" && !(l_node->m_type->m_name == "Union" && m_efforts[l_node][0] == 0))
+		{
+			l_others.insert(l_node->m_inputs.begin(), l_node->m_inputs.end());
+		}
+	}
+	while (!l_waiting.empty())
+	{
+		const Node* l_node = l_waiting.back();
+		l_waiting.pop_back();
+		const std::string& l_type = l_node->m_type->m_name;
+		if (l_node->is(NodeKind::OBJECT) || l_type == "Translation" || l_type == "Union")
+		{
+			for (const Node* l_input : l_node->m_inputs)
+			{
+				if (l_input && (l_node->is(NodeKind::OBJECT) || !l_others.count(l_node)) && m_straightNodes.insert(l_input).second)
+				{
+					l_waiting.push_back(l_input);
+				}
+			}
+		}
+	}
+	for (const Node* l_node : l_others)
+	{
+		m_straightNodes.erase(l_node);
+	}
+}
+
+// Whether the copies of a Repeat aren't all the same.
+bool ShaderGenerator::isVaried(const Node* p_node) const
+{
+	return m_efforts.at(p_node)[3] > 0;
 }
 
 // Whether all that a transform has to do is to move the position.
 bool ShaderGenerator::isMove(const Node* p_node) const
 {
-	return p_node->is(NodeKind::TRANSFORM) && !p_node->m_type->m_changesDistance && countPlaces(p_node) == 1;
+	return p_node->is(NodeKind::TRANSFORM) && !p_node->m_type->m_changesDistance && countPlaces(p_node) == 1 && !isVaried(p_node);
+}
+
+// Whether there is haze now or at another moment of the loop.
+bool ShaderGenerator::needsHaze()
+{
+	for (const SettingGroup& l_group : Scene::getSingleton()->m_settings)
+	{
+		if (l_group.m_key == "fog")
+		{
+			const Number& l_amount = l_group.m_parameters[0].m_numbers[0];
+			return l_amount.get() > 0.0f || l_amount.isMoving();
+		}
+	}
+	return false;
 }
 
 // Only groups with at least this many shapes get a box. Smaller ones would draw faster too, but every box takes the
@@ -330,44 +391,72 @@ std::string ShaderGenerator::generateInput(size_t p_input, const Node* p_source,
 // after the other and keep the shortest distance. See transforms.fs.
 std::string ShaderGenerator::generateLookups(const Node* p_node, const std::string& p_input)
 {
-	const std::array<int, 3>& l_places = m_efforts[p_node];
+	const Effort& l_places = m_efforts[p_node];
 	const int l_count = countPlaces(p_node);
-	const std::string l_start = l_count > 1 ? "start" : "position";
-	std::string l_code = p_node->m_type->m_changesDistance
+	const bool l_isVaried = isVaried(p_node), l_changesDistance = p_node->m_type->m_changesDistance || l_isVaried;
+	const std::string l_start = l_count > 1 || l_isVaried ? "start" : "position";
+	std::string l_code = l_changesDistance
 		? "shape_lookup lookup = " + generateCall(p_node, l_start) + ";\nposition = lookup.position;\n"
 		: "position = " + generateCall(p_node, l_start) + ";\n";
 	l_code += p_input;
-	const std::string l_distance = p_node->m_type->m_changesDistance ? "get_lookup_distance(lookup, distance_0)" : "distance_0";
+	const std::string l_distance = l_changesDistance ? "get_lookup_distance(lookup, distance_0)" : "distance_0";
+	if (l_isVaried)
+	{
+		std::string l_uniforms;
+		for (const Uniform& l_uniform : p_node->getUniforms())
+		{
+			l_uniforms += ", " + l_uniform.m_name;
+		}
+		const std::string l_others = std::string("closest = min(closest, get_way_to_others(start, ") + (m_straightNodes.count(p_node) ? "ray_direction, " : "vec3(0.0), ")
+			+ (l_count == 1 ? std::string("vec3(1.0)") : "vec3(" + std::to_string(l_places[0]) + ", " + std::to_string(l_places[1]) + ", " + std::to_string(l_places[2]) + ")") + l_uniforms + "));\n";
+		if (l_count == 1)
+		{
+			return "vec3 start = position;\n" + l_code + "float closest = " + l_distance + ";\n" + l_others;
+		}
+		return generateRounds(l_places, l_code + "closest = min(closest, " + l_distance + ");\n") + l_others;
+	}
 	if (l_count == 1)
 	{
 		return l_code + "float closest = " + l_distance + ";\n";
 	}
+	return generateRounds(l_places, l_code + "closest = min(closest, " + l_distance + ");\n");
+}
+
+// Goes through all the places that a transform has to look at.
+std::string ShaderGenerator::generateRounds(const Effort& p_places, const std::string& p_code) const
+{
 	// Counts along x first, then along y and then along z.
 	std::string l_place;
-	for (int i = 0, l_step = 1; i < 3; l_step *= l_places[i++])
+	for (int i = 0, l_step = 1; i < 3; l_step *= p_places[i++])
 	{
-		l_place += (i > 0 ? ", uint(i)/" : "uint(i)/") + std::to_string(l_step) + "u%" + std::to_string(l_places[i]) + "u";
+		l_place += (i > 0 ? ", uint(i)/" : "uint(i)/") + std::to_string(l_step) + "u%" + std::to_string(p_places[i]) + "u";
 	}
-	return "vec3 places = vec3(" + std::to_string(l_places[0]) + ", " + std::to_string(l_places[1]) + ", " + std::to_string(l_places[2]) + ");\n"
+	return "vec3 places = vec3(" + std::to_string(p_places[0]) + ", " + std::to_string(p_places[1]) + ", " + std::to_string(p_places[2]) + ");\n"
 		"vec3 start = position;\nfloat closest = 1e20;\n"
 		// Compilers write out all the rounds of a loop if they can tell how many there are, and u_sample is never below 0.
-		"for(int i = min(u_sample, 0); i < " + std::to_string(l_count) + "; i++)\n{\nvec3 place = vec3(" + l_place + ");\n"
-		+ l_code + "closest = min(closest, " + l_distance + ");\n}\n";
+		"for(int i = min(u_sample, 0); i < " + std::to_string(p_places[0] * p_places[1] * p_places[2]) + "; i++)\n{\nvec3 place = vec3(" + l_place + ");\n"
+		+ p_code + "}\n";
 }
 
 // The call of the function that a type of node is named after: what goes in first, then its numbers.
-std::string ShaderGenerator::generateCall(const Node* p_node, std::string p_arguments)
+std::string ShaderGenerator::generateCall(const Node* p_node, std::string p_arguments, bool p_isFirstPlace)
 {
 	m_usedNodes.insert(p_node);
 	const NodeType& l_type = *p_node->m_type;
 	if (l_type.m_hasPlaces)
 	{
-		p_arguments += countPlaces(p_node) == 1 ? ", vec3(0.0), vec3(1.0)" : ", place, places";
+		p_arguments += countPlaces(p_node) == 1 || p_isFirstPlace ? ", vec3(0.0), vec3(1.0)" : ", place, places";
 	}
 	std::vector<std::string> l_uniforms;
 	for (const Uniform& l_uniform : p_node->getUniforms())
 	{
 		l_uniforms.push_back(l_uniform.m_name);
+	}
+	const bool l_isVaried = isVaried(p_node);
+	if (l_type.m_name == "Repeat" && !l_isVaried)
+	{
+		// The plain function only gets the center, the spacing and the last copy.
+		l_uniforms.resize(3);
 	}
 	if (!l_type.m_isCustom)
 	{
@@ -375,7 +464,7 @@ std::string ShaderGenerator::generateCall(const Node* p_node, std::string p_argu
 		{
 			p_arguments += ", " + l_uniform;
 		}
-		return l_type.m_name + "(" + p_arguments + ")";
+		return l_type.m_name + (l_isVaried ? "Varied(" : "(") + p_arguments + ")";
 	}
 	const std::string l_function = custom::getUniqueName(l_type.m_name, l_type.m_name, false), l_values = custom::getArguments(l_type.m_argumentTypes, l_uniforms);
 	if (l_type.m_isFlat)
@@ -465,14 +554,15 @@ std::string ShaderGenerator::generateConstants()
 	const std::pair<const char*, MaterialKind> l_kinds[] = {
 		{ "MATTE", MaterialKind::MATTE }, { "SHINY", MaterialKind::SHINY }, { "METAL", MaterialKind::METAL },
 		{ "GLASS", MaterialKind::GLASS }, { "LIGHT", MaterialKind::LIGHT }, { "PATTERN", MaterialKind::PATTERN },
-		{ "CUSTOM", MaterialKind::CUSTOM },
+		{ "CUSTOM", MaterialKind::CUSTOM }, { "WINDOWS", MaterialKind::WINDOWS }, { "GLOW", MaterialKind::GLOW },
 	};
 	const auto l_count = [&](MaterialKind p_kind) {
 		return std::count_if(m_objects.begin(), m_objects.end(), [&](const Node* p_object) {
 			return Scene::getSingleton()->getMaterial(p_object->m_materialID)->is(p_kind);
 		});
 	};
-	std::string l_code = "const int GROUND = -1;\n";
+	m_hasHaze = needsHaze();
+	std::string l_code = std::string("const int GROUND = -1;\nconst bool HAS_FOG = ") + (m_hasHaze ? "true" : "false") + ";\n";
 	for (const auto& l_kind : l_kinds)
 	{
 		// The surface below a pattern is matte or shiny.
@@ -508,7 +598,7 @@ std::string ShaderGenerator::generateLookup(const std::string& p_signature, cons
 // The functions that look something up for an object: its color, its material and how far away it is.
 std::string ShaderGenerator::generateObjectLookups()
 {
-	std::vector<std::string> l_colors, l_materials, l_patterns, l_scatters, l_lamps, l_lampObjects;
+	std::vector<std::string> l_colors, l_materials, l_patterns, l_scatters, l_lamps, l_lampObjects, l_windows;
 	std::string l_comparisons, l_surroundings;
 	// Puts code into an if when there is a box to look at first.
 	const auto l_skip = [&](const Node* p_object, const std::string& p_closest, const std::string& p_code) {
@@ -537,6 +627,7 @@ std::string ShaderGenerator::generateObjectLookups()
 		l_materials.push_back("material_info(" + l_kind + ", " + l_color + ", " + (l_isCustom ? "0.0, 1.0, 0.0"
 			: l_getUniform(l_isPattern ? "surface_roughness" : "roughness", "0.0") + ", " + (l_isPattern ? "1.0, 0.0" : l_getUniform("ior", "1.0") + ", " + l_getUniform("energy", "0.0"))) + ")");
 		l_patterns.push_back(l_isPattern ? generatePatternCall(m_objects[i], l_material) : "");
+		l_windows.push_back(l_material->is(MaterialKind::WINDOWS) ? generateWindowsCall(m_objects[i], l_material) : "");
 		l_scatters.push_back(l_isCustom ? generateMaterialCall(l_material, l_material->m_type->m_name + "_scatter", "position, normal, r_in, is_front_face") : "");
 		const std::string l_box = "u_" + m_objects[i]->getVariableName();
 		l_lamps.push_back(l_material->is(MaterialKind::LIGHT)
@@ -564,6 +655,8 @@ std::string ShaderGenerator::generateObjectLookups()
 	return generateLookup("vec3 get_color(int object_index)", "vec3 result = vec3(1.0, 0.0, 0.0)", l_colors)
 		+ generateLookup("material_info get_material(int object_index)", "material_info result = material_info(GROUND, u_ground_color, u_ground_shine, 1.0, 0.0)", l_materials)
 		+ generateLookup("vec3 get_pattern(int object_index, vec3 position, vec3 color)", "vec3 result = color", l_patterns)
+		+ generateLookup("windows_info get_windows(int object_index, vec3 position, vec3 normal)",
+			"windows_info result = windows_info(position, normal, vec3(0.0), vec3(1.0), vec3(0.0), vec2(0.0))", l_windows)
 		+ generateLookup("scatter_info get_custom_scatter(int object_index, vec3 position, vec3 normal, vec3 r_in, bool is_front_face)",
 			"scatter_info result = scatter_info(vec3(0.0), false, vec3(0.0))", l_scatters)
 		+ generateLookup("lamp_info get_lamp(int object_index)", "lamp_info result = lamp_info(vec3(0.0), vec3(0.0), 0.0, vec3(0.0), 0.0)", l_lamps)
@@ -596,6 +689,29 @@ std::string ShaderGenerator::generatePatternCall(const Node* p_object, const Mat
 		l_node = l_node->m_inputs[0];
 	}
 	return generateMaterialCall(p_material, p_material->m_type->m_name, l_position);
+}
+
+// Windows stay on a wall that is twisted or bent, so these also go through that. The normal is the way that a place a bit
+// further out goes.
+std::string ShaderGenerator::generateWindowsCall(const Node* p_object, const Material* p_material)
+{
+	std::string l_position = "position", l_outside = "position + 0.01*normal";
+	const Node* l_node = p_object->m_inputs[0];
+	while (l_node && l_node->is(NodeKind::TRANSFORM) && !l_node->m_type->m_isCustom && l_node->m_type->m_name != "Repeat" && l_node->m_type->m_name != "Mirror")
+	{
+		const std::string l_ending = l_node->m_type->m_changesDistance ? ".position" : "";
+		// Of the two halves of something bent, this takes the one that is on the same side.
+		l_position = generateCall(l_node, l_position, true) + l_ending;
+		l_outside = generateCall(l_node, l_outside, true) + l_ending;
+		l_node = l_node->m_inputs[0];
+	}
+	std::map<std::string, std::string> l_names;
+	for (const Parameter& l_parameter : p_material->m_parameters)
+	{
+		l_names[l_parameter.m_key] = p_material->getUniformName(l_parameter);
+	}
+	return "windows_info(" + l_position + ", " + l_outside + ", " + l_names["light"] + ", vec3(" + l_names["width"] + ", " + l_names["height"] + ", " + l_names["frame"] + "), vec3("
+		+ l_names["lit"] + ", " + l_names["energy"] + ", " + l_names["shift"] + "), vec2(" + l_names["seed"] + ", " + l_names["roughness"] + "))";
 }
 
 ShaderProblem ShaderGenerator::explainShaderLog(const std::string& p_log) const

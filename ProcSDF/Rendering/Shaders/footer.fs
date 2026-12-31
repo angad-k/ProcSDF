@@ -109,6 +109,8 @@ vec3 get_light(in vec3 origin, in vec3 direction)
 #if LIGHTS > 0
         has_lamps = !u_is_preview || mode != MARCHING || likely == 0.0;
 #endif
+        // The preview also uses the distances for how soft shadows are.
+        ray_direction = mix(vec3(0.0), direction, bvec3(mode == MARCHING || (mode == SHADOWING && !u_is_preview)));
         surroundings_info around = get_surroundings(position, inside, has_lamps);
         bool is_at_glass = HAS_GLASS && around.glass_distance < around.solid_distance;
         float dist = min(around.solid_distance, around.glass_distance);
@@ -137,7 +139,7 @@ vec3 get_light(in vec3 origin, in vec3 direction)
                 openness = 1.0;
                 // The ground needs no probes, except for how much is around it.
                 probe = int(!is_close)*(u_is_preview ? OPENNESS_PROBES : PROBES_END);
-                is_ready = !is_close && (probe == PROBES_END || end >= u_quality_distance);
+                is_ready = !is_close && (probe == PROBES_END || !is_ground_next);
                 tinted_by = around.medium;
                 tinted_way = travelled;
 #if LIGHTS > 0
@@ -236,7 +238,25 @@ vec3 get_light(in vec3 origin, in vec3 direction)
 #endif
             {
                 material_info made_of = get_material(object);
-                bool is_lost = object == 0 && end >= u_quality_distance;
+                bool is_lost = object == 0 && !is_ground_next;
+                if(HAS_FOG)
+                {
+                    float clearness = get_clearness(origin, direction, travelled);
+                    light += get_limited(weight*(1.0 - clearness)*get_haze(direction), bounces);
+#if LIGHTS > 0
+                    if(bounces == 0)
+                    {
+                        light += weight*get_halos(origin, direction, travelled);
+                    }
+#endif
+                    weight *= clearness;
+                }
+                if(HAS_GLOW && made_of.kind == GLOW)
+                {
+                    // Surfaces that aren't mirrors don't get any of it. Only some of their rays would find it.
+                    light += get_limited(weight*get_shine(made_of.color, made_of.energy), bounces)*float(blur < 0.5);
+                    break;
+                }
 #if LIGHTS > 0
                 if(made_of.kind == LIGHT)
                 {
@@ -273,6 +293,11 @@ vec3 get_light(in vec3 origin, in vec3 direction)
                 travelled_before += travelled;
                 bool is_front = dot(normal, direction) < 0.0;
                 facing = mix(-normal, normal, bvec3(is_front));
+
+                if(HAS_WINDOWS && made_of.kind == WINDOWS)
+                {
+                    light += get_limited(weight*add_windows(get_windows(object, origin, facing), 1.5*pixel_size*travelled_before, made_of), bounces);
+                }
 
                 // What gets scattered, and what is reflected when seen from the front and along the surface.
                 bool is_ground = made_of.kind == GROUND;

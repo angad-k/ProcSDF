@@ -42,6 +42,13 @@ static float getCopies(const Node* p_node, int p_axis)
 	return getValue(p_node, "endless") > 0.5f ? ENDLESS_COPIES : std::max(std::round(getValue(p_node, "copies")), 1.0f);
 }
 
+// Whether chance has a say in where the copies of Repeat are.
+static bool isVaried(const Node* p_node)
+{
+	return getValue(p_node, "gaps") > 0.0f || getValue(p_node, "turn") != 0.0f
+		|| getValue(p_node, "shuffle", 0) != 0.0f || getValue(p_node, "shuffle", 1) != 0.0f || getValue(p_node, "shuffle", 2) != 0.0f;
+}
+
 static bool isMirrored(const Node* p_node, int p_axis)
 {
 	const char* const l_keys[3] = { "x", "y", "z" };
@@ -310,6 +317,30 @@ static Extent bend(const Extent& p_extent, const Arc& p_arc)
 	return l_extent;
 }
 
+// The box that every copy of Repeat stays in, wherever chance puts it.
+static Extent getCopyExtent(const Node* p_node, const Extent& p_input)
+{
+	Extent l_extent = p_input;
+	if (getValue(p_node, "turn") != 0.0f)
+	{
+		const float l_reach = p_input.isEndless(0) || p_input.isEndless(2) ? Extent::UNKNOWN : std::hypot(p_input.getReach(0), p_input.getReach(2));
+		for (int i : { 0, 2 })
+		{
+			l_extent.m_min[i] = p_input.getMiddle(i) - l_reach;
+			l_extent.m_max[i] = p_input.getMiddle(i) + l_reach;
+			l_extent.m_isEven[i] = false;
+		}
+	}
+	for (int i = 0; i < 3; i++)
+	{
+		const float l_shuffle = std::abs(getValue(p_node, "shuffle", i));
+		move(l_extent.m_min[i], -l_shuffle);
+		move(l_extent.m_max[i], l_shuffle);
+		l_extent.m_isEven[i] &= l_shuffle == 0.0f;
+	}
+	return l_extent;
+}
+
 static Extent getTransformExtent(const Node* p_node, const Extent& p_input)
 {
 	const std::string& l_type = p_node->m_type->m_name;
@@ -360,8 +391,11 @@ static Extent getTransformExtent(const Node* p_node, const Extent& p_input)
 	}
 	else if (l_type == "Repeat")
 	{
+		l_extent = getCopyExtent(p_node, p_input);
 		for (int i = 0; i < 3; i++)
 		{
+			// Without some of the copies, the two halves aren't alike.
+			l_extent.m_isEven[i] &= !isVaried(p_node);
 			const float l_copies = getCopies(p_node, i);
 			const float l_last = l_copies < ENDLESS_COPIES ? 0.5f * (l_copies - 1.0f) * std::abs(getValue(p_node, "spacing", i)) : 2.0f * Extent::ENDLESS;
 			move(l_extent.m_min[i], -l_last);
@@ -485,9 +519,9 @@ Extent getExtent(const Node* p_node)
 // Even the most crowded copies can't keep the graphics card busy with more places than this.
 static const int PLACES_LIMIT = 64;
 
-std::array<int, 3> getEffort(const Node* p_node)
+Effort getEffort(const Node* p_node)
 {
-	std::array<int, 3> l_effort = { 1, 1, 1 };
+	Effort l_effort = { 1, 1, 1, 0 };
 	const std::string& l_type = p_node->m_type->m_name;
 	if (l_type == "Union" || l_type == "Subtraction" || l_type == "Intersection")
 	{
@@ -498,7 +532,9 @@ std::array<int, 3> getEffort(const Node* p_node)
 		return l_effort;
 	}
 
-	const Extent l_box = getExtent(p_node->m_inputs[0]);
+	const bool l_isVaried = l_type == "Repeat" && isVaried(p_node);
+	l_effort[3] = l_isVaried ? 1 : 0;
+	const Extent l_box = l_isVaried ? getCopyExtent(p_node, getExtent(p_node->m_inputs[0])) : getExtent(p_node->m_inputs[0]);
 	for (int i = 0; i < 3; i++)
 	{
 		const float l_middle = l_box.getMiddle(i), l_reach = l_box.getReach(i), l_tolerance = getTolerance(l_box, i, l_middle);
@@ -508,7 +544,9 @@ std::array<int, 3> getEffort(const Node* p_node)
 			// to its neighbors. Otherwise a part of the next one can be closer, and so on for every spacing that it is wider.
 			// If nobody knows how big the shape is, every copy gets the room up to its neighbors.
 			const float l_width = l_box.isEndless(i) ? 1.0f : 2.0f * (l_reach - l_tolerance) / std::abs(getValue(p_node, "spacing", i));
-			const float l_neighbors = l_box.m_isEven[i] && l_width <= 1.0f ? 0.0f : std::ceil(l_width);
+			// When some are missing, the shader has to know that nothing else is close by. The quarter makes sure that this is
+			// never too short a way, because every ray has to go through there.
+			const float l_neighbors = l_isVaried ? std::ceil(l_width + 0.25f) - 1.0f : l_box.m_isEven[i] && l_width <= 1.0f ? 0.0f : std::ceil(l_width);
 			l_effort[i] = (int)std::min({ 1.0f + std::max(l_neighbors, 0.0f), getCopies(p_node, i), (float)PLACES_LIMIT });
 		}
 		else if (l_type == "Mirror" && isMirrored(p_node, i))
@@ -527,7 +565,7 @@ std::array<int, 3> getEffort(const Node* p_node)
 	}
 	while (l_effort[0] * l_effort[1] * l_effort[2] > PLACES_LIMIT)
 	{
-		(*std::max_element(l_effort.begin(), l_effort.end()))--;
+		(*std::max_element(l_effort.begin(), l_effort.begin() + 3))--;
 	}
 	return l_effort;
 }
@@ -573,6 +611,16 @@ std::vector<Uniform> getTransformUniforms(const Node* p_node)
 		l_add("center", l_box.getMiddle(0), l_box.getMiddle(1), l_box.getMiddle(2));
 		l_add("spacing", l_spacing[0], l_spacing[1], l_spacing[2]);
 		l_add("last", l_last[0], l_last[1], l_last[2]);
+		// The rest is only for RepeatVaried. See ShaderGenerator::generateCall.
+		const Extent l_copy = getCopyExtent(p_node, l_box);
+		float l_room[3];
+		for (int i = 0; i < 3; i++)
+		{
+			l_room[i] = l_copy.isEndless(i) ? 0.5f * l_spacing[i] : l_copy.getReach(i);
+		}
+		l_add("room", l_room[0], l_room[1], l_room[2]);
+		l_add("shuffle", getValue(p_node, "shuffle", 0), getValue(p_node, "shuffle", 1), getValue(p_node, "shuffle", 2));
+		l_add("chance", getValue(p_node, "gaps"), getValue(p_node, "turn") * DEGREES, getValue(p_node, "seed"));
 	}
 	else if (l_type == "Mirror")
 	{

@@ -76,7 +76,8 @@ const char* theme::getIcon(MaterialKind p_kind)
 	{
 	case MaterialKind::METAL: return ICON_SPARKLE;
 	case MaterialKind::GLASS: return ICON_DROP;
-	case MaterialKind::LIGHT: return ICON_LIGHTBULB;
+	case MaterialKind::LIGHT:
+	case MaterialKind::GLOW: return ICON_LIGHTBULB;
 	case MaterialKind::PATTERN:
 	case MaterialKind::CUSTOM: return ICON_PUZZLE_PIECE;
 	default: return ICON_PALETTE;
@@ -875,6 +876,7 @@ void theme::drawBall(ImDrawList* p_drawList, const ImVec2& p_middle, float p_rad
 	switch (p_material.m_type->m_kind)
 	{
 	case MaterialKind::LIGHT:
+	case MaterialKind::GLOW:
 		for (int i = 3; i > 0; i--)
 		{
 			p_drawList->AddCircleFilled(p_middle, p_radius * (1.0f + 0.12f * i), ImGui::GetColorU32(fade(l_color, 0.16f)));

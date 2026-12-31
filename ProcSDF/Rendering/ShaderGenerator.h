@@ -4,6 +4,7 @@
 #include <set>
 #include <string>
 #include <vector>
+#include "Scene/Extent.h"
 #include "Common/parameter.h"
 struct Material;
 struct Node;
@@ -38,9 +39,11 @@ private:
 	std::map<const Node*, bool> m_isDrawable;
 	std::set<const Node*> m_usedNodes;
 	// How much the shader can do for each of them. See getEffort.
-	std::map<const Node*, std::array<int, 3>> m_efforts;
+	std::map<const Node*, Effort> m_efforts;
 	// How many shapes the shader goes through for each of them, counted again for every wire.
 	std::map<const Node*, int> m_weights;
+	// The ones where rays still go in the same direction as outside, and where distances only matter for how far a ray can go.
+	std::set<const Node*> m_straightNodes;
 	// The ones that look at a box first.
 	std::set<const Node*> m_boxNodes;
 	std::set<int> m_incompleteNodes;
@@ -56,22 +59,29 @@ private:
 		bool m_isMaterial;
 	};
 	std::vector<CustomCode> m_customCode;
+	// Whether the shader knows how to draw haze.
+	bool m_hasHaze = false;
 
 	void measureEfforts();
 	int countPlaces(const Node* p_node) const;
+	void findStraightNodes();
+	bool isVaried(const Node* p_node) const;
 	bool isMove(const Node* p_node) const;
+	static bool needsHaze();
 	int getWeight(const Node* p_node) const;
 	bool isWorthBox(const Node* p_node) const;
 	bool generateNodeFunction(const Node* p_node, const std::string& p_functionName);
 	std::string generateInput(size_t p_input, const Node* p_source, const std::vector<const Node*>& p_transforms);
 	std::string generateLookups(const Node* p_node, const std::string& p_input);
-	std::string generateCall(const Node* p_node, std::string p_arguments);
+	std::string generateRounds(const Effort& p_places, const std::string& p_code) const;
+	std::string generateCall(const Node* p_node, std::string p_arguments, bool p_isFirstPlace = false);
 
 	std::string generateUniformDeclarations();
 	std::string generateConstants();
 	std::string generateCustomCode();
 	std::string generateMaterialCall(const Material* p_material, const std::string& p_function, const std::string& p_arguments);
 	std::string generatePatternCall(const Node* p_object, const Material* p_material);
+	std::string generateWindowsCall(const Node* p_object, const Material* p_material);
 	std::string generateLookup(const std::string& p_signature, const std::string& p_result, const std::vector<std::string>& p_answers, const std::string& p_question = "object_index");
 	std::string generateObjectLookups();
 public:
