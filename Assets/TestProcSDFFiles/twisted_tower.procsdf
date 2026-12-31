@@ -1,0 +1,1881 @@
+{
+   "camera" : 
+   {
+      "distance" : 64.0,
+      "origin" : 
+      [
+         29.973,
+         36.4644,
+         56.371
+      ],
+      "pitch" : 4.0,
+      "yaw" : 28.0
+   },
+   "loop" : 14.0,
+   "materials" : 
+   [
+      {
+         "id" : 0,
+         "name" : "Flats",
+         "type" : "Windows",
+         "values" : 
+         {
+            "color" : 
+            [
+               0.169,
+               0.2,
+               0.314
+            ],
+            "energy" : 1.2,
+            "frame" : 0.3,
+            "height" : 1.0,
+            "light" : 
+            [
+               1.0,
+               0.773,
+               0.478
+            ],
+            "lit" : 0.5,
+            "seed" : 2.0,
+            "shift" : 
+            {
+               "from" : 0.0,
+               "motion" : "spin",
+               "to" : 1.0,
+               "value" : 0.0
+            },
+            "width" : 0.7
+         }
+      },
+      {
+         "id" : 1,
+         "name" : "Decks",
+         "type" : "Metal",
+         "values" : 
+         {
+            "color" : 
+            [
+               0.549,
+               0.608,
+               0.769
+            ],
+            "roughness" : 0.35
+         }
+      },
+      {
+         "id" : 2,
+         "name" : "Old town",
+         "type" : "Windows",
+         "values" : 
+         {
+            "color" : 
+            [
+               0.11,
+               0.129,
+               0.212
+            ],
+            "energy" : 0.8,
+            "frame" : 0.5,
+            "height" : 0.7,
+            "light" : 
+            [
+               1.0,
+               0.616,
+               0.361
+            ],
+            "lit" : 0.22,
+            "seed" : 6.0,
+            "shift" : 
+            {
+               "from" : 0.0,
+               "motion" : "spin",
+               "to" : 1.0,
+               "value" : 0.0
+            },
+            "width" : 0.6
+         }
+      },
+      {
+         "id" : 3,
+         "name" : "Lifts",
+         "type" : "Glow",
+         "values" : 
+         {
+            "color" : 
+            [
+               0.094,
+               0.784,
+               1.0
+            ],
+            "energy" : 1.3
+         }
+      },
+      {
+         "id" : 4,
+         "name" : "Beacon",
+         "type" : "Light",
+         "values" : 
+         {
+            "color" : 
+            [
+               1.0,
+               0.231,
+               0.361
+            ],
+            "energy" : 
+            {
+               "from" : 2.0,
+               "motion" : "drift",
+               "repeats" : 3,
+               "to" : 9.0,
+               "value" : 5.5
+            }
+         }
+      },
+      {
+         "id" : 5,
+         "name" : "Traffic 16",
+         "type" : "Glow",
+         "values" : 
+         {
+            "color" : 
+            [
+               1.0,
+               0.69,
+               0.251
+            ],
+            "energy" : 1.4
+         }
+      },
+      {
+         "id" : 6,
+         "name" : "Traffic 35",
+         "type" : "Glow",
+         "values" : 
+         {
+            "color" : 
+            [
+               1.0,
+               0.176,
+               0.42
+            ],
+            "energy" : 1.4
+         }
+      },
+      {
+         "id" : 7,
+         "name" : "Traffic 52",
+         "type" : "Glow",
+         "values" : 
+         {
+            "color" : 
+            [
+               0.216,
+               0.878,
+               0.784
+            ],
+            "energy" : 1.4
+         }
+      },
+      {
+         "id" : 8,
+         "name" : "Sign",
+         "type" : "Light",
+         "values" : 
+         {
+            "color" : 
+            [
+               1.0,
+               0.247,
+               0.643
+            ],
+            "energy" : 1.1
+         }
+      },
+      {
+         "id" : 9,
+         "name" : "\u30db\u30c6\u30eb",
+         "type" : "Light",
+         "values" : 
+         {
+            "color" : 
+            [
+               0.184,
+               0.878,
+               1.0
+            ],
+            "energy" : 0.9
+         }
+      }
+   ],
+   "nodes" : 
+   [
+      {
+         "at" : 
+         [
+            768,
+            0
+         ],
+         "id" : 0,
+         "type" : "Box",
+         "values" : 
+         {
+            "size" : 
+            [
+               12.0,
+               60.0,
+               12.0
+            ]
+         }
+      },
+      {
+         "at" : 
+         [
+            576,
+            78
+         ],
+         "id" : 1,
+         "type" : "Box",
+         "values" : 
+         {
+            "size" : 
+            [
+               14.0,
+               3.2,
+               5.0
+            ]
+         }
+      },
+      {
+         "at" : 
+         [
+            768,
+            78
+         ],
+         "id" : 2,
+         "inputs" : 
+         [
+            1
+         ],
+         "type" : "Repeat",
+         "values" : 
+         {
+            "copies" : 4.0,
+            "spacing" : 
+            [
+               0.0,
+               15.0,
+               0.0
+            ]
+         }
+      },
+      {
+         "at" : 
+         [
+            960,
+            39
+         ],
+         "id" : 3,
+         "inputs" : 
+         [
+            0,
+            2
+         ],
+         "type" : "Subtraction"
+      },
+      {
+         "at" : 
+         [
+            1152,
+            39
+         ],
+         "id" : 4,
+         "inputs" : 
+         [
+            3
+         ],
+         "type" : "Twist",
+         "values" : 
+         {
+            "angle" : 3.0
+         }
+      },
+      {
+         "at" : 
+         [
+            1344,
+            39
+         ],
+         "id" : 5,
+         "inputs" : 
+         [
+            4
+         ],
+         "type" : "Translation",
+         "values" : 
+         {
+            "offset" : 
+            [
+               0.0,
+               30.0,
+               0.0
+            ]
+         }
+      },
+      {
+         "at" : 
+         [
+            1536,
+            39
+         ],
+         "id" : 6,
+         "inputs" : 
+         [
+            5
+         ],
+         "material" : 0,
+         "type" : "Object node"
+      },
+      {
+         "at" : 
+         [
+            576,
+            156
+         ],
+         "id" : 7,
+         "type" : "Box",
+         "values" : 
+         {
+            "size" : 
+            [
+               13.8,
+               0.25,
+               13.8
+            ]
+         }
+      },
+      {
+         "at" : 
+         [
+            768,
+            156
+         ],
+         "id" : 8,
+         "inputs" : 
+         [
+            7
+         ],
+         "type" : "Repeat",
+         "values" : 
+         {
+            "copies" : 21.0,
+            "spacing" : 
+            [
+               0.0,
+               3.0,
+               0.0
+            ]
+         }
+      },
+      {
+         "at" : 
+         [
+            576,
+            234
+         ],
+         "id" : 9,
+         "type" : "Box",
+         "values" : 
+         {
+            "size" : 
+            [
+               0.4,
+               60.0,
+               0.4
+            ]
+         }
+      },
+      {
+         "at" : 
+         [
+            768,
+            234
+         ],
+         "id" : 10,
+         "inputs" : 
+         [
+            9
+         ],
+         "type" : "Repeat",
+         "values" : 
+         {
+            "copies" : 2.0,
+            "spacing" : 
+            [
+               13.2,
+               0.0,
+               13.2
+            ]
+         }
+      },
+      {
+         "at" : 
+         [
+            960,
+            195
+         ],
+         "id" : 11,
+         "inputs" : 
+         [
+            8,
+            10
+         ],
+         "type" : "Union"
+      },
+      {
+         "at" : 
+         [
+            1152,
+            195
+         ],
+         "id" : 12,
+         "inputs" : 
+         [
+            11
+         ],
+         "type" : "Twist",
+         "values" : 
+         {
+            "angle" : 3.0
+         }
+      },
+      {
+         "at" : 
+         [
+            1344,
+            195
+         ],
+         "id" : 13,
+         "inputs" : 
+         [
+            12
+         ],
+         "type" : "Translation",
+         "values" : 
+         {
+            "offset" : 
+            [
+               0.0,
+               30.0,
+               0.0
+            ]
+         }
+      },
+      {
+         "at" : 
+         [
+            1536,
+            195
+         ],
+         "id" : 14,
+         "inputs" : 
+         [
+            13
+         ],
+         "material" : 1,
+         "type" : "Object node"
+      },
+      {
+         "at" : 
+         [
+            192,
+            312
+         ],
+         "id" : 15,
+         "type" : "Box",
+         "values" : 
+         {
+            "size" : 
+            [
+               0.7,
+               1.2,
+               0.7
+            ]
+         }
+      },
+      {
+         "at" : 
+         [
+            384,
+            312
+         ],
+         "id" : 16,
+         "inputs" : 
+         [
+            15
+         ],
+         "type" : "Repeat",
+         "values" : 
+         {
+            "copies" : 8.0,
+            "spacing" : 
+            [
+               0.0,
+               10.0,
+               0.0
+            ]
+         }
+      },
+      {
+         "at" : 
+         [
+            576,
+            312
+         ],
+         "id" : 17,
+         "inputs" : 
+         [
+            16
+         ],
+         "type" : "Repeat",
+         "values" : 
+         {
+            "copies" : 2.0,
+            "spacing" : 
+            [
+               13.9,
+               0.0,
+               13.9
+            ]
+         }
+      },
+      {
+         "at" : 
+         [
+            768,
+            312
+         ],
+         "id" : 18,
+         "inputs" : 
+         [
+            17
+         ],
+         "type" : "Translation",
+         "values" : 
+         {
+            "offset" : 
+            [
+               0.0,
+               {
+                  "from" : 0.0,
+                  "motion" : "spin",
+                  "to" : 10.0,
+                  "value" : 0.0
+               },
+               0.0
+            ]
+         }
+      },
+      {
+         "at" : 
+         [
+            768,
+            390
+         ],
+         "id" : 19,
+         "type" : "Box",
+         "values" : 
+         {
+            "size" : 
+            [
+               18.0,
+               59.0,
+               18.0
+            ]
+         }
+      },
+      {
+         "at" : 
+         [
+            960,
+            351
+         ],
+         "id" : 20,
+         "inputs" : 
+         [
+            18,
+            19
+         ],
+         "type" : "Intersection"
+      },
+      {
+         "at" : 
+         [
+            1152,
+            351
+         ],
+         "id" : 21,
+         "inputs" : 
+         [
+            20
+         ],
+         "type" : "Twist",
+         "values" : 
+         {
+            "angle" : 3.0
+         }
+      },
+      {
+         "at" : 
+         [
+            1344,
+            351
+         ],
+         "id" : 22,
+         "inputs" : 
+         [
+            21
+         ],
+         "type" : "Translation",
+         "values" : 
+         {
+            "offset" : 
+            [
+               0.0,
+               30.0,
+               0.0
+            ]
+         }
+      },
+      {
+         "at" : 
+         [
+            1536,
+            351
+         ],
+         "id" : 23,
+         "inputs" : 
+         [
+            22
+         ],
+         "material" : 3,
+         "type" : "Object node"
+      },
+      {
+         "at" : 
+         [
+            1152,
+            468
+         ],
+         "id" : 24,
+         "type" : "Cone",
+         "values" : 
+         {
+            "height" : 9.0,
+            "radius" : 3.4
+         }
+      },
+      {
+         "at" : 
+         [
+            1344,
+            468
+         ],
+         "id" : 25,
+         "inputs" : 
+         [
+            24
+         ],
+         "type" : "Translation",
+         "values" : 
+         {
+            "offset" : 
+            [
+               0.0,
+               69.0,
+               0.0
+            ]
+         }
+      },
+      {
+         "at" : 
+         [
+            1536,
+            468
+         ],
+         "id" : 26,
+         "inputs" : 
+         [
+            25
+         ],
+         "material" : 1,
+         "type" : "Object node"
+      },
+      {
+         "at" : 
+         [
+            1152,
+            546
+         ],
+         "id" : 27,
+         "type" : "Sphere",
+         "values" : 
+         {
+            "radius" : 0.5
+         }
+      },
+      {
+         "at" : 
+         [
+            1344,
+            546
+         ],
+         "id" : 28,
+         "inputs" : 
+         [
+            27
+         ],
+         "type" : "Translation",
+         "values" : 
+         {
+            "offset" : 
+            [
+               0.0,
+               69.4,
+               0.0
+            ]
+         }
+      },
+      {
+         "at" : 
+         [
+            1536,
+            546
+         ],
+         "id" : 29,
+         "inputs" : 
+         [
+            28
+         ],
+         "material" : 4,
+         "type" : "Object node"
+      },
+      {
+         "at" : 
+         [
+            768,
+            624
+         ],
+         "id" : 30,
+         "type" : "Box",
+         "values" : 
+         {
+            "size" : 
+            [
+               4.4,
+               12.0,
+               4.4
+            ]
+         }
+      },
+      {
+         "at" : 
+         [
+            960,
+            624
+         ],
+         "id" : 31,
+         "inputs" : 
+         [
+            30
+         ],
+         "type" : "Repeat",
+         "values" : 
+         {
+            "endless" : 1.0,
+            "gaps" : 0.15,
+            "seed" : 4.0,
+            "shuffle" : 
+            [
+               0.6,
+               5.0,
+               0.6
+            ],
+            "spacing" : 
+            [
+               8.0,
+               0.0,
+               8.0
+            ]
+         }
+      },
+      {
+         "at" : 
+         [
+            1152,
+            624
+         ],
+         "id" : 32,
+         "inputs" : 
+         [
+            31
+         ],
+         "type" : "Translation",
+         "values" : 
+         {
+            "offset" : 
+            [
+               0.0,
+               -1.0,
+               0.0
+            ]
+         }
+      },
+      {
+         "at" : 
+         [
+            1152,
+            702
+         ],
+         "id" : 33,
+         "type" : "Cylinder",
+         "values" : 
+         {
+            "end" : 
+            [
+               0.0,
+               40.0,
+               0.0
+            ],
+            "radius" : 21.0,
+            "start" : 
+            [
+               0.0,
+               -20.0,
+               0.0
+            ]
+         }
+      },
+      {
+         "at" : 
+         [
+            1344,
+            663
+         ],
+         "id" : 34,
+         "inputs" : 
+         [
+            32,
+            33
+         ],
+         "type" : "Subtraction"
+      },
+      {
+         "at" : 
+         [
+            1536,
+            663
+         ],
+         "id" : 35,
+         "inputs" : 
+         [
+            34
+         ],
+         "material" : 2,
+         "type" : "Object node"
+      },
+      {
+         "at" : 
+         [
+            0,
+            780
+         ],
+         "id" : 36,
+         "type" : "Capsule",
+         "values" : 
+         {
+            "end" : 
+            [
+               0.5,
+               0.0,
+               0.0
+            ],
+            "radius" : 0.17,
+            "start" : 
+            [
+               -0.5,
+               0.0,
+               0.0
+            ]
+         }
+      },
+      {
+         "at" : 
+         [
+            192,
+            780
+         ],
+         "id" : 37,
+         "inputs" : 
+         [
+            36
+         ],
+         "type" : "Repeat",
+         "values" : 
+         {
+            "copies" : 40.0,
+            "spacing" : 
+            [
+               2.748893,
+               0.0,
+               0.0
+            ]
+         }
+      },
+      {
+         "at" : 
+         [
+            384,
+            780
+         ],
+         "id" : 38,
+         "inputs" : 
+         [
+            37
+         ],
+         "type" : "Bend",
+         "values" : 
+         {
+            "angle" : 360.0,
+            "length" : 109.9557
+         }
+      },
+      {
+         "at" : 
+         [
+            576,
+            780
+         ],
+         "id" : 39,
+         "inputs" : 
+         [
+            38
+         ],
+         "type" : "Translation",
+         "values" : 
+         {
+            "offset" : 
+            [
+               0.0,
+               -17.5,
+               0.0
+            ]
+         }
+      },
+      {
+         "at" : 
+         [
+            768,
+            780
+         ],
+         "id" : 40,
+         "inputs" : 
+         [
+            39
+         ],
+         "type" : "Rotation_X",
+         "values" : 
+         {
+            "angle" : 90.0
+         }
+      },
+      {
+         "at" : 
+         [
+            960,
+            780
+         ],
+         "id" : 41,
+         "inputs" : 
+         [
+            40
+         ],
+         "type" : "Rotation_Y",
+         "values" : 
+         {
+            "angle" : 
+            {
+               "from" : 0.0,
+               "motion" : "spin",
+               "to" : 27.0,
+               "value" : 0.0
+            }
+         }
+      },
+      {
+         "at" : 
+         [
+            1152,
+            780
+         ],
+         "id" : 42,
+         "inputs" : 
+         [
+            41
+         ],
+         "type" : "Rotation_Z",
+         "values" : 
+         {
+            "angle" : 6.0
+         }
+      },
+      {
+         "at" : 
+         [
+            1344,
+            780
+         ],
+         "id" : 43,
+         "inputs" : 
+         [
+            42
+         ],
+         "type" : "Translation",
+         "values" : 
+         {
+            "offset" : 
+            [
+               0.0,
+               16.0,
+               0.0
+            ]
+         }
+      },
+      {
+         "at" : 
+         [
+            1536,
+            780
+         ],
+         "id" : 44,
+         "inputs" : 
+         [
+            43
+         ],
+         "material" : 5,
+         "type" : "Object node"
+      },
+      {
+         "at" : 
+         [
+            0,
+            858
+         ],
+         "id" : 45,
+         "type" : "Capsule",
+         "values" : 
+         {
+            "end" : 
+            [
+               0.5,
+               0.0,
+               0.0
+            ],
+            "radius" : 0.17,
+            "start" : 
+            [
+               -0.5,
+               0.0,
+               0.0
+            ]
+         }
+      },
+      {
+         "at" : 
+         [
+            192,
+            858
+         ],
+         "id" : 46,
+         "inputs" : 
+         [
+            45
+         ],
+         "type" : "Repeat",
+         "values" : 
+         {
+            "copies" : 34.0,
+            "spacing" : 
+            [
+               2.771993,
+               0.0,
+               0.0
+            ]
+         }
+      },
+      {
+         "at" : 
+         [
+            384,
+            858
+         ],
+         "id" : 47,
+         "inputs" : 
+         [
+            46
+         ],
+         "type" : "Bend",
+         "values" : 
+         {
+            "angle" : 360.0,
+            "length" : 94.24778
+         }
+      },
+      {
+         "at" : 
+         [
+            576,
+            858
+         ],
+         "id" : 48,
+         "inputs" : 
+         [
+            47
+         ],
+         "type" : "Translation",
+         "values" : 
+         {
+            "offset" : 
+            [
+               0.0,
+               -15.0,
+               0.0
+            ]
+         }
+      },
+      {
+         "at" : 
+         [
+            768,
+            858
+         ],
+         "id" : 49,
+         "inputs" : 
+         [
+            48
+         ],
+         "type" : "Rotation_X",
+         "values" : 
+         {
+            "angle" : 90.0
+         }
+      },
+      {
+         "at" : 
+         [
+            960,
+            858
+         ],
+         "id" : 50,
+         "inputs" : 
+         [
+            49
+         ],
+         "type" : "Rotation_Y",
+         "values" : 
+         {
+            "angle" : 
+            {
+               "from" : 0.0,
+               "motion" : "spin",
+               "to" : -31.76471,
+               "value" : 0.0
+            }
+         }
+      },
+      {
+         "at" : 
+         [
+            1152,
+            858
+         ],
+         "id" : 51,
+         "inputs" : 
+         [
+            50
+         ],
+         "type" : "Rotation_Z",
+         "values" : 
+         {
+            "angle" : -9.0
+         }
+      },
+      {
+         "at" : 
+         [
+            1344,
+            858
+         ],
+         "id" : 52,
+         "inputs" : 
+         [
+            51
+         ],
+         "type" : "Translation",
+         "values" : 
+         {
+            "offset" : 
+            [
+               0.0,
+               35.0,
+               0.0
+            ]
+         }
+      },
+      {
+         "at" : 
+         [
+            1536,
+            858
+         ],
+         "id" : 53,
+         "inputs" : 
+         [
+            52
+         ],
+         "material" : 6,
+         "type" : "Object node"
+      },
+      {
+         "at" : 
+         [
+            0,
+            936
+         ],
+         "id" : 54,
+         "type" : "Capsule",
+         "values" : 
+         {
+            "end" : 
+            [
+               0.5,
+               0.0,
+               0.0
+            ],
+            "radius" : 0.17,
+            "start" : 
+            [
+               -0.5,
+               0.0,
+               0.0
+            ]
+         }
+      },
+      {
+         "at" : 
+         [
+            192,
+            936
+         ],
+         "id" : 55,
+         "inputs" : 
+         [
+            54
+         ],
+         "type" : "Repeat",
+         "values" : 
+         {
+            "copies" : 30.0,
+            "spacing" : 
+            [
+               2.827433,
+               0.0,
+               0.0
+            ]
+         }
+      },
+      {
+         "at" : 
+         [
+            384,
+            936
+         ],
+         "id" : 56,
+         "inputs" : 
+         [
+            55
+         ],
+         "type" : "Bend",
+         "values" : 
+         {
+            "angle" : 360.0,
+            "length" : 84.823
+         }
+      },
+      {
+         "at" : 
+         [
+            576,
+            936
+         ],
+         "id" : 57,
+         "inputs" : 
+         [
+            56
+         ],
+         "type" : "Translation",
+         "values" : 
+         {
+            "offset" : 
+            [
+               0.0,
+               -13.5,
+               0.0
+            ]
+         }
+      },
+      {
+         "at" : 
+         [
+            768,
+            936
+         ],
+         "id" : 58,
+         "inputs" : 
+         [
+            57
+         ],
+         "type" : "Rotation_X",
+         "values" : 
+         {
+            "angle" : 90.0
+         }
+      },
+      {
+         "at" : 
+         [
+            960,
+            936
+         ],
+         "id" : 59,
+         "inputs" : 
+         [
+            58
+         ],
+         "type" : "Rotation_Y",
+         "values" : 
+         {
+            "angle" : 
+            {
+               "from" : 0.0,
+               "motion" : "spin",
+               "to" : 36.0,
+               "value" : 0.0
+            }
+         }
+      },
+      {
+         "at" : 
+         [
+            1152,
+            936
+         ],
+         "id" : 60,
+         "inputs" : 
+         [
+            59
+         ],
+         "type" : "Rotation_Z",
+         "values" : 
+         {
+            "angle" : 5.0
+         }
+      },
+      {
+         "at" : 
+         [
+            1344,
+            936
+         ],
+         "id" : 61,
+         "inputs" : 
+         [
+            60
+         ],
+         "type" : "Translation",
+         "values" : 
+         {
+            "offset" : 
+            [
+               0.0,
+               52.0,
+               0.0
+            ]
+         }
+      },
+      {
+         "at" : 
+         [
+            1536,
+            936
+         ],
+         "id" : 62,
+         "inputs" : 
+         [
+            61
+         ],
+         "material" : 7,
+         "type" : "Object node"
+      },
+      {
+         "at" : 
+         [
+            1152,
+            1014
+         ],
+         "id" : 63,
+         "text" : "HOTEL",
+         "type" : "Text",
+         "values" : 
+         {
+            "size" : 2.4
+         }
+      },
+      {
+         "at" : 
+         [
+            1344,
+            1014
+         ],
+         "id" : 64,
+         "inputs" : 
+         [
+            63
+         ],
+         "type" : "Translation",
+         "values" : 
+         {
+            "offset" : 
+            [
+               0.0,
+               13.0,
+               10.6
+            ]
+         }
+      },
+      {
+         "at" : 
+         [
+            1536,
+            1014
+         ],
+         "id" : 65,
+         "inputs" : 
+         [
+            64
+         ],
+         "material" : 8,
+         "type" : "Object node"
+      },
+      {
+         "at" : 
+         [
+            768,
+            1092
+         ],
+         "id" : 66,
+         "text" : "\u30db",
+         "type" : "Text",
+         "values" : 
+         {
+            "size" : 2.6
+         }
+      },
+      {
+         "at" : 
+         [
+            960,
+            1092
+         ],
+         "id" : 67,
+         "inputs" : 
+         [
+            66
+         ],
+         "type" : "Translation",
+         "values" : 
+         {
+            "offset" : 
+            [
+               0.0,
+               46.0,
+               10.6
+            ]
+         }
+      },
+      {
+         "at" : 
+         [
+            768,
+            1170
+         ],
+         "id" : 68,
+         "text" : "\u30c6",
+         "type" : "Text",
+         "values" : 
+         {
+            "size" : 2.6
+         }
+      },
+      {
+         "at" : 
+         [
+            960,
+            1170
+         ],
+         "id" : 69,
+         "inputs" : 
+         [
+            68
+         ],
+         "type" : "Translation",
+         "values" : 
+         {
+            "offset" : 
+            [
+               0.0,
+               43.0,
+               10.6
+            ]
+         }
+      },
+      {
+         "at" : 
+         [
+            960,
+            1248
+         ],
+         "id" : 70,
+         "text" : "\u30eb",
+         "type" : "Text",
+         "values" : 
+         {
+            "size" : 2.6
+         }
+      },
+      {
+         "at" : 
+         [
+            1152,
+            1248
+         ],
+         "id" : 71,
+         "inputs" : 
+         [
+            70
+         ],
+         "type" : "Translation",
+         "values" : 
+         {
+            "offset" : 
+            [
+               0.0,
+               40.0,
+               10.6
+            ]
+         }
+      },
+      {
+         "at" : 
+         [
+            1152,
+            1131
+         ],
+         "id" : 72,
+         "inputs" : 
+         [
+            67,
+            69
+         ],
+         "type" : "Union"
+      },
+      {
+         "at" : 
+         [
+            1344,
+            1190
+         ],
+         "id" : 73,
+         "inputs" : 
+         [
+            72,
+            71
+         ],
+         "type" : "Union"
+      },
+      {
+         "at" : 
+         [
+            1536,
+            1190
+         ],
+         "id" : 74,
+         "inputs" : 
+         [
+            73
+         ],
+         "material" : 9,
+         "type" : "Object node"
+      },
+      {
+         "at" : 
+         [
+            768,
+            1326
+         ],
+         "id" : 75,
+         "type" : "Box",
+         "values" : 
+         {
+            "size" : 
+            [
+               10.0,
+               3.6,
+               0.3
+            ]
+         }
+      },
+      {
+         "at" : 
+         [
+            960,
+            1326
+         ],
+         "id" : 76,
+         "inputs" : 
+         [
+            75
+         ],
+         "type" : "Translation",
+         "values" : 
+         {
+            "offset" : 
+            [
+               0.0,
+               13.0,
+               10.1
+            ]
+         }
+      },
+      {
+         "at" : 
+         [
+            768,
+            1404
+         ],
+         "id" : 77,
+         "type" : "Box",
+         "values" : 
+         {
+            "size" : 
+            [
+               3.6,
+               9.6,
+               0.3
+            ]
+         }
+      },
+      {
+         "at" : 
+         [
+            960,
+            1404
+         ],
+         "id" : 78,
+         "inputs" : 
+         [
+            77
+         ],
+         "type" : "Translation",
+         "values" : 
+         {
+            "offset" : 
+            [
+               0.0,
+               43.0,
+               10.1
+            ]
+         }
+      },
+      {
+         "at" : 
+         [
+            768,
+            1482
+         ],
+         "id" : 79,
+         "type" : "Box",
+         "values" : 
+         {
+            "size" : 
+            [
+               0.4,
+               0.4,
+               7.0
+            ]
+         }
+      },
+      {
+         "at" : 
+         [
+            960,
+            1482
+         ],
+         "id" : 80,
+         "inputs" : 
+         [
+            79
+         ],
+         "type" : "Repeat",
+         "values" : 
+         {
+            "copies" : 2.0,
+            "spacing" : 
+            [
+               0.0,
+               30.0,
+               0.0
+            ]
+         }
+      },
+      {
+         "at" : 
+         [
+            1152,
+            1482
+         ],
+         "id" : 81,
+         "inputs" : 
+         [
+            80
+         ],
+         "type" : "Translation",
+         "values" : 
+         {
+            "offset" : 
+            [
+               0.0,
+               28.0,
+               7.0
+            ]
+         }
+      },
+      {
+         "at" : 
+         [
+            1152,
+            1365
+         ],
+         "id" : 82,
+         "inputs" : 
+         [
+            76,
+            78
+         ],
+         "type" : "Union"
+      },
+      {
+         "at" : 
+         [
+            1344,
+            1424
+         ],
+         "id" : 83,
+         "inputs" : 
+         [
+            82,
+            81
+         ],
+         "type" : "Union"
+      },
+      {
+         "at" : 
+         [
+            1536,
+            1424
+         ],
+         "id" : 84,
+         "inputs" : 
+         [
+            83
+         ],
+         "material" : 1,
+         "type" : "Object node"
+      }
+   ],
+   "settings" : 
+   {
+      "camera" : 
+      {
+         "focal" : 1.9
+      },
+      "fog" : 
+      {
+         "amount" : 1.1,
+         "color" : 
+         [
+            0.114,
+            0.169,
+            0.369
+         ],
+         "height" : 26.0
+      },
+      "ground" : 
+      {
+         "color" : 
+         [
+            0.063,
+            0.075,
+            0.122
+         ],
+         "height" : 0.0,
+         "shine" : 0.45,
+         "show" : 1.0
+      },
+      "quality" : 
+      {
+         "bounces" : 4.0,
+         "distance" : 400.0
+      },
+      "sky" : 
+      {
+         "bottom" : 
+         [
+            0.184,
+            0.247,
+            0.478
+         ],
+         "strength" : 0.6,
+         "top" : 
+         [
+            0.039,
+            0.063,
+            0.188
+         ]
+      },
+      "sun" : 
+      {
+         "color" : 
+         [
+            0.616,
+            0.722,
+            1.0
+         ],
+         "direction" : -40.0,
+         "height" : 38.0,
+         "size" : 2.0,
+         "strength" : 0.35
+      }
+   },
+   "version" : 3
+}

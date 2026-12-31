@@ -70,6 +70,7 @@ private:
 	static bool needsHaze();
 	int getWeight(const Node* p_node) const;
 	bool isWorthBox(const Node* p_node) const;
+	static bool hasText(const Node* p_node);
 	bool generateNodeFunction(const Node* p_node, const std::string& p_functionName);
 	std::string generateInput(size_t p_input, const Node* p_source, const std::vector<const Node*>& p_transforms);
 	std::string generateLookups(const Node* p_node, const std::string& p_input);

@@ -8,6 +8,10 @@ import { openPage, readProject } from './tests/page.mjs';
 // The name that people see, and the name of the project, which is also the name of its picture in web/examples.
 const EXAMPLES = [
   ['Blobs', 'blobs'],
+  ['The stack', 'the_stack'],
+  ['Endless city', 'endless_city'],
+  ['Twisted tower', 'twisted_tower'],
+  ['Folding city', 'folding_city'],
   ['Taj Mahal', 'taj_mahal'],
   ['Rubber duck', 'rubber_duck'],
   ['Donut', 'donut'],

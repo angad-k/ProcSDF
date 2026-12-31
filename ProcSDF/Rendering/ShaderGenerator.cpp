@@ -77,7 +77,8 @@ void ShaderGenerator::generate()
 		if (l_node->is(NodeKind::OBJECT) && generateNodeFunction(l_node, "object_" + std::to_string(m_objects.size() + 1)))
 		{
 			m_objects.push_back(l_node);
-			if (isWorthBox(l_node))
+			// Letters come from a texture, which takes longer than any other shape.
+			if (isWorthBox(l_node) || hasText(l_node))
 			{
 				m_boxNodes.insert(l_node);
 			}
@@ -237,6 +238,13 @@ bool ShaderGenerator::isWorthBox(const Node* p_node) const
 {
 	const Extent l_box = getExtent(p_node);
 	return getWeight(p_node) >= BOX_WEIGHT && !(l_box.isEndless(0) && l_box.isEndless(1) && l_box.isEndless(2));
+}
+
+bool ShaderGenerator::hasText(const Node* p_node)
+{
+	return p_node->m_type->m_name == "Text" || std::any_of(p_node->m_inputs.begin(), p_node->m_inputs.end(), [](const Node* p_input) {
+		return p_input && hasText(p_input);
+	});
 }
 
 std::vector<Uniform> ShaderGenerator::getBoxUniforms(const Node* p_node)
